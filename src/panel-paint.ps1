@@ -1,4 +1,4 @@
-﻿# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
+# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -861,6 +861,8 @@ function Update-Panel {
     if ($tab -eq 'sys') {
         for ($i = 0; $i -lt $script:OnOffPills.Count; $i++) {
             Set-Pill $n["Tray$i"] $n["Tray${i}T"] ([bool]$script:OnOffPills[$i].On -eq [bool]$script:Settings.StartToTray) '#FF6FE38A'
+            Set-Pill $n["Mini$i"] $n["Mini${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.MiniWindow -eq 1)) '#FF6FE38A'
+            Set-Pill $n["Idle$i"] $n["Idle${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.IdleAuto -eq 1)) '#FF6FE38A'
         }
     }
 
@@ -889,14 +891,27 @@ function Update-Panel {
         elseif (-not $script:BrightDragging) { $n.BrightVal.Text = '--%' }
     }
 
+    # 借鉴 RevoHelper 的风扇曲线可视化：用 4 个 Unicode 方块把 EC 正在执行的 4 节点占空比
+    # 画成一条迷你折线（只读，绝不写 block 14），附带在健康检查文字后面。
+    $curveSpark = ''
+    if ($s.RuntimeD -and @($s.RuntimeD).Count -ge 4) {
+        $bars = '▁▂▃▄▅▆▇█'
+        $spark = ''
+        foreach ($d in $s.RuntimeD[0..3]) {
+            $idx = [int][Math]::Round([Math]::Max(0, [Math]::Min(100, [double]$d)) / 100 * 7)
+            $spark += $bars[$idx]
+        }
+        $curveSpark = '  ' + $spark
+    }
+
     if ($s.CurveHealth -eq 'ok') {
         # a positive offset is normal (the EC controls on a higher internal temperature than
         # the one this panel reads), so it is reported as "生效中", not as an error
         if ($s.CurveErr -gt 12) {
-            $n.CurveHealth.Text = '曲线生效中（实测比表高 {0:N0}%）' -f $s.CurveErr
+            $n.CurveHealth.Text = ('曲线生效中（实测比表高 {0:N0}%）{1}' -f $s.CurveErr, $curveSpark)
         }
         else {
-            $n.CurveHealth.Text = '曲线正常（偏差 {0:N1}%）' -f $s.CurveErr
+            $n.CurveHealth.Text = ('曲线正常（偏差 {0:N1}%）{1}' -f $s.CurveErr, $curveSpark)
         }
         $n.CurveHealth.Foreground = Get-Brush '#FF6FE38A'
     }
@@ -944,6 +959,10 @@ function Update-Panel {
         $n.StatusText.Text = 'InsydeDCHU → AcpiBridge (ACPI\CLV0001)   ·   每次写入均读回校验'
         $n.StatusText.Foreground = Get-Brush '#FF98A1B3'
     }
+
+    # v1.5 新增：置顶性能小窗与空闲自动省电（都只读 $s，不占用 DCHU 采样通道）
+    Update-MiniWindow
+    Invoke-IdleAutoCheck $s
   }
   catch { Write-Dbg ('PAINT-ERR ' + $_.Exception.ToString()) }
   finally {

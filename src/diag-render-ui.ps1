@@ -1,4 +1,4 @@
-﻿# diag-render-ui.ps1 - render the panel to a PNG without opening a window.
+# diag-render-ui.ps1 - render the panel to a PNG without opening a window.
 #
 # Why: the layout has to be reviewable when the desktop is busy (a full-screen game on
 # top of everything), and an off-screen render is also the only way to get a stable,
@@ -17,8 +17,11 @@ param([ValidateSet('state', 'perf', 'kb', 'batt', 'misc', 'sys', 'about')][strin
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'ClevoHelper.ps1'
 $txt = Get-Content -Raw -LiteralPath $src
+# v1.4 起两条启动路径都改成 Show() + Dispatcher.Run()（不再用 ShowDialog，
+# 否则 Hide() 会让 ShowDialog 直接返回、收进托盘变成退出）。兼容两种尾巴。
 $tail = '[void]$script:Win.ShowDialog()'
-if (-not $txt.Contains($tail)) { throw 'ShowDialog tail not found - did the panel script change?' }
+if (-not $txt.Contains($tail)) { $tail = '[System.Windows.Threading.Dispatcher]::Run()' }
+if (-not $txt.Contains($tail)) { throw 'ShowDialog / Dispatcher.Run tail not found - did the panel script change?' }
 
 $render = @'
 # ---- off-screen render (replaces ShowDialog) ----
@@ -67,7 +70,9 @@ $script:Sync.Stop = $true
 $run = Join-Path $PSScriptRoot '_render-run.ps1'
 try {
     # the copy must sit in src\ because that is where the panel resolves dchu.ps1 from
-    Set-Content -LiteralPath $run -Value $txt.Replace($tail, $render.Replace('__TAB__', $Tab).Replace('__LEDMODE__', $LedMode).Replace('__OUT__', $OutFile)) -Encoding UTF8
+    # 用独立互斥体名：正式面板正在托盘里跑时，离屏渲染不能撞单实例锁（否则只写 show.request 就退出）
+    $copy = $txt.Replace("Local\ClevoHelper.Panel", "Local\ClevoHelper.Render")
+    Set-Content -LiteralPath $run -Value $copy.Replace($tail, $render.Replace('__TAB__', $Tab).Replace('__LEDMODE__', $LedMode).Replace('__OUT__', $OutFile)) -Encoding UTF8
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }

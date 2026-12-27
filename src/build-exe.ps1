@@ -43,6 +43,8 @@ $scripts = @(
     'panel-tray.ps1',     # 托盘
     'panel-reboot.ps1',   # 重启申请提示窗
     'panel-selftest.ps1', # 自检（接线核查 / 真点 / 作用域静态检查）
+    'panel-miniwindow.ps1', # 置顶性能监控小窗（借鉴 RevoHelper / OpenRevo 迷你抽屉）
+    'panel-idleauto.ps1',   # 空闲自动切省电（借鉴 RevoHelper）
     'model-guard.ps1',    # 机型守卫：唯一判定点（dchu.ps1 与 kbled.ps1 都 dot-source 它）
     'dchu.ps1',           # DCHU bridge
     'fancurve.ps1',       # fan curve layer

@@ -1,4 +1,4 @@
-﻿# ClevoHelper.ps1 - G-Helper style control centre for Clevo X370SN
+# ClevoHelper.ps1 - G-Helper style control centre for Clevo X370SN
 #
 # MONITORING is read-only. MODE SWITCHING writes through the factory InsydeDCHU ->
 # AcpiBridge (ACPI\CLV0001) channel - the same path Control Center uses. No kernel
@@ -241,7 +241,9 @@ $script:PanelModules = @(
     'panel-sampler.ps1',
     'panel-tray.ps1',
     'panel-reboot.ps1',
-    'panel-selftest.ps1'
+    'panel-selftest.ps1',
+    'panel-miniwindow.ps1',
+    'panel-idleauto.ps1'
 )
 foreach ($m in $script:PanelModules) { . (Join-Path $PSScriptRoot $m) }
 
@@ -259,7 +261,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '1.4'
+$script:AppVersion = '1.5'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
@@ -1393,13 +1395,15 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
 
 
           <!-- ============ 系统 ============ -->
-          <ScrollViewer x:Name="TabSys" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
+          <ScrollViewer x:Name="TabSys" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
             <StackPanel>
             <!-- 管的是程序自己：开机自启 / 托盘 / 更新检查。全在设置文件里，不碰 EC。 -->
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
               <StackPanel>
 $(New-SwitchRowXaml 'Auto' '开机自启' $script:AutostartPills '登录后自动启动')
 $(New-SwitchRowXaml 'Tray' '收进托盘' $script:OnOffPills '不弹窗口，只留托盘图标')
+$(New-SwitchRowXaml 'Mini' '监控小窗' $script:OnOffPills '置顶速览·快捷切模式')
+$(New-SwitchRowXaml 'Idle' '空闲省电' $script:OnOffPills '静默5分钟低负载切省电')
 
             <!-- 检查更新：**必须由用户点**，不做后台自动轮询、不做静默下载（一条明确的红线）。
                  样式沿用本页既有的"Border + Cursor=Hand + MouseLeftButtonUp"，和标签页按钮同一套手感。 -->
@@ -1490,7 +1494,7 @@ $(New-AboutRowXaml 'RunLogPath' '日志位置')
             </Border>
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
               <StackPanel>
-                <TextBlock x:Name="AboutFeatures" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" Text="功能：状态监控 · 电源模式 · 风扇曲线 · 显卡模式 · 键盘灯 · 电池充电上限 · 触控板 / Win / FnLock / 数字键盘 · 托盘菜单 · 开机自启"/>
+                 <TextBlock x:Name="AboutFeatures" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" Text="功能：状态监控 · 电源模式 · 风扇曲线 · 显卡模式 · 键盘灯 · 电池充电上限 · 触控板 / Win / FnLock / 数字键盘 · 托盘菜单 · 开机自启 · 置顶性能小窗 · 空闲自动省电"/>
                 <TextBlock x:Name="AboutProto" Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Text="写入经 SetDCHU_Data(121, {值,0,0,子项}) → AcpiBridge.sys → ACPI _DSM；键盘灯另走 HID 的 CC 01 6C R G B 00。"/>
                 <TextBlock x:Name="AboutNote" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" Text="每次写入都从硬件读回校验（状态栏绿色=一致、橙色=不一致）；显卡模式只能重启后生效，本面板只暂存。"/>
                 <TextBlock x:Name="AboutDisclaimer" Foreground="#FF8A93A6" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0" Text="个人自用工具，与蓝天（Clevo）及其代工厂无关；写入协议基于本机实测逆向，换机器不保证可用。"/>
@@ -1569,7 +1573,7 @@ for ($i = 0; $i -lt $script:AutostartPills.Count; $i++) { $names += "Auto$i"; $n
 for ($i = 0; $i -lt $script:ChargerPills.Count; $i++) { $names += "Chg$i"; $names += "Chg${i}T" }
 for ($i = 0; $i -lt $script:ChargerStartPills.Count; $i++) { $names += "ChgS$i"; $names += "ChgS${i}T" }
 for ($i = 0; $i -lt $script:ChargerStopPills.Count; $i++) { $names += "ChgE$i"; $names += "ChgE${i}T" }
-foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl', 'Tray') {
+foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl', 'Tray', 'Mini', 'Idle') {
     for ($i = 0; $i -lt 2; $i++) { $names += "${pre}$i"; $names += "${pre}${i}T" }
 }
 foreach ($r in $script:AboutRows) { $names += ('About_' + $r.Key) }
@@ -2012,6 +2016,15 @@ for ($i = 0; $i -lt $script:OnOffPills.Count; $i++) {
         $n.StatusText.Foreground = Get-Brush '#FF6FE38A'
     }.GetNewClosure())
 }
+
+# 性能监控小窗 / 空闲自动省电（v1.5：借鉴 RevoHelper 的监控小窗与空闲联动）
+for ($i = 0; $i -lt $script:OnOffPills.Count; $i++) {
+    $want = [bool]$script:OnOffPills[$i].On
+    $n["Mini$i"].Add_MouseLeftButtonUp({ Set-MiniWindow -On $want }.GetNewClosure())
+    $n["Idle$i"].Add_MouseLeftButtonUp({ Set-IdleAuto -On $want }.GetNewClosure())
+}
+if ([int]$script:Settings.MiniWindow -eq 1) { Show-MiniWindow }
+if ([int]$script:Settings.IdleAuto -eq 1) { Write-Dbg 'IDLEAUTO: 已按 settings.json 启用' }
 
 $n.TabBtnState.Add_MouseLeftButtonUp({ $script:LedSel.Tab = 'state' })
 $n.TabBtnPerf.Add_MouseLeftButtonUp({ $script:LedSel.Tab = 'perf' })
