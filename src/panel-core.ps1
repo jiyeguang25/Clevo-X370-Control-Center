@@ -1,4 +1,4 @@
-﻿# panel-core.ps1 —— 基础工具：存取配置、写日志、请求槽、XAML 小控件构造器
+# panel-core.ps1 —— 基础工具：存取配置、写日志、请求槽、XAML 小控件构造器
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -66,8 +66,8 @@ function New-PillXaml([string]$prefix, $pills, [int]$minW = 70) {
     $i = 0
     foreach ($p in $pills) {
         $tip = if ($p.ContainsKey('Tip')) { ' ToolTip="' + $p.Tip + '"' } else { '' }
-        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" CornerRadius="13" MinWidth="{2}" Padding="0,5" Margin="0,0,7,0" Cursor="Hand"{3}>' -f $prefix, $i, $minW, $tip))
-        [void]$sb.AppendLine(('  <TextBlock x:Name="{0}{1}T" Text="{2}" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>' -f $prefix, $i, $p.Label))
+        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="{2}" Padding="0,7" Margin="0,0,7,0" Cursor="Hand"{3}>' -f $prefix, $i, $minW, $tip))
+        [void]$sb.AppendLine(('  <TextBlock x:Name="{0}{1}T" Text="{2}" Foreground="#FF98A1B3" FontSize="12.5" TextAlignment="Center"/>' -f $prefix, $i, $p.Label))
         [void]$sb.AppendLine('</Border>')
         $i++
     }
@@ -120,6 +120,26 @@ function New-SwitchRowXaml([string]$prefix, [string]$label, $pills, [string]$hin
     [void]$sb.AppendLine('              </StackPanel>')
     [void]$sb.AppendLine(('              <TextBlock Grid.Column="2" Text="{0}" Foreground="#FF5A6273" FontSize="11" VerticalAlignment="Center" ToolTip="{1}"/>' -f $hint, $hint))
     [void]$sb.AppendLine('            </Grid>')
+    $sb.ToString()
+}
+
+function New-ModeCardXaml([string]$prefix, $pills) {
+    # v2.0 宽屏仪表盘：借鉴 OpenRevo / RevoHelper 的"性能释放模式"大卡。
+    # x:Name 与 New-PillXaml 完全一致（Pwr0 / Pwr0T ...），所以接线、重画、自检都不用改。
+    $sb = New-Object System.Text.StringBuilder
+    $i = 0
+    foreach ($p in $pills) {
+        $tip = if ($p.ContainsKey('Tip')) { ' ToolTip="' + $p.Tip + '"' } else { '' }
+        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="112" Height="74" Padding="8,6" Margin="0,0,6,0" Cursor="Hand"{2}>' -f $prefix, $i, $tip))
+        [void]$sb.AppendLine('  <StackPanel VerticalAlignment="Center">')
+        [void]$sb.AppendLine(('    <TextBlock x:Name="{0}{1}T" Text="{2}" Foreground="#FF98A1B3" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>' -f $prefix, $i, $p.Label))
+        $sub = if ($p.ContainsKey('Short')) { $p.Short } else { '' }
+        $sub = [System.Security.SecurityElement]::Escape($sub)
+        [void]$sb.AppendLine(('    <TextBlock Text="{0}" Foreground="#FF6B7385" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>' -f $sub))
+        [void]$sb.AppendLine('  </StackPanel>')
+        [void]$sb.AppendLine('</Border>')
+        $i++
+    }
     $sb.ToString()
 }
 
@@ -219,4 +239,3 @@ function Request-Write {
     $script:Sync.Pending = [pscustomobject]@{ Mode = $Mode; Kind = $Kind; Startup = [bool]$Startup; At = (Get-Date) }
     if ($Kind -eq 'restore') { $n.StatusText.Text = '正在恢复初始设置…' } else { $n.StatusText.Text = '正在切换…' }
 }
-

@@ -21,16 +21,94 @@ function Format-GB([double]$bytes) {
 }
 
 function Set-Pill($border, $text, [bool]$on, [string]$accent) {
+    $light = ($script:ThemeApplied -eq 'light')
     if ($on) {
         $border.Background = Get-Brush $accent
-        $text.Foreground = Get-Brush '#FF11141A'
+        $text.Foreground = Get-Brush $(if ($light) { '#FFFFFFFF' } else { '#FF11141A' })
         $text.FontWeight = 'SemiBold'
     }
     else {
-        $border.Background = Get-Brush '#FF272C36'
-        $text.Foreground = Get-Brush '#FF98A1B3'
+        $border.Background = Get-Brush $(if ($light) { '#FFE2E7F0' } else { '#FF272C36' })
+        $text.Foreground = Get-Brush $(if ($light) { '#FF4C566B' } else { '#FF98A1B3' })
         $text.FontWeight = 'Normal'
     }
+}
+
+# v2.0：借鉴 RevoHelper「风扇调整」的曲线图，把 EC 正在执行的 4 节点表画成折线 + 当前温度虚线。
+# 纯 Canvas 绘制，只读 block 13，绝不写 block 14。
+function Update-CurveChart($s) {
+    $cv = $n.CurveChart
+    if (-not $cv -or -not $s -or -not $s.RuntimeT -or @($s.RuntimeT).Count -lt 4) { return }
+    $w = [double]$cv.ActualWidth
+    if ($w -le 10) { $w = 900 }
+    $h = [double]$cv.ActualHeight
+    if ($h -le 10) { $h = 110 }
+    $cv.Children.Clear()
+    $x0 = 28.0; $x1 = $w - 24.0; $y0 = 14.0; $y1 = $h - 20.0
+    $mapX = { param([double]$t) $x0 + ($t - 30.0) / 70.0 * ($x1 - $x0) }
+    $mapY = { param([double]$d) $y1 - $d / 100.0 * ($y1 - $y0) }
+
+    # 网格：25/50/75/100% 横线与 40/60/80/100°C 竖线
+    foreach ($d in 25, 50, 75, 100) {
+        $y = & $mapY $d
+        $ln = New-Object System.Windows.Shapes.Line
+        $ln.X1 = $x0; $ln.X2 = $x1; $ln.Y1 = $y; $ln.Y2 = $y
+        $ln.Stroke = Get-Brush '#FF2B303B'; $ln.StrokeThickness = 1
+        [void]$cv.Children.Add($ln)
+        $tb = New-Object System.Windows.Controls.TextBlock
+        $tb.Text = "$d%"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FF6B7385'
+        [System.Windows.Controls.Canvas]::SetLeft($tb, 2); [System.Windows.Controls.Canvas]::SetTop($tb, $y - 6)
+        [void]$cv.Children.Add($tb)
+    }
+    foreach ($t in 40, 60, 80, 100) {
+        $x = & $mapX $t
+        $ln = New-Object System.Windows.Shapes.Line
+        $ln.X1 = $x; $ln.X2 = $x; $ln.Y1 = $y0; $ln.Y2 = $y1
+        $ln.Stroke = Get-Brush '#FF232831'; $ln.StrokeThickness = 1
+        [void]$cv.Children.Add($ln)
+        $tb = New-Object System.Windows.Controls.TextBlock
+        $tb.Text = "${t}°C"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FF6B7385'
+        [System.Windows.Controls.Canvas]::SetLeft($tb, $x - 11); [System.Windows.Controls.Canvas]::SetTop($tb, $y1 + 3)
+        [void]$cv.Children.Add($tb)
+    }
+
+    # 当前 CPU 温度虚线（RevoHelper 的"现在 63°C"）
+    if ($null -ne $s.CpuTemp) {
+        $cx = & $mapX ([double]$s.CpuTemp)
+        $ln = New-Object System.Windows.Shapes.Line
+        $ln.X1 = $cx; $ln.X2 = $cx; $ln.Y1 = $y0; $ln.Y2 = $y1
+        $ln.Stroke = Get-Brush '#FFE3C86F'; $ln.StrokeThickness = 1
+        $ln.StrokeDashArray = New-Object System.Windows.Media.DoubleCollection
+        [void]$ln.StrokeDashArray.Add(4); [void]$ln.StrokeDashArray.Add(3)
+        [void]$cv.Children.Add($ln)
+        $tb = New-Object System.Windows.Controls.TextBlock
+        $tb.Text = ('现在 {0}°C' -f $s.CpuTemp); $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFE3C86F'
+        [System.Windows.Controls.Canvas]::SetLeft($tb, [Math]::Min($cx + 4, $x1 - 58))
+        [System.Windows.Controls.Canvas]::SetTop($tb, 1)
+        [void]$cv.Children.Add($tb)
+    }
+
+    # 4 节点折线
+    $pl = New-Object System.Windows.Shapes.Polyline
+    $pl.Stroke = Get-Brush '#FF57B0FF'; $pl.StrokeThickness = 2
+    $pl.StrokeLineJoin = 'Round'
+    for ($i = 0; $i -lt 4; $i++) {
+        $px = & $mapX ([double]$s.RuntimeT[$i])
+        $py = & $mapY ([double]$s.RuntimeD[$i])
+        $pl.Points.Add((New-Object System.Windows.Point($px, $py)))
+        $dot = New-Object System.Windows.Shapes.Ellipse
+        $dot.Width = 7; $dot.Height = 7; $dot.Fill = Get-Brush '#FF57B0FF'
+        [System.Windows.Controls.Canvas]::SetLeft($dot, $px - 3.5)
+        [System.Windows.Controls.Canvas]::SetTop($dot, $py - 3.5)
+        [void]$cv.Children.Add($dot)
+        $tb = New-Object System.Windows.Controls.TextBlock
+        $tb.Text = ('{0}°/{1}%' -f $s.RuntimeT[$i], $s.RuntimeD[$i])
+        $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFD7DCE6'
+        [System.Windows.Controls.Canvas]::SetLeft($tb, [Math]::Min($px + 6, $x1 - 52))
+        [System.Windows.Controls.Canvas]::SetTop($tb, [Math]::Max(1, $py - 16))
+        [void]$cv.Children.Add($tb)
+    }
+    [void]$cv.Children.Add($pl)
 }
 
 function Update-Panel {
@@ -863,6 +941,8 @@ function Update-Panel {
             Set-Pill $n["Tray$i"] $n["Tray${i}T"] ([bool]$script:OnOffPills[$i].On -eq [bool]$script:Settings.StartToTray) '#FF6FE38A'
             Set-Pill $n["Mini$i"] $n["Mini${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.MiniWindow -eq 1)) '#FF6FE38A'
             Set-Pill $n["Idle$i"] $n["Idle${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.IdleAuto -eq 1)) '#FF6FE38A'
+            Set-Pill $n["Theme$i"] $n["Theme${i}T"] ([bool]$script:ThemePills[$i].On -eq ($script:Settings.Theme -ne 'light')) '#FF6FE38A'
+            Set-Pill $n["Drawer$i"] $n["Drawer${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.MiniDrawer -eq 1)) '#FF6FE38A'
         }
     }
 
@@ -963,6 +1043,8 @@ function Update-Panel {
     # v1.5 新增：置顶性能小窗与空闲自动省电（都只读 $s，不占用 DCHU 采样通道）
     Update-MiniWindow
     Invoke-IdleAutoCheck $s
+    if ($tab -eq 'perf') { Update-CurveChart $s }
+    if ($script:ThemeInitPending) { $script:ThemeInitPending = $false; Apply-Theme $script:Settings.Theme }
   }
   catch { Write-Dbg ('PAINT-ERR ' + $_.Exception.ToString()) }
   finally {
