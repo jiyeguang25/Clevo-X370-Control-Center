@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ClevoHelper.Core\ClevoHelper.Core.csproj" />
+    <ProjectReference Include="..\ClevoHelper.ViewModels\ClevoHelper.ViewModels.csproj" />
+  </ItemGroup>
+</Project>
