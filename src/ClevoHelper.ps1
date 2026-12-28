@@ -287,7 +287,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '3.1'
+$script:AppVersion = '3.2'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
@@ -356,10 +356,10 @@ try { $script:InputInfo = Get-InputDevices } catch { Write-Dbg ('input device pr
 # the factory description as a tooltip, with measured numbers where we actually have them.
 #   (id 0=Quiet 1=PowerSaving 2=Performance 3=Entertainment - see dchu.ps1 PowerModeName)
 $script:PowerPills = @(
-    @{ Id = 1; Label = '省电'; Short = '续航优先'; Tip = '原厂说明：最大化电池续航（电池供电时最激进；官方提示此模式下用独显的程序会被关闭）' },
-    @{ Id = 0; Label = '安静'; Short = '低噪音 · ~30W'; Tip = '原厂说明：限制性能与风扇噪音，适合安静环境。本机实测 CPU 封装功耗约 30 W / 2.6 GHz' },
-    @{ Id = 3; Label = '均衡'; Short = '性能·温度平衡'; Tip = '原厂名称 Entertainment（娱乐）：在性能、表面温度和风扇噪音之间取平衡。' },
-    @{ Id = 2; Label = '性能'; Short = '满血释放'; Tip = '原厂说明：释放最大性能。本机实测 CPU 封装功耗 122-137 W / ~4.95 GHz' }
+    @{ Id = 1; Label = '省电'; Short = '续航优先'; Tip = '最大化续航；独显程序会被关闭' },
+    @{ Id = 0; Label = '安静'; Short = '低噪音 · ~30W'; Tip = '低噪音，CPU 约 30W / 2.6GHz' },
+    @{ Id = 3; Label = '均衡'; Short = '性能·温度平衡'; Tip = '性能·温度·噪音平衡（原厂 Entertainment）' },
+    @{ Id = 2; Label = '性能'; Short = '满血释放'; Tip = '释放最大性能，CPU 122–137W' }
 )
 # Fan-curve presets - NAMED fields, duties in PERCENT (the frame builder converts to raw
 # with the vendor's own round(pct/100*255), see fancurve.ps1).
@@ -693,6 +693,16 @@ $xaml = @"
         TextOptions.TextFormattingMode="Display">
   <!-- 滚动条：默认 WPF 滚动条是浅灰的，贴在深色页面上很扎眼。这里换成 8px 深色滑块。 -->
   <Window.Resources>
+    <!-- 所有字符串 ToolTip 自动折行（最长 420px），避免长路径/原厂说明撑出屏幕 -->
+    <Style TargetType="ToolTip">
+      <Setter Property="ContentTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="420" Foreground="#FFD7DCE6"/>
+          </DataTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="8"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -786,16 +796,18 @@ $xaml = @"
               <ColumnDefinition Width="430"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-
-            <!-- 左列：CPU / GPU 硬件遥测（OpenRevo / RevoHelper 风格大号数字卡） -->
-            <StackPanel Grid.Column="0" Margin="0,0,12,0">
-          <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,0,0,8" Padding="18,14,18,12">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+          <Border Grid.Row="0" Grid.Column="0" Margin="0,0,12,6" VerticalAlignment="Stretch" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10"  Padding="18,14,18,12">
             <StackPanel>
               <TextBlock x:Name="CpuHeader" Text="CPU · i9-13900HX" Foreground="#FF8A93A6" FontSize="11" TextTrimming="CharacterEllipsis"/>
               <!-- three equal metric columns; every value sits in a 34px box and is
                    bottom-aligned, so the 30px temperature and the 18px numbers share a
                    baseline and all three captions sit on one line -->
-              <Grid Margin="0,6,0,0">
+              <Grid >
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -803,25 +815,25 @@ $xaml = @"
                   <Grid Height="34">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
                       <TextBlock x:Name="CpuTemp" Text="--" Foreground="#FF57B0FF" FontSize="30" FontWeight="Bold"/>
-                      <TextBlock x:Name="CpuTempUnit" Text="&#176;C" Foreground="#FF57B0FF" FontSize="12" VerticalAlignment="Bottom" Margin="3,0,0,4"/>
+                      <TextBlock x:Name="CpuTempUnit" Text="&#176;C" Foreground="#FF57B0FF" FontSize="12" VerticalAlignment="Bottom" MinWidth="16" />
                     </StackPanel>
                   </Grid>
-                  <TextBlock Text="温度" Foreground="#FF8A93A6" FontSize="10" Margin="0,4,0,0"/>
+                  <TextBlock Text="温度" Foreground="#FF8A93A6" FontSize="10" />
                 </StackPanel>
                 <StackPanel Grid.Column="1">
                   <Grid Height="34">
-                    <TextBlock x:Name="CpuFreq" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                    <TextBlock x:Name="CpuFreq" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" />
                   </Grid>
-                  <TextBlock Text="有效频率" Foreground="#FF8A93A6" FontSize="10" Margin="0,4,0,0"/>
+                  <TextBlock Text="有效频率" Foreground="#FF8A93A6" FontSize="10" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                   <Grid Height="34">
-                    <TextBlock x:Name="CpuPower" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                    <TextBlock x:Name="CpuPower" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" />
                   </Grid>
-                  <TextBlock Text="封装功耗" Foreground="#FF8A93A6" FontSize="10" Margin="0,4,0,0"/>
+                  <TextBlock Text="封装功耗" Foreground="#FF8A93A6" FontSize="10" />
                 </StackPanel>
               </Grid>
-              <Border Height="1" Background="#FF272C36" Margin="0,10,0,9"/>
+              <Border Height="1" Background="#FF272C36" />
               <!-- identical geometry to the GPU card: 负载 | 风扇转速 | 风扇占空比 -->
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -839,7 +851,7 @@ $xaml = @"
                   <TextBlock x:Name="CpuRpm" Text="--" Foreground="#FFEDF0F5" FontSize="13" FontFamily="Consolas"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBlock x:Name="CpuDutyText" Text="--" Foreground="#FF98A1B3" FontSize="11" Margin="0,0,8,0" MinWidth="30" TextAlignment="Right"/>
+                  <TextBlock x:Name="CpuDutyText" Text="--" Foreground="#FF98A1B3" FontSize="11"  MinWidth="40" TextAlignment="Right"/>
                   <Border Background="#FF272C36" CornerRadius="3" Height="6" Width="104">
                     <Border x:Name="CpuBar" Background="#FF57B0FF" CornerRadius="3" Height="6" Width="0" HorizontalAlignment="Left"/>
                   </Border>
@@ -847,10 +859,10 @@ $xaml = @"
               </Grid>
             </StackPanel>
           </Border>
-          <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,0,0,8" Padding="18,14,18,12">
+          <Border Grid.Row="1" Grid.Column="0" Margin="0,0,12,6" VerticalAlignment="Stretch" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10"  Padding="18,14,18,12">
             <StackPanel>
               <TextBlock x:Name="GpuHeader" Text="GPU · RTX 4080 Laptop" Foreground="#FF8A93A6" FontSize="11" TextTrimming="CharacterEllipsis"/>
-              <Grid Margin="0,6,0,0">
+              <Grid >
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -858,25 +870,25 @@ $xaml = @"
                   <Grid Height="34">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
                       <TextBlock x:Name="GpuTemp" Text="--" Foreground="#FF6FE38A" FontSize="30" FontWeight="Bold"/>
-                      <TextBlock x:Name="GpuTempUnit" Text="&#176;C" Foreground="#FF6FE38A" FontSize="12" VerticalAlignment="Bottom" Margin="3,0,0,4"/>
+                      <TextBlock x:Name="GpuTempUnit" Text="&#176;C" Foreground="#FF6FE38A" FontSize="12" VerticalAlignment="Bottom" MinWidth="16" />
                     </StackPanel>
                   </Grid>
-                  <TextBlock Text="温度" Foreground="#FF8A93A6" FontSize="10" Margin="0,4,0,0"/>
+                  <TextBlock Text="温度" Foreground="#FF8A93A6" FontSize="10" />
                 </StackPanel>
                 <StackPanel Grid.Column="1">
                   <Grid Height="34">
-                    <TextBlock x:Name="GpuFreq" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                    <TextBlock x:Name="GpuFreq" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" />
                   </Grid>
-                  <TextBlock Text="核心频率" Foreground="#FF8A93A6" FontSize="10" Margin="0,4,0,0"/>
+                  <TextBlock Text="核心频率" Foreground="#FF8A93A6" FontSize="10" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                   <Grid Height="34">
-                    <TextBlock x:Name="GpuPower" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                    <TextBlock x:Name="GpuPower" Text="--" Foreground="#FFD7DCE6" FontSize="18" VerticalAlignment="Bottom" />
                   </Grid>
-                  <TextBlock Text="功耗" Foreground="#FF8A93A6" FontSize="10" Margin="0,4,0,0"/>
+                  <TextBlock Text="功耗" Foreground="#FF8A93A6" FontSize="10" />
                 </StackPanel>
               </Grid>
-              <Border Height="1" Background="#FF272C36" Margin="0,10,0,9"/>
+              <Border Height="1" Background="#FF272C36" />
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/>
@@ -893,7 +905,7 @@ $xaml = @"
                   <TextBlock x:Name="GpuRpm" Text="--" Foreground="#FFEDF0F5" FontSize="13" FontFamily="Consolas"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBlock x:Name="GpuDutyText" Text="--" Foreground="#FF98A1B3" FontSize="11" Margin="0,0,8,0" MinWidth="30" TextAlignment="Right"/>
+                  <TextBlock x:Name="GpuDutyText" Text="--" Foreground="#FF98A1B3" FontSize="11"  MinWidth="40" TextAlignment="Right"/>
                   <Border Background="#FF272C36" CornerRadius="3" Height="6" Width="104">
                     <Border x:Name="GpuBar" Background="#FF6FE38A" CornerRadius="3" Height="6" Width="0" HorizontalAlignment="Left"/>
                   </Border>
@@ -901,48 +913,53 @@ $xaml = @"
               </Grid>
             </StackPanel>
           </Border>
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10" Margin="0,0,0,8">
+          <Border Grid.Row="2" Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Stretch" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10" >
                 <StackPanel>
-                  <TextBlock Text="本机速览" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                  <Grid>
+                  <TextBlock Text="本机速览" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" />
+                  <Grid VerticalAlignment="Center" Margin="0,8,0,8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Grid.Column="0">
                       <TextBlock Text="电源模式" Foreground="#FF6B7385" FontSize="10"/>
-                      <TextBlock x:Name="DashPower" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                      <TextBlock x:Name="DashPower" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" />
                     </StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="1">
                       <TextBlock Text="风扇模式" Foreground="#FF6B7385" FontSize="10"/>
-                      <TextBlock x:Name="DashFan" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                      <TextBlock x:Name="DashFan" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" />
                     </StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
+                    <StackPanel Grid.Row="1" Grid.Column="0" >
                       <TextBlock Text="显卡输出" Foreground="#FF6B7385" FontSize="10"/>
-                      <TextBlock x:Name="DashGpu" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                      <TextBlock x:Name="DashGpu" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" />
                     </StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
+                    <StackPanel Grid.Row="1" Grid.Column="1" >
                       <TextBlock Text="充电窗口" Foreground="#FF6B7385" FontSize="10"/>
-                      <TextBlock x:Name="DashCharge" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                      <TextBlock x:Name="DashCharge" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,14,0,0">
+                      <TextBlock Text="电池电量" Foreground="#FF6B7385" FontSize="10"/>
+                      <TextBlock x:Name="DashBatt" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,14,0,0">
+                      <TextBlock Text="屏幕亮度" Foreground="#FF6B7385" FontSize="10"/>
+                      <TextBlock x:Name="DashBright" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" />
                     </StackPanel>
                   </Grid>
-                  <TextBlock Text="每项都是硬件读回值；切到对应页签可修改。Alt+F4 或托盘右键退出。" Foreground="#FF5A6273" FontSize="10" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                  <TextBlock Text="Ctrl+Alt+1~4 切电源 · F 强冷 · M 小窗（系统页开启）"
+                             Foreground="#FF5A6273" FontSize="10" TextWrapping="Wrap" Margin="0,12,0,0"/>
+
                 </StackPanel>
               </Border>
-            </StackPanel>
-
-            <!-- 右列：性能释放模式 + 一键场景 + 散热速览 + 内存/存储/亮度 -->
-            <StackPanel Grid.Column="1">
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,8" Margin="0,0,0,4">
+          <Border Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" VerticalAlignment="Stretch" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,8" >
                 <StackPanel>
                   <TextBlock Text="性能释放模式 · Power Profiles" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold"/>
-                  <StackPanel Orientation="Horizontal" x:Name="PowerPillRow" Margin="0,8,0,0">
+                  <StackPanel Orientation="Horizontal" x:Name="PowerPillRow" >
 $(New-ModeCardXaml 'Pwr' $script:PowerPills)
                   </StackPanel>
                 </StackPanel>
               </Border>
-
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+          <Border Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" VerticalAlignment="Stretch" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" >
               <StackPanel>
-                <Grid Margin="0,0,0,4">
+                <Grid >
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
                     <ColumnDefinition Width="*"/>
@@ -952,8 +969,8 @@ $(New-ModeCardXaml 'Pwr' $script:PowerPills)
 $(New-PillXaml 'Scn' $script:ScenePills)
                   </StackPanel>
                 </Grid>
-                <TextBlock x:Name="SceneHint" Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" Margin="66,0,0,2"/>
-                <Grid Margin="0,2,0,0">
+                <TextBlock x:Name="SceneHint" Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" />
+                <Grid >
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
                     <ColumnDefinition Width="*"/>
@@ -967,63 +984,62 @@ $(New-PillXaml 'ScnA' $script:OnOffPills)
                 </Grid>
               </StackPanel>
             </Border>
-
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,5,14,5" Margin="0,0,0,4">
-                <StackPanel>
-                  <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="66"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="风扇" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" x:Name="FanPillRow">
-$(New-PillXaml 'Fan' $script:FanPills)
-                    </StackPanel>
-                  </Grid>
-                <TextBlock x:Name="CurveHealth" Text="" Foreground="#FF98A1B3" FontSize="11" Margin="66,0,0,8"/>
-                </StackPanel>
-              </Border>
-
-        <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,0,0,8" Padding="18,12,18,12">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="76"/>
-              <ColumnDefinition Width="96"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="内存" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center"/>
-            <Border Grid.Column="1" Background="#FF272C36" CornerRadius="3" Height="7" VerticalAlignment="Center">
-              <Border x:Name="MemBar" Background="#FFB98BFF" CornerRadius="3" Height="7" Width="0" HorizontalAlignment="Left"/>
-            </Border>
-            <TextBlock Grid.Column="2" x:Name="MemText" Text="--" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center" Margin="10,0,10,0" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Grid.Column="3" x:Name="MemPct" Text="" Foreground="#FFB98BFF" FontSize="11" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right"/>
-          </Grid>
-        </Border>
-        <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="18,9,18,9">
-          <StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1">
+                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,5,14,5" Margin="0,0,0,4">
+                  <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="66"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="风扇" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" x:Name="FanPillRow">
+  $(New-PillXaml 'Fan' $script:FanPills)
+                      </StackPanel>
+                    </Grid>
+                  <TextBlock x:Name="CurveHealth" Text="" Foreground="#FF98A1B3" FontSize="11" Margin="66,0,0,8"/>
+                  </StackPanel>
+                </Border>
+          <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,0,0,8" Padding="18,12,18,12">
             <Grid>
-              <TextBlock Text="存储" Foreground="#FF8A93A6" FontSize="11"/>
-              <TextBlock x:Name="PhysDiskText" HorizontalAlignment="Right" Foreground="#FF8A93A6" FontSize="11"/>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="76"/>
+                <ColumnDefinition Width="96"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="内存" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center"/>
+              <Border Grid.Column="1" Background="#FF272C36" CornerRadius="3" Height="7" VerticalAlignment="Center">
+                <Border x:Name="MemBar" Background="#FFB98BFF" CornerRadius="3" Height="7" Width="0" HorizontalAlignment="Left"/>
+              </Border>
+              <TextBlock Grid.Column="2" x:Name="MemText" Text="--" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center" Margin="10,0,10,0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="3" x:Name="MemPct" Text="" Foreground="#FFB98BFF" FontSize="11" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right"/>
             </Grid>
-$(for ($i = 0; $i -lt $script:MaxVolumes; $i++) { New-VolumeRowXaml $i })
-          </StackPanel>
-        </Border>
-        <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="18,9,18,9">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="76"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="屏幕亮度" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center"/>
-            <Slider Grid.Column="1" x:Name="BrightSlider" Minimum="0" Maximum="100" TickFrequency="5"
-                    IsSnapToTickEnabled="False" IsMoveToPointEnabled="True" VerticalAlignment="Center"
-                    Foreground="#FF57B0FF" Background="#FF272C36" Margin="0,0,10,0"/>
-            <TextBlock Grid.Column="2" x:Name="BrightVal" Text="--%" Foreground="#FFD7DCE6" FontSize="11.5"
-                       FontFamily="Consolas" MinWidth="42" TextAlignment="Right" VerticalAlignment="Center"/>
-          </Grid>
-        </Border>
+          </Border>
+          <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="18,9,18,9">
+            <StackPanel>
+              <Grid>
+                <TextBlock Text="存储" Foreground="#FF8A93A6" FontSize="11"/>
+                <TextBlock x:Name="PhysDiskText" HorizontalAlignment="Right" Foreground="#FF8A93A6" FontSize="11"/>
+              </Grid>
+  $(for ($i = 0; $i -lt $script:MaxVolumes; $i++) { New-VolumeRowXaml $i })
+            </StackPanel>
+          </Border>
+          <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="18,9,18,9">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="76"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="屏幕亮度" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center"/>
+              <Slider Grid.Column="1" x:Name="BrightSlider" Minimum="0" Maximum="100" TickFrequency="5"
+                      IsSnapToTickEnabled="False" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                      Foreground="#FF57B0FF" Background="#FF272C36" Margin="0,0,10,0"/>
+              <TextBlock Grid.Column="2" x:Name="BrightVal" Text="--%" Foreground="#FFD7DCE6" FontSize="11.5"
+                         FontFamily="Consolas" MinWidth="42" TextAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
             </StackPanel>
           </Grid>
         </ScrollViewer>
@@ -1077,7 +1093,7 @@ $(New-PillXaml 'Gpu' $script:GpuPills)
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock x:Name="Ct2RowLabel" Grid.Column="0" Text="节点 2" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"
-                             ToolTip="节点 1（40°C / 28%）与节点 4（100°C / 100%）由 EC 固定，这两行只改中间两档。"/>
+                             ToolTip="节点 1 与节点 4 由 EC 固定，仅调中间两档"/>
                   <StackPanel Grid.Column="1" Orientation="Horizontal">
 $(New-StepperXaml 'Ct2T' '温度')
                   </StackPanel>
@@ -1093,7 +1109,7 @@ $(New-StepperXaml 'Ct2D' '转速' '%')
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock x:Name="Ct3RowLabel" Grid.Column="0" Text="节点 3" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"
-                             ToolTip="节点 1（40°C / 28%）与节点 4（100°C / 100%）由 EC 固定，这两行只改中间两档。"/>
+                             ToolTip="节点 1 与节点 4 由 EC 固定，仅调中间两档"/>
                   <StackPanel Grid.Column="1" Orientation="Horizontal">
 $(New-StepperXaml 'Ct3T' '温度')
                   </StackPanel>
@@ -1105,7 +1121,7 @@ $(New-StepperXaml 'Ct3D' '转速' '%')
                         ToolTip="把电源、风扇、曲线、显卡、键盘灯改回本次开机时的值（亮度不动），约 2 秒。">
                   <TextBlock x:Name="RevertBtnT" Text="恢复初始（电源·风扇·曲线·显卡·键盘灯）" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>
                 </Border>
-                <TextBlock Text="节点 1（40°C/28%）与节点 4（100°C/100%）由 EC 固定；黄色虚线是当前 CPU 温度，蓝线是 EC 正在执行的 4 节点表。±5 微调会立刻写回并读回核对。"
+                <TextBlock Text="黄色虚线=当前 CPU 温度；蓝线=EC 正在执行的 4 节点表（1/4 固定，±5 微调并读回）。"
                            Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="15" Margin="0,8,0,0"/>
               </StackPanel>
             </Border>
@@ -1191,7 +1207,7 @@ $(New-PillXaml 'Spd' $script:LedSpeedPills 56)
               <StackPanel>
                 <TextBlock Text="灯效协议与提示" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
                 <TextBlock Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
-                           Text="· 走原厂 ITE 829x HID（048D:8910，0xCC 集合 7 字节帧），写入前先 ClearColor&#10;· 亮度硬上限 10/10（超过会让键盘变黑需复位）&#10;· 灯本身没有软件读回；模式/颜色/亮度/速度写入后从 EC AppSettings page 2 镜像核对，颜色是否正确请看一眼键盘"/>
+                           Text="原厂 ITE 829x HID 7 字节帧，亮度上限 10/10&#10;灯本身无软件读回；写入后从 AppSettings 镜像核对，颜色是否正确请看一眼键盘"/>
               </StackPanel>
             </Border>
             </StackPanel>
@@ -1259,7 +1275,7 @@ $(New-SwitchRowXaml 'Nl' '数字键盘' $script:OnOffPills '系统 NumLock')
                 <StackPanel>
                   <TextBlock Text="开关通道与读回" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
                   <TextBlock Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
-                             Text="· Win 键 / FnLock / Win·Fn 交换：DCHU cmd 4 / 0x19 一帧写入，再读 AppSettings 页 1 镜像核对&#10;· 触控板：PrecisionTouchPad 注册表 + 原厂 Ctrl+Win+F24 通知，读回标志位（是否真响应需手指确认）&#10;· 数字键盘：原厂只有托盘消息，无 EC 通道，走系统 NumLock 键状态&#10;· 所有开关显示的都是读回值，不是「点过什么」"/>
+                             Text="Win/Fn 走 DCHU 0x19 并读回镜像；触控板走注册表+原厂通知；数字键盘走系统 NumLock。&#10;显示的全是读回值。"/>
                 </StackPanel>
               </Border>
               </StackPanel>
@@ -1378,7 +1394,7 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
               <StackPanel>
                 <TextBlock Text="充电模式说明" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
                 <TextBlock Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
-                           Text="· 最大电量：不限制，一直充到 100%（原厂 Constantly charge to 100%）&#10;· 推荐：低于 70% 开始充、到 80% 停（原厂出厂值，本机 EC 当前即这组）&#10;· 自定义：上排点「开始」、下排点「停止」，合法组合由 EC 决定，非法的直接置灰&#10;· 每次写入后经 cmd 0x1E 读回核对，不写 AppSettings 副本"/>
+                           Text="最大电量=充到 100% · 推荐=70–80% · 自定义=点轨道刻度（非法组合置灰）&#10;写入后经 cmd 0x1E 读回，不写 AppSettings 副本"/>
               </StackPanel>
             </Border>
               </StackPanel>
@@ -1468,11 +1484,11 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                       <TextBlock Text="容量历史 " Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center"/>
                       <TextBlock x:Name="BhTrend" Text="--" Foreground="#FFB98BFF" FontSize="10.5" FontFamily="Consolas" VerticalAlignment="Center"/>
-                      <TextBlock x:Name="BhTrendTxt" Text="" Foreground="#FF98A1B3" FontSize="11" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="BhTrendTxt" Text="" Foreground="#FF98A1B3" FontSize="10" Margin="0,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                       <TextBlock x:Name="BhReport" Text="生成 ↗" Foreground="#FF57B0FF" FontSize="11" VerticalAlignment="Center" Cursor="Hand" Background="#01000000" Padding="4,2"/>
-                      <TextBlock x:Name="BhDel" Text="删除" Foreground="#FFE38A6F" FontSize="11" Margin="7,0,0,0" VerticalAlignment="Center" Cursor="Hand" Background="#01000000" Padding="4,2"/>
+                      <TextBlock x:Name="BhDel" Text="删除" Foreground="#FFE38A6F" FontSize="11" Margin="0,0,0,0" VerticalAlignment="Center" Cursor="Hand" Background="#01000000" Padding="0,2"/>
                     </StackPanel>
                   </Grid></Grid>
               </StackPanel>
@@ -1635,7 +1651,7 @@ $n = @{}
 $names = @('SubTitle', 'TitleIcon', 'CloseBtn', 'TitleBar', 'CpuHeader', 'CpuTemp', 'CpuRpm', 'CpuDutyText', 'CpuBar', 'CpuFreq', 'CpuPower', 'CpuUtil',
     'GpuTemp', 'GpuRpm', 'GpuDutyText', 'GpuBar', 'GpuFreq', 'GpuPower', 'GpuUtil',
     'StatusText', 'RevertBtn', 'RevertBtnT', 'CurveHealth', 'CurveChart', 'MinBtn',
-    'DashPower', 'DashFan', 'DashGpu', 'DashCharge',
+    'DashPower', 'DashFan', 'DashGpu', 'DashCharge', 'DashBatt', 'DashBright',
     'GpuHeader', 'MemBar', 'MemText', 'MemPct', 'PhysDiskText',
     'GpuRow', 'GpuPillRow', 'GpuNow', 'GpuConfirm', 'GpuConfirmText', 'GpuOk', 'GpuCancel', 'GpuRebootBtn',
     'AutoRow', 'TitleTemps',

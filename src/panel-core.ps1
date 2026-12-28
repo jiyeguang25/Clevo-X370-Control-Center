@@ -149,15 +149,15 @@ function New-StepperXaml([string]$prefix, [string]$caption, [string]$unit = '°C
     # 22px box (monospace). Centre-aligning "60 °C" / "100 °C" in one box made the digits and
     # the ± buttons slide sideways as the value changed - measured, not guessed.
     @"
-              <StackPanel Orientation="Horizontal" Margin="0,0,20,0" VerticalAlignment="Center">
-                <TextBlock Text="$caption" Foreground="#FF5A6273" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="$caption" Foreground="#FF5A6273" FontSize="11" VerticalAlignment="Center" MinWidth="34" Margin="0,0,2,0"/>
                 <Border x:Name="${prefix}Minus" Background="#FF262A33" CornerRadius="11" MinWidth="26" Padding="0,3" Cursor="Hand">
                   <TextBlock Text="&#x2212;" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>
                 </Border>
                 <TextBlock x:Name="${prefix}Val" Text="--" Foreground="#FFD7DCE6" FontFamily="Consolas" FontSize="13"
                            Width="34" TextAlignment="Right" VerticalAlignment="Center"/>
                 <TextBlock x:Name="${prefix}Unit" Text="$unit" Foreground="#FF6B7385" FontFamily="Consolas" FontSize="11"
-                           Width="22" TextAlignment="Left" VerticalAlignment="Center" Margin="3,0,3,0"/>
+                           Width="36" TextAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,0"/>
                 <Border x:Name="${prefix}Plus" Background="#FF262A33" CornerRadius="11" MinWidth="26" Padding="0,3" Cursor="Hand">
                   <TextBlock Text="+" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>
                 </Border>

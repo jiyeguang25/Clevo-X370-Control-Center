@@ -95,11 +95,12 @@ function Get-OsdXaml {
     return @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ClevoHelper OSD" Width="292" Height="102"
+        Title="ClevoHelper OSD" MinWidth="300" MaxWidth="520"
+        SizeToContent="WidthAndHeight" MaxHeight="240"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         Focusable="False" IsHitTestVisible="False">
-  <Border Background="#FF141619" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="12" Padding="14,10">
+  <Border Background="#FF141619" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="12" Padding="18,12">
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
@@ -109,14 +110,14 @@ function Get-OsdXaml {
       <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
         <Border Width="3" Height="12" Background="#FFB98BFF" CornerRadius="1" Margin="0,0,7,0" VerticalAlignment="Center"/>
         <TextBlock x:Name="OsdTitle" Text="" Foreground="#FF98A1B3" FontSize="11"
-                   FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                   FontFamily="Segoe UI" VerticalAlignment="Center" TextWrapping="Wrap"/>
       </StackPanel>
       <TextBlock x:Name="OsdValue" Grid.Row="1" Text="" Foreground="#FFB98BFF"
-                 FontFamily="Consolas" FontSize="24" FontWeight="Bold"
-                 TextTrimming="CharacterEllipsis" TextAlignment="Left"/>
+                 FontFamily="Segoe UI" FontSize="18" FontWeight="SemiBold"
+                 TextWrapping="Wrap" TextAlignment="Left" LineHeight="24"/>
       <TextBlock x:Name="OsdSub" Grid.Row="2" Text="" Foreground="#FF8A93A6"
-                 FontFamily="Consolas" FontSize="10.5" Margin="0,3,0,0"
-                 TextTrimming="CharacterEllipsis"/>
+                 FontFamily="Segoe UI" FontSize="11" Margin="0,4,0,0"
+                 TextWrapping="Wrap" LineHeight="16"/>
     </Grid>
   </Border>
 </Window>

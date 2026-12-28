@@ -1040,7 +1040,6 @@ function Update-Panel {
             if (-not $script:LastOsdAt -or $lw.At -gt $script:LastOsdAt) {
                 $script:LastOsdAt = $lw.At
                 $osdVal = ($lw.Msg -replace '\s+写回=.*$','' -replace '\s+校验通过.*$','' -replace '\s+✓.*$','').Trim()
-                if ($osdVal.Length -gt 26) { $osdVal = $osdVal.Substring(0, 26) + '…' }
                 try { if ($osdVal) { Show-Osd -Title 'ClevoHelper' -Value $osdVal } } catch { }
             }
         }
@@ -1058,7 +1057,14 @@ function Update-Panel {
         $n.DashPower.Text = if ($powerActive) { $powerActive } else { '--' }
         $n.DashFan.Text   = if ($fanActive) { $fanActive } else { '--' }
         $n.DashGpu.Text   = if ($s.GpuModeName) { $s.GpuModeName } else { '--' }
-        $n.DashCharge.Text = if ($n.ChgStopLabel.Text -and $n.ChgStopLabel.Text -ne '--') { $n.ChgStartLabel.Text + ' → ' + $n.ChgStopLabel.Text } else { '--' }
+        $sv0 = $script:Settings.Saved
+        $n.DashCharge.Text = if ($n.ChgStopLabel.Text -and $n.ChgStopLabel.Text -notlike '--*') { $n.ChgStopLabel.Text }
+            elseif ($sv0 -and $null -ne $sv0.ChargerStart -and $null -ne $sv0.ChargerStop) {
+                if ([int]$sv0.ChargerEnabled -eq 1) { '{0}% → {1}%' -f [int]$sv0.ChargerStart, [int]$sv0.ChargerStop } else { '不限制' }
+            } else { '--' }
+        $bt0 = if ($s.Misc -and $s.Misc.Battery -and $s.Misc.Battery.Supported) { '{0:N0}%' -f [int]$s.Misc.Battery.Percent } else { '--' }
+        $n.DashBatt.Text = $bt0
+        $n.DashBright.Text = $n.BrightVal.Text
     }
 
     # v1.5 新增：置顶性能小窗与空闲自动省电（都只读 $s，不占用 DCHU 采样通道）
