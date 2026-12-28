@@ -130,9 +130,10 @@ function New-ModeCardXaml([string]$prefix, $pills) {
     $i = 0
     foreach ($p in $pills) {
         $tip = if ($p.ContainsKey('Tip')) { ' ToolTip="' + $p.Tip + '"' } else { '' }
-        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="112" Height="64" Padding="8,4" Margin="0,0,6,0" Cursor="Hand"{2}>' -f $prefix, $i, $tip))
+        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="112" Height="68" Padding="8,4" Margin="0,0,6,0" Cursor="Hand"{2}>' -f $prefix, $i, $tip))
         [void]$sb.AppendLine('  <StackPanel VerticalAlignment="Center">')
-        [void]$sb.AppendLine(('    <TextBlock x:Name="{0}{1}T" Text="{2}" Foreground="#FF98A1B3" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>' -f $prefix, $i, $p.Label))
+        $icon = if ($p.ContainsKey('Icon')) { $p.Icon + '  ' } else { '' }
+        [void]$sb.AppendLine(('    <TextBlock x:Name="{0}{1}T" Text="{2}{3}" Foreground="#FF98A1B3" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>' -f $prefix, $i, $icon, $p.Label))
         $sub = if ($p.ContainsKey('Short')) { $p.Short } else { '' }
         $sub = [System.Security.SecurityElement]::Escape($sub)
         [void]$sb.AppendLine(('    <TextBlock Text="{0}" Foreground="#FF6B7385" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>' -f $sub))

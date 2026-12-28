@@ -51,7 +51,7 @@ function Get-ExpectedWiring {
     & $many 'Hk' $script:OnOffPills.Count 'Up'
     & $many 'Boost' $script:OnOffPills.Count 'Up'
     & $many 'Wt' $script:OnOffPills.Count 'Up'
-    foreach ($t in 'State', 'Perf', 'Kb', 'Batt', 'Misc', 'Sys', 'About') { & $one "TabBtn$t" 'Up' }
+    foreach ($t in 'State', 'Perf', 'Kb', 'Batt', 'Misc', 'Sys') { & $one "TabBtn$t" 'Up' }
     & $many 'Fan' $script:FanPills.Count 'Up'
     foreach ($f in 'Ct2T', 'Ct2D', 'Ct3T', 'Ct3D') { & $one "${f}Minus" 'Up'; & $one "${f}Plus" 'Up' }
     & $one 'MinBtn' 'Down'
@@ -329,3 +329,4 @@ function Test-HandlerCommands {
     catch { $res.Missing += ('检查器本身出错：' + $_.Exception.Message) }
     $res
 }
+

@@ -287,7 +287,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '3.2'
+$script:AppVersion = '4.0'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
@@ -356,10 +356,10 @@ try { $script:InputInfo = Get-InputDevices } catch { Write-Dbg ('input device pr
 # the factory description as a tooltip, with measured numbers where we actually have them.
 #   (id 0=Quiet 1=PowerSaving 2=Performance 3=Entertainment - see dchu.ps1 PowerModeName)
 $script:PowerPills = @(
-    @{ Id = 1; Label = '省电'; Short = '续航优先'; Tip = '最大化续航；独显程序会被关闭' },
-    @{ Id = 0; Label = '安静'; Short = '低噪音 · ~30W'; Tip = '低噪音，CPU 约 30W / 2.6GHz' },
-    @{ Id = 3; Label = '均衡'; Short = '性能·温度平衡'; Tip = '性能·温度·噪音平衡（原厂 Entertainment）' },
-    @{ Id = 2; Label = '性能'; Short = '满血释放'; Tip = '释放最大性能，CPU 122–137W' }
+    @{ Id = 1; Label = '省电'; Short = '续航优先'; Icon = '☾'; Tip = '最大化续航；独显程序会被关闭' },
+    @{ Id = 0; Label = '安静'; Short = '低噪音 · ~30W'; Icon = '◐'; Tip = '低噪音，CPU 约 30W / 2.6GHz' },
+    @{ Id = 3; Label = '均衡'; Short = '性能·温度平衡'; Icon = '✦'; Tip = '性能·温度·噪音平衡（原厂 Entertainment）' },
+    @{ Id = 2; Label = '性能'; Short = '满血释放'; Icon = '⚡'; Tip = '释放最大性能，CPU 122–137W' }
 )
 # Fan-curve presets - NAMED fields, duties in PERCENT (the frame builder converts to raw
 # with the vendor's own round(pct/100*255), see fancurve.ps1).
@@ -742,6 +742,9 @@ $xaml = @"
         <StackPanel Orientation="Horizontal" Margin="22,0,0,0" VerticalAlignment="Center">
           <Image x:Name="TitleIcon" Width="18" Height="18" Margin="0,0,9,0" VerticalAlignment="Center"/>
           <TextBlock Text="ClevoHelper" Foreground="#FFEDF0F5" FontSize="16" FontWeight="SemiBold"/>
+          <Border CornerRadius="8" Padding="7,2" Margin="8,0,0,0" Background="#FF6C4FD6" VerticalAlignment="Center">
+            <TextBlock x:Name="VerBadge" Text="v3.2" Foreground="#FFFFFFFF" FontSize="10" FontWeight="SemiBold"/>
+          </Border>
           <TextBlock x:Name="SubTitle" Text="  Clevo X370SN" Foreground="#FF98A1B3" FontSize="12" Margin="8,2,0,0" MaxWidth="86" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <!-- 温度放标题栏：每页都能看见，又不占页面高度（原来那条常驻概览条就是这么下线的）。 -->
@@ -759,28 +762,25 @@ $xaml = @"
              is gone: it duplicated 概览 on every page. The one number that is worth seeing
              from anywhere - CPU/GPU temperature - moved into the title bar instead. -->
         <Grid Margin="0,0,0,8">
-          <Grid.ColumnDefinitions>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>
+          <Grid.ColumnDefinitions>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>            <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
           <Border Grid.Column="0" x:Name="TabBtnState" Background="#FF272C36" CornerRadius="10" Margin="0,0,5,0" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnStateT" Text="概览" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
+            <TextBlock x:Name="TabBtnStateT" Text="◈  状态概览" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
           </Border>
           <Border Grid.Column="1" x:Name="TabBtnPerf" Background="#FF272C36" CornerRadius="10" Margin="0,0,5,0" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnPerfT" Text="散热" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
+            <TextBlock x:Name="TabBtnPerfT" Text="⚡  散热与显卡" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
           </Border>
           <Border Grid.Column="2" x:Name="TabBtnKb" Background="#FF272C36" CornerRadius="10" Margin="0,0,5,0" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnKbT" Text="灯效" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
+            <TextBlock x:Name="TabBtnKbT" Text="✦  RGB 灯效" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
           </Border>
           <Border Grid.Column="3" x:Name="TabBtnBatt" Background="#FF272C36" CornerRadius="10" Margin="0,0,5,0" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnBattT" Text="电池" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
+            <TextBlock x:Name="TabBtnBattT" Text="▮  电池管理" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
           </Border>
           <Border Grid.Column="4" x:Name="TabBtnMisc" Background="#FF272C36" CornerRadius="10" Margin="0,0,5,0" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnMiscT" Text="设备" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
+            <TextBlock x:Name="TabBtnMiscT" Text="▦  快捷设备" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
           </Border>
           <Border Grid.Column="5" x:Name="TabBtnSys" Background="#FF272C36" CornerRadius="10" Margin="0,0,5,0" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnSysT" Text="系统" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
-          </Border>
-          <Border Grid.Column="6" x:Name="TabBtnAbout" Background="#FF272C36" CornerRadius="10" Padding="0,8" Cursor="Hand">
-            <TextBlock x:Name="TabBtnAboutT" Text="关于" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
+            <TextBlock x:Name="TabBtnSysT" Text="⚙  系统" Foreground="#FF98A1B3" FontSize="13" TextAlignment="Center"/>
           </Border>
         </Grid>
 
@@ -1498,125 +1498,95 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
           </ScrollViewer>
 
 
-          <!-- ============ 系统 ============ -->
+          <!-- ============ 系统与关于（6 页制的最后一页） ============ -->
           <ScrollViewer x:Name="TabSys" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="470"/>
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
-              <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
-                  <StackPanel>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+
+              <!-- 行 0：程序开关 5+5 -->
+              <Border Grid.Row="0" Grid.Column="0" Margin="0,0,12,6" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,6">
+                <StackPanel>
 $(New-SwitchRowXaml 'Auto' '开机自启' $script:AutostartPills '登录后自动启动')
 $(New-SwitchRowXaml 'Tray' '收进托盘' $script:OnOffPills '不弹窗口，只留托盘图标')
 $(New-SwitchRowXaml 'Mini' '监控小窗' $script:OnOffPills '置顶速览·快捷切模式')
 $(New-SwitchRowXaml 'Idle' '空闲省电' $script:OnOffPills '静默5分钟低负载切省电')
 $(New-SwitchRowXaml 'Theme' '外观' $script:ThemePills '深色 / 浅色')
-                  </StackPanel>
-                </Border>
-                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
-                  <StackPanel x:Name="AboutInfo">
-$(foreach ($r in $script:AboutRows) { New-AboutRowXaml ("About_" + $r.Key) $r.Label })
-                  </StackPanel>
-                </Border>
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                  <Border x:Name="AboutCheckUpdateBtn" Background="#FF272C36" CornerRadius="11" Padding="10,4" Cursor="Hand">
-                    <TextBlock x:Name="AboutCheckUpdateT" Text="检查更新" Foreground="#FFB98BFF" FontSize="11"/>
-                  </Border>
-                  <TextBlock x:Name="AboutUpdateStatus" Text="" Foreground="#FF8A93A6" FontSize="11"
-                             Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
-                <TextBlock x:Name="AboutGuardWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
-                           Visibility="Collapsed" Text="--"/>
-              </StackPanel>
-              <StackPanel Grid.Column="1">
-                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
-                  <StackPanel>
+              </Border>
+              <Border Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,6">
+                <StackPanel>
 $(New-SwitchRowXaml 'Drawer' '托盘速览' $script:OnOffPills '双击托盘只开小窗')
 $(New-SwitchRowXaml 'Osd' '游戏 OSD' $script:OnOffPills '切模式屏显 2 秒')
 $(New-SwitchRowXaml 'Hk' '全局热键' $script:OnOffPills 'Ctrl+Alt+1~4 / F / M')
 $(New-SwitchRowXaml 'Boost' '一键强冷' $script:OnOffPills '临时风扇 100%，关后还原')
 $(New-SwitchRowXaml 'Wt' '自动规则' $script:OnOffPills 'Watcher 规则引擎')
-                  </StackPanel>
-                </Border>
-                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
-                  <StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- 行 1：版本与环境 | 运行记录 -->
+              <Border Grid.Row="1" Grid.Column="0" Margin="0,0,12,6" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,6">
+                <StackPanel x:Name="AboutInfo">
+$(foreach ($r in $script:AboutRows) { New-AboutRowXaml ("About_" + $r.Key) $r.Label })
+                </StackPanel>
+              </Border>
+              <Border Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,6">
+                <StackPanel>
 $(New-AboutRowXaml 'RunUp' '已运行')
 $(New-AboutRowXaml 'RunFreq' '采样')
 $(New-AboutRowXaml 'RunLogSize' '日志')
 $(New-AboutRowXaml 'RunLogPath' '日志位置')
-                  </StackPanel>
-                </Border>
-                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
-                  <StackPanel>
-                    <TextBlock Text="操作提示" Foreground="#FF8A93A6" FontSize="11" Margin="0,0,0,3"/>
-                    <TextBlock Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" LineHeight="15"
-                               Text="· 托盘图标双击 = 打开面板，右键 = 菜单（电源/风扇/键盘灯都在那）&#10;· 右上 – 和 × 都是收进托盘，不是退出；真退出用 Alt+F4 或托盘右键&#10;· 非 X370SN 机型：加 --force-write 启动可临时放行写入"/>
-                  </StackPanel>
-                </Border>
-                <TextBlock x:Name="AboutChannelWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
-                           Visibility="Collapsed"
-                           Text="⚠ EC 通道当前读不到数据：温度/风扇/模式/键盘灯这些按钮都会失效。修复办法（任一）：托盘右键 → 修复 DCHU 驱动…；或运行 ClevoHelper.exe --install-driver（会弹 UAC），完成后重启面板。"/>
-              </StackPanel>
-            </Grid>
-          </ScrollViewer>
-
-          <!-- ============ 关于 ============ -->
-          <ScrollViewer x:Name="TabAbout" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="470"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <StackPanel Grid.Column="0" Margin="0,0,12,0">
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,12,14,12" Margin="0,0,0,12">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="96" Height="96" VerticalAlignment="Center">
-                  <Ellipse.Fill>
-                    <ImageBrush x:Name="AboutAvatarBrush" Stretch="UniformToFill"/>
-                  </Ellipse.Fill>
-                </Ellipse>
-                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                  <TextBlock x:Name="AboutName" Text="--" Foreground="#FFEDF0F5" FontSize="17" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="AboutTitle" Text="--" Foreground="#FFB98BFF" FontSize="12" Margin="0,4,0,0"/>
-                  <TextBlock x:Name="AboutMail" Text="--" Foreground="#FF8A93A6" FontSize="11" Margin="0,4,0,0"/>
-                  <TextBlock x:Name="AboutTagline" Text="--" Foreground="#FF98A1B3" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
-              </Grid>
-            </Border>
+              </Border>
 
-            <!-- 本机适配：为什么能在这台机器上跑、换机器会怎样。纯静态文字，不占采样。 -->
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="13,9,14,9" Margin="0,10,0,0">
-              <StackPanel>
-                <TextBlock Text="本机适配" Foreground="#FF8A93A6" FontSize="10.5" Margin="0,0,0,5"/>
-                <TextBlock Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,3"
-                           Text="· 机型判据看序列号里的 X370SN —— 型号名（X17 Pro Max）里没有 X370"/>
-                <TextBlock Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,3"
-                           Text="· 通道 InsydeDCHU.dll → AcpiBridge.sys → ACPI _DSM（UUID 93f224e4…afad）"/>
-                <TextBlock Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap"
-                           Text="· 机型守卫只拦写入；只读监控在任何机器上都能用"/>
-              </StackPanel>
-            </Border>
-              </StackPanel>
-              <StackPanel Grid.Column="1">
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
-              <StackPanel>
-                 <TextBlock x:Name="AboutFeatures" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" LineHeight="17" Text="功能：状态监控 · 性能释放模式 · 风扇曲线图与微调 · 显卡模式 · 键盘灯 HSV 工坊 · 电池充电上限 · 快捷设备开关 · 托盘菜单 · 开机自启 · 性能监控小窗 · 空闲自动省电 · 游戏 OSD · 全局热键 · 一键强冷 · Watcher 自动规则 · 深浅主题"/>
-                <TextBlock x:Name="AboutProto" Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Text="写入经 SetDCHU_Data(121, {值,0,0,子项}) → AcpiBridge.sys → ACPI _DSM；键盘灯另走 HID 的 CC 01 6C R G B 00。"/>
-                <TextBlock x:Name="AboutNote" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" Text="每次写入都从硬件读回校验（状态栏绿色=一致、橙色=不一致）；显卡模式只能重启后生效，本面板只暂存。"/>
-                <TextBlock x:Name="AboutDisclaimer" Foreground="#FF8A93A6" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0" Text="个人自用工具，与蓝天（Clevo）及其代工厂无关；写入协议基于本机实测逆向，换机器不保证可用。"/>
-              </StackPanel>
-            </Border>
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,8,0,0">
-              <StackPanel>
-                <TextBlock Text="界面与功能参考" Foreground="#FF8A93A6" FontSize="10.5" Margin="0,0,0,5"/>
-                <TextBlock Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
-                           Text="· OpenRevo（GPL-3.0）：宽屏仪表盘、性能释放模式大卡、原生游戏 OSD、全局快捷键总线、Watcher 自动化、BetterRGB 取色工坊、MiniDrawer&#10;· RevoHelper（MIT）：置顶性能监控小窗、一键强冷、风扇曲线可视化、空闲自动切办公、深浅主题&#10;· 硬件协议与守卫全部来自本机 ClevoHelper 实测逆向，未引入 WebView2 或第三方黑名单内核驱动"/>
-              </StackPanel>
-            </Border>
-            </StackPanel>
+              <!-- 行 2：关于名片 | 检查更新 + 操作提示 + 告警 -->
+              <Border Grid.Row="2" Grid.Column="0" Margin="0,0,12,0" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Ellipse Grid.Column="0" Width="56" Height="56" VerticalAlignment="Center">
+                      <Ellipse.Fill><ImageBrush x:Name="AboutAvatarBrush" Stretch="UniformToFill"/></Ellipse.Fill>
+                    </Ellipse>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                      <TextBlock x:Name="AboutName" Text="--" Foreground="#FFEDF0F5" FontSize="15" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="AboutTitle" Text="--" Foreground="#FFB98BFF" FontSize="11" Margin="0,2,0,0"/>
+                      <TextBlock x:Name="AboutMail" Text="--" Foreground="#FF8A93A6" FontSize="10.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock x:Name="AboutTagline" Text="--" Foreground="#FF98A1B3" FontSize="10.5" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                  <TextBlock Text="X370SN 序列号判定 · InsydeDCHU → AcpiBridge → _DSM · 只读监控不限机型"
+                             Foreground="#FF6B7385" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border Grid.Row="2" Grid.Column="1" Margin="0,0,0,0" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <Border x:Name="AboutCheckUpdateBtn" Background="#FF272C36" CornerRadius="11" Padding="10,4" Cursor="Hand">
+                      <TextBlock x:Name="AboutCheckUpdateT" Text="检查更新" Foreground="#FFB98BFF" FontSize="11"/>
+                    </Border>
+                    <TextBlock x:Name="AboutUpdateStatus" Text="" Foreground="#FF8A93A6" FontSize="11"
+                               Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock Text="托盘双击=面板/速览 · 右键=电源/显卡/修复驱动/退出 · – 与 × 收进托盘，Alt+F4 真退出"
+                             Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" LineHeight="15"/>
+                  <TextBlock x:Name="AboutFeatures" Foreground="#FF6B7385" FontSize="10" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="界面与功能参考 OpenRevo / RevoHelper；硬件协议来自本机 ClevoHelper 实测逆向。"/>
+                  <TextBlock x:Name="AboutGuardWarn" Foreground="#FFE38A6F" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                             Visibility="Collapsed" Text="--"/>
+                  <TextBlock x:Name="AboutChannelWarn" Foreground="#FFE38A6F" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"
+                             Visibility="Collapsed" Text="⚠ EC 通道读不到数据：托盘右键「修复 DCHU 驱动…」或运行 ClevoHelper.exe --install-driver。"/>
+                  <TextBlock x:Name="AboutProto" Visibility="Collapsed" Text=""/>
+                  <TextBlock x:Name="AboutNote" Visibility="Collapsed" Text=""/>
+                  <TextBlock x:Name="AboutDisclaimer" Visibility="Collapsed" Text=""/>
+                </StackPanel>
+              </Border>
             </Grid>
           </ScrollViewer>
 
@@ -1650,7 +1620,7 @@ $script:Win.Add_SourceInitialized({
 $n = @{}
 $names = @('SubTitle', 'TitleIcon', 'CloseBtn', 'TitleBar', 'CpuHeader', 'CpuTemp', 'CpuRpm', 'CpuDutyText', 'CpuBar', 'CpuFreq', 'CpuPower', 'CpuUtil',
     'GpuTemp', 'GpuRpm', 'GpuDutyText', 'GpuBar', 'GpuFreq', 'GpuPower', 'GpuUtil',
-    'StatusText', 'RevertBtn', 'RevertBtnT', 'CurveHealth', 'CurveChart', 'MinBtn',
+    'StatusText', 'RevertBtn', 'RevertBtnT', 'CurveHealth', 'CurveChart', 'MinBtn', 'VerBadge',
     'DashPower', 'DashFan', 'DashGpu', 'DashCharge', 'DashBatt', 'DashBright',
     'GpuHeader', 'MemBar', 'MemText', 'MemPct', 'PhysDiskText',
     'GpuRow', 'GpuPillRow', 'GpuNow', 'GpuConfirm', 'GpuConfirmText', 'GpuOk', 'GpuCancel', 'GpuRebootBtn',
@@ -1661,7 +1631,7 @@ $names = @('SubTitle', 'TitleIcon', 'CloseBtn', 'TitleBar', 'CpuHeader', 'CpuTem
     'TabBtnBatt', 'TabBtnBattT',
     'TabPerf', 'TabKb', 'TabMisc', 'TabBatt', 'KbHint', 'MiscHint', 'LedProto', 'LedScene', 'LedScope', 'PerfProto', 'PerfScene', 'AboutProto', 'Dev_Cpu', 'Dev_Ram',
     'TabBtnSys', 'TabBtnSysT', 'TabSys',
-    'TabBtnAbout', 'TabBtnAboutT', 'TabAbout', 'AboutAvatarBrush', 'AboutName', 'AboutTitle', 'AboutMail', 'AboutTagline',
+    'AboutAvatarBrush', 'AboutName', 'AboutTitle', 'AboutMail', 'AboutTagline',
     'AboutInfo', 'AboutNote', 'AboutFeatures', 'AboutDisclaimer', 'AboutChannelWarn', 'AboutGuardWarn',
     'AboutCheckUpdateBtn', 'AboutCheckUpdateT', 'AboutUpdateStatus',
     'LedDirRow', 'LedDirPillRow', 'LedDirHint', 'WheelText2', 'WheelHint',
@@ -2227,13 +2197,13 @@ $n.BhDel.Add_MouseLeftButtonUp({
         Set-Status ('已删除电池报告：' + $rp)
     } catch { Write-Dbg ('BHDEL: FAILED -> ' + $_.Exception.Message); Set-Status ('删除失败（可能还开在浏览器里）：' + $_.Exception.Message) }
 })
-$n.TabBtnAbout.Add_MouseLeftButtonUp({ $script:LedSel.Tab = 'about' })
 
 # ---- 关于页：头像 + 名片 + 信息行 -------------------------------------------
 # 头像是 EXE 里的资源，启动时解包到程序目录；这里只负责把它读进来。读不到就留空 ——
 # 一个缺图不该让整页打不开（SameSky 那条老规矩：读不到就说读不到，不要假装）。
 $n.AboutName.Text = $script:AuthorName
 $n.AboutTitle.Text = '{0} v{1}' -f $script:AppName, $script:AppVersion
+$n.VerBadge.Text = 'v' + $script:AppVersion
 $n.AboutMail.Text = $script:AuthorMail
 $n.AboutTagline.Text = '蓝天 Clevo X370SN · G-Helper 风格控制中心（自包含单文件）'
 $script:AvatarFile = Join-Path $PSScriptRoot 'avatar.png'
@@ -3244,7 +3214,7 @@ if ($SizeProbe) {
         [void]$parts.Add(('win={0}x{1}' -f [int]$script:Win.ActualWidth, [int]$script:Win.ActualHeight))
         [void]$parts.Add(('vis={0}' -f $script:Win.IsVisible))
         [void]$parts.Add(('snap={0}' -f $(if ($script:Sync.Snapshot) { 'yes' } else { 'no' })))
-        foreach ($nm in 'StatePanel', 'ControlPanel', 'TabState', 'TabPerf', 'TabKb', 'TabBatt', 'TabMisc', 'TabSys', 'TabAbout',
+        foreach ($nm in 'StatePanel', 'ControlPanel', 'TabState', 'TabPerf', 'TabKb', 'TabBatt', 'TabMisc', 'TabSys',
             'Vol0Row', 'Vol1Row', 'MemRow', 'BrightSlider', 'StatusText', 'TitleTemps') {
             $e = $script:Win.FindName($nm)
             if ($e) {

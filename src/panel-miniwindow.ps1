@@ -13,7 +13,7 @@ function New-MiniWindowXaml {
     return @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ClevoHelper 性能监控" Width="520" Height="210"
+        Title="ClevoHelper 性能监控" Width="520" Height="176"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" FontFamily="Consolas">
   <Border x:Name="MiniRoot" Background="#F2141619" CornerRadius="12" BorderBrush="#FF3B4252" BorderThickness="1" Margin="6">
@@ -47,34 +47,45 @@ function New-MiniWindowXaml {
       <!-- CPU / GPU 指标区：横排时两列，竖排时上下两行 -->
       <Grid x:Name="MiniMetricGrid" Grid.Row="1">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="0"/></Grid.RowDefinitions>
 
         <Border x:Name="MiniCpuBox" Grid.Row="0" Grid.Column="0" Background="#FF1E222A" CornerRadius="8" Padding="9,6" Margin="0,0,5,5">
           <StackPanel>
             <TextBlock Text="CPU" Foreground="#FF8A93A6" FontSize="10" FontFamily="Segoe UI"/>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Baseline">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock x:Name="MiniCpuTemp" Text="-- °C" Foreground="#FF57B0FF" FontSize="20" FontWeight="Bold"/>
               <TextBlock x:Name="MiniCpuLoad" Text=" --%" Foreground="#FFD7DCE6" FontSize="12" Margin="8,0,0,0"/>
             </StackPanel>
             <TextBlock x:Name="MiniCpuDetail" Text="-- MHz · -- W · -- RPM" Foreground="#FF98A1B3" FontSize="10"/>
+            <Border Background="#FF2B303B" CornerRadius="3" Height="4" Margin="0,5,0,0">
+              <Border x:Name="MiniCpuBar" Background="#FF57B0FF" CornerRadius="3" Height="4" Width="0" HorizontalAlignment="Left"/>
+            </Border>
           </StackPanel>
         </Border>
 
         <Border x:Name="MiniGpuBox" Grid.Row="0" Grid.Column="1" Background="#FF1E222A" CornerRadius="8" Padding="9,6" Margin="5,0,0,5">
           <StackPanel>
             <TextBlock Text="GPU" Foreground="#FF8A93A6" FontSize="10" FontFamily="Segoe UI"/>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Baseline">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock x:Name="MiniGpuTemp" Text="-- °C" Foreground="#FF6FE38A" FontSize="20" FontWeight="Bold"/>
               <TextBlock x:Name="MiniGpuLoad" Text=" --%" Foreground="#FFD7DCE6" FontSize="12" Margin="8,0,0,0"/>
             </StackPanel>
             <TextBlock x:Name="MiniGpuDetail" Text="-- MHz · -- W · -- RPM" Foreground="#FF98A1B3" FontSize="10"/>
+            <Border Background="#FF2B303B" CornerRadius="3" Height="4" Margin="0,5,0,0">
+              <Border x:Name="MiniGpuBar" Background="#FF6FE38A" CornerRadius="3" Height="4" Width="0" HorizontalAlignment="Left"/>
+            </Border>
           </StackPanel>
         </Border>
       </Grid>
 
       <!-- 内存 / 电量 / 模式 -->
       <Grid Grid.Row="2" Margin="0,2,0,6">
-        <TextBlock x:Name="MiniMem" Text="内存 --%" Foreground="#FF98A1B3" FontSize="10.5"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="MiniMem" Text="内存 --%" Foreground="#FF98A1B3" FontSize="10.5"/>
+          <Border Background="#FF2B303B" CornerRadius="3" Height="4" Width="70" Margin="8,0,0,0" VerticalAlignment="Center">
+            <Border x:Name="MiniMemBar" Background="#FFB98BFF" CornerRadius="3" Height="4" Width="0" HorizontalAlignment="Left"/>
+          </Border>
+        </StackPanel>
         <TextBlock x:Name="MiniMode" Text="电源 -- · 风扇 -- · 电量 --" Foreground="#FF8A93A6" FontSize="10.5"
                    HorizontalAlignment="Right" FontFamily="Segoe UI"/>
       </Grid>
@@ -115,23 +126,25 @@ function Apply-MiniLayout {
     if (-not $script:MiniEls.MiniMetricGrid) { return }
     $vertical = ((Get-MiniSetting 'MiniLayout' 'row') -eq 'column')
     if ($vertical) {
+        $script:MiniEls.MiniMetricGrid.RowDefinitions[1].Height = [System.Windows.GridLength]::Auto
         $script:MiniEls.MiniCpuBox.SetValue([System.Windows.Controls.Grid]::RowProperty, 0)
         $script:MiniEls.MiniCpuBox.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 0)
         $script:MiniEls.MiniGpuBox.SetValue([System.Windows.Controls.Grid]::RowProperty, 1)
         $script:MiniEls.MiniGpuBox.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 0)
         $script:MiniEls.MiniCpuBox.Margin = [System.Windows.Thickness]::new(0, 0, 0, 5)
         $script:MiniEls.MiniGpuBox.Margin = [System.Windows.Thickness]::new(0, 0, 0, 0)
-        $script:MiniWin.Width = 300; $script:MiniWin.Height = 260
+        $script:MiniWin.Width = 300; $script:MiniWin.Height = 290
         $script:MiniEls.MiniLayoutBtn.Text = '竖排'
     }
     else {
+        $script:MiniEls.MiniMetricGrid.RowDefinitions[1].Height = [System.Windows.GridLength]::new(0)
         $script:MiniEls.MiniCpuBox.SetValue([System.Windows.Controls.Grid]::RowProperty, 0)
         $script:MiniEls.MiniCpuBox.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 0)
         $script:MiniEls.MiniGpuBox.SetValue([System.Windows.Controls.Grid]::RowProperty, 0)
         $script:MiniEls.MiniGpuBox.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 1)
         $script:MiniEls.MiniCpuBox.Margin = [System.Windows.Thickness]::new(0, 0, 5, 0)
         $script:MiniEls.MiniGpuBox.Margin = [System.Windows.Thickness]::new(5, 0, 0, 0)
-        $script:MiniWin.Width = 520; $script:MiniWin.Height = 210
+        $script:MiniWin.Width = 520; $script:MiniWin.Height = 176
         $script:MiniEls.MiniLayoutBtn.Text = '横排'
     }
 }
@@ -143,7 +156,7 @@ function Show-MiniWindow {
         $script:MiniEls = @{}
         $names = @('MiniRoot','MiniLayoutBtn','MiniTopBtn','MiniFullBtn','MiniOpacityBtn','MiniClose',
                    'MiniMetricGrid','MiniCpuBox','MiniGpuBox','MiniCpuTemp','MiniCpuLoad','MiniCpuDetail',
-                   'MiniGpuTemp','MiniGpuLoad','MiniGpuDetail','MiniMem','MiniMode',
+                   'MiniGpuTemp','MiniGpuLoad','MiniGpuDetail','MiniCpuBar','MiniGpuBar','MiniMem','MiniMemBar','MiniMode',
                    'MiniPwr0','MiniPwr1','MiniPwr2','MiniPwr3','MiniPwr0T','MiniPwr1T','MiniPwr2T','MiniPwr3T')
         foreach ($nm in $names) { $script:MiniEls[$nm] = $w.FindName($nm) }
 
@@ -218,6 +231,8 @@ function Update-MiniWindow {
         $script:MiniEls.MiniGpuTemp.Text = if ($null -ne $s.GpuTemp) { '{0} °C' -f $s.GpuTemp } else { '-- °C' }
         $script:MiniEls.MiniCpuLoad.Text = if ($null -ne $s.CpuUtil) { '{0:N0}%' -f $s.CpuUtil } else { '--%' }
         $script:MiniEls.MiniGpuLoad.Text = if ($null -ne $s.GpuUtil) { '{0:N0}%' -f $s.GpuUtil } else { '--%' }
+        $script:MiniEls.MiniCpuBar.Width = [Math]::Round(230 * [Math]::Max(0,[Math]::Min(100,[double]$s.CpuUtil)) / 100)
+        $script:MiniEls.MiniGpuBar.Width = [Math]::Round(230 * [Math]::Max(0,[Math]::Min(100,[double]$s.GpuUtil)) / 100)
         $script:MiniEls.MiniCpuDetail.Text = '{0} MHz · {1} W · {2} RPM' -f `
             $(if ($null -ne $s.CpuMhz) { '{0:N0}' -f $s.CpuMhz } else { '--' }), `
             $(if ($null -ne $s.CpuWatts) { '{0:N0}' -f $s.CpuWatts } else { '--' }), `
@@ -230,6 +245,7 @@ function Update-MiniWindow {
         if ($totMB -gt 0 -and $null -ne $s.RamFreeMB) {
             $memUsedPct = [Math]::Round(100.0 * ($totMB - [int]$s.RamFreeMB) / $totMB)
             $script:MiniEls.MiniMem.Text = '内存 {0:N0}% · 已用 {1:N1}/{2:N1} GB' -f $memUsedPct, (($totMB - [int]$s.RamFreeMB) / 1024), ($totMB / 1024)
+            $script:MiniEls.MiniMemBar.Width = [Math]::Round(70 * $memUsedPct / 100)
         }
         else { $script:MiniEls.MiniMem.Text = '内存 --%' }
         $pn = if ($script:PowerPills) { ($script:PowerPills | Where-Object Id -eq $s.PowerMode | Select-Object -First 1).Label } else { $null }
@@ -240,7 +256,7 @@ function Update-MiniWindow {
         $pwrs = @(1, 0, 3, 2)
         for ($i = 0; $i -lt 4; $i++) {
             $on = ($s.PowerMode -eq $pwrs[$i])
-            $script:MiniEls["MiniPwr$i"].Background = Get-Brush $(if ($on) { '#FF7C5CFF' } else { '#FF262A33' })
+            $script:MiniEls["MiniPwr$i"].Background = Get-Brush $(if ($on) { '#FFD6A23C' } else { '#FF262A33' })
             $script:MiniEls["MiniPwr${i}T"].Foreground = Get-Brush $(if ($on) { '#FFFFFFFF' } else { '#FF98A1B3' })
         }
     }

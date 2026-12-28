@@ -24,7 +24,7 @@ function Set-Pill($border, $text, [bool]$on, [string]$accent) {
     $light = ($script:ThemeApplied -eq 'light')
     if ($on) {
         $border.Background = Get-Brush $accent
-        $text.Foreground = Get-Brush $(if ($light) { '#FFFFFFFF' } else { '#FF11141A' })
+        $text.Foreground = Get-Brush $(if ($light -or $accent -eq '#FF7C5CFF') { '#FFFFFFFF' } else { '#FF11141A' })
         $text.FontWeight = 'SemiBold'
     }
     else {
@@ -233,7 +233,7 @@ function Update-Panel {
     for ($i = 0; $i -lt $script:PowerPills.Count; $i++) {
         $on = ($null -ne $s.PowerMode -and $s.PowerMode -eq $script:PowerPills[$i].Id)
         if ($on) { $powerActive = $script:PowerPills[$i].Label }
-        Set-Pill $n["Pwr$i"] $n["Pwr${i}T"] $on '#FF57B0FF'
+        Set-Pill $n["Pwr$i"] $n["Pwr${i}T"] $on '#FF7C5CFF'
     }
     $kbActive = ''
     $kbOffered = $false
@@ -522,7 +522,6 @@ function Update-Panel {
     $n.TabBatt.Visibility = $(if ($tab -eq 'batt') { 'Visible' } else { 'Collapsed' })
     $n.TabMisc.Visibility = $(if ($tab -eq 'misc') { 'Visible' } else { 'Collapsed' })
     $n.TabSys.Visibility = $(if ($tab -eq 'sys') { 'Visible' } else { 'Collapsed' })
-    $n.TabAbout.Visibility = $(if ($tab -eq 'about') { 'Visible' } else { 'Collapsed' })
     $n.ControlPanel.Visibility = $(if ($tab -eq 'state') { 'Collapsed' } else { 'Visible' })
     Set-Pill $n.TabBtnState $n.TabBtnStateT ($tab -eq 'state') '#FFB98BFF'
     Set-Pill $n.TabBtnPerf $n.TabBtnPerfT ($tab -eq 'perf') '#FFB98BFF'
@@ -530,7 +529,6 @@ function Update-Panel {
     Set-Pill $n.TabBtnBatt $n.TabBtnBattT ($tab -eq 'batt') '#FFB98BFF'
     Set-Pill $n.TabBtnMisc $n.TabBtnMiscT ($tab -eq 'misc') '#FFB98BFF'
     Set-Pill $n.TabBtnSys $n.TabBtnSysT ($tab -eq 'sys') '#FFB98BFF'
-    Set-Pill $n.TabBtnAbout $n.TabBtnAboutT ($tab -eq 'about') '#FFB98BFF'
     # the sampler only reads the 杂项通道 while 设备/电池 页在看
     # （启动时若还欠一次完整杂项读 —— 为了跟"我的配置"比充电窗口 —— 就一直要点着它，
     #   读完那次由采样器把 NeedFullMisc 清掉，见采样器里那行）
