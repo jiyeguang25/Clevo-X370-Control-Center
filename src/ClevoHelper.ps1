@@ -1,4 +1,4 @@
-﻿# ClevoHelper.ps1 - G-Helper style control centre for Clevo X370SN
+# ClevoHelper.ps1 - G-Helper style control centre for Clevo X370SN
 #
 # MONITORING is read-only. MODE SWITCHING writes through the factory InsydeDCHU ->
 # AcpiBridge (ACPI\CLV0001) channel - the same path Control Center uses. No kernel
@@ -304,7 +304,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '5.0'
+$script:AppVersion = '6.0'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
