@@ -1,4 +1,4 @@
-﻿# diag-ui-audit.ps1 —— 界面几何与托盘按钮体检
+# diag-ui-audit.ps1 —— 界面几何与托盘按钮体检
 #
 # 用法：powershell -STA -NoProfile -ExecutionPolicy Bypass -File src\diag-ui-audit.ps1
 # 只读（不改硬件、不弹窗）：离屏加载面板，逐页量测文本截断、控件重叠、滚动裁切、
@@ -28,9 +28,9 @@ while ($null -eq $script:Sync.Snapshot -and $swWait.Elapsed.TotalSeconds -lt 6) 
     $t.Start()
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
 }
-function Get-RectInWindow($el) {
+function Get-RectInWindow($el, $ref = $script:Win) {
     try {
-        $tr = $el.TransformToVisual($script:Win)
+        $tr = $el.TransformToVisual($ref)
         $p0 = $tr.Transform((New-Object System.Windows.Point(0,0)))
         return [System.Windows.Rect]::new($p0.X, $p0.Y, $el.ActualWidth, $el.ActualHeight)
     } catch { return [System.Windows.Rect]::Empty }
@@ -104,6 +104,60 @@ foreach ($tab in 'dash','rgb','sys') {
     foreach ($c in $clipText) { Write-Host ("  CLIPTEXT: " + $c); $issues++ }
     foreach ($o in $overlaps) { Write-Host ("  OVERLAP: " + $o); $issues++ }
 }
+# ---- 托盘监控小窗：横排/竖排 + 满载快照，检查任意可见文本/按钮相交面积 > 0 ----
+$origSnap = $script:Sync.Snapshot
+$script:Sync.Snapshot = [pscustomobject]@{
+    CpuTemp = 100; GpuTemp = 100; CpuUtil = 100; GpuUtil = 100
+    CpuMhz = 6000; GpuMhz = 3000; CpuWatts = 350; GpuWatts = 250
+    CpuFanRpm = 9999; GpuFanRpm = 9999; PowerMode = 2; FanMode = 1
+    RamFreeMB = 1000; Misc = [pscustomobject]@{ Battery = [pscustomobject]@{ Supported = $true; Percent = 100 } }
+}
+foreach ($lay in 'row','column') {
+    $script:Settings.MiniLayout = $lay
+    $script:Settings.MiniWindow = 1
+    Close-MiniWindow
+    Show-MiniWindow
+    $script:MiniWin.UpdateLayout()
+    $mels = @(Walk-Visual $script:MiniWin.Content) | Where-Object {
+        $_ -is [System.Windows.FrameworkElement] -and $_.Visibility -eq 'Visible' -and $_.ActualWidth -gt 0 -and $_.ActualHeight -gt 0
+    }
+    $mclip = @()
+    foreach ($e in $mels) {
+        $desired = $e.DesiredSize.Width - $e.Margin.Left - $e.Margin.Right
+        if ($e -is [System.Windows.Controls.TextBlock] -and $e.Text -and (($e.TextTrimming -ne 'None') -or ($e.TextWrapping -eq 'NoWrap')) -and $desired -gt $e.ActualWidth + 2) {
+            $mclip += ('{0}="{1}" desire={2:N0} actual={3:N0}' -f $(if($e.Name){$e.Name}else{'?'}), $e.Text, $desired, $e.ActualWidth)
+        }
+    }
+    $mov = @()
+    $tbs = @($mels | Where-Object { $_ -is [System.Windows.Controls.TextBlock] -and $_.Text })
+    for ($i = 0; $i -lt $tbs.Count; $i++) {
+        $r1 = Get-RectInWindow $tbs[$i] $script:MiniWin
+        for ($j = $i + 1; $j -lt $tbs.Count; $j++) {
+            $r2 = Get-RectInWindow $tbs[$j] $script:MiniWin
+            $inter = [System.Windows.Rect]::Intersect($r1, $r2)
+            if (-not $inter.IsEmpty -and ($inter.Width * $inter.Height) -gt 0) {
+                $mov += ('{0} x {1}' -f $(if($tbs[$i].Name){$tbs[$i].Name}else{'?'}), $(if($tbs[$j].Name){$tbs[$j].Name}else{'?'}))
+            }
+        }
+    }
+    $hands = @($mels | Where-Object { $_.Cursor -and $_.Cursor.ToString() -eq 'Hand' })
+    for ($i = 0; $i -lt $hands.Count; $i++) {
+        $r1 = Get-RectInWindow $hands[$i] $script:MiniWin
+        for ($j = $i + 1; $j -lt $hands.Count; $j++) {
+            $r2 = Get-RectInWindow $hands[$j] $script:MiniWin
+            $inter = [System.Windows.Rect]::Intersect($r1, $r2)
+            if (-not $inter.IsEmpty -and ($inter.Width * $inter.Height) -gt 0) {
+                $mov += ('BTN {0} x {1}' -f $(if($hands[$i].Name){$hands[$i].Name}else{'?'}), $(if($hands[$j].Name){$hands[$j].Name}else{'?'}))
+            }
+        }
+    }
+    Write-Host ("MINI {0,-6} visible={1,3} clippedText={2} overlaps={3}" -f $lay, $mels.Count, $mclip.Count, $mov.Count)
+    foreach ($c in $mclip) { Write-Host ("  CLIPTEXT: " + $c); $issues++ }
+    foreach ($o in $mov) { Write-Host ("  OVERLAP: " + $o); $issues++ }
+    Close-MiniWindow
+}
+$script:Sync.Snapshot = $origSnap
+Close-MiniWindow
 Write-Host ('=== TOTAL ISSUES: {0} ===' -f $issues)
 '@
 $tailReplace = @'
@@ -116,5 +170,3 @@ try {
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
-
-

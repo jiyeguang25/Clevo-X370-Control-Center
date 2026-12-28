@@ -304,7 +304,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '6.0'
+$script:AppVersion = '6.1'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
@@ -795,7 +795,7 @@ $xaml = @"
         <!-- ============ 1. 仪表盘 ============ -->
         <Border x:Name="StatePanel" Background="#FF14171D" CornerRadius="12" Padding="14,12,14,12" Height="495">
         <ScrollViewer x:Name="TabDash" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-          <Grid>
+          <Grid Height="471">
             <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="1*"/></Grid.RowDefinitions>
             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,12,0">
@@ -1278,16 +1278,16 @@ $(New-ToggleRowXaml 'Nl' '数字键盘' '系统 NumLock')
                       <Border Height="1" Background="#FF272C36" Margin="0,0,0,6"/>
                       <TextBlock Text="硬件摘要" Foreground="#FFC4CDE0" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
                   <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0"><TextBlock Text="CPU " Foreground="#FFA8B2C6" FontSize="11"/><TextBlock x:Name="Dev_Cpu" Text="--" Foreground="#FFF2F5FA" FontSize="11" TextTrimming="CharacterEllipsis"/></StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock Text="内存 " Foreground="#FFA8B2C6" FontSize="11"/><TextBlock x:Name="Dev_Ram" Text="--" Foreground="#FFF2F5FA" FontSize="11"/></StackPanel>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal"><TextBlock Text="机型 " Foreground="#FFA8B2C6" FontSize="11.5"/><TextBlock x:Name="Dev_Model" Text="--" Foreground="#FFF2F5FA" FontSize="11.5"/></StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal"><TextBlock Text="BIOS " Foreground="#FFA8B2C6" FontSize="11.5"/><TextBlock x:Name="Dev_Bios" Text="--" Foreground="#FFF2F5FA" FontSize="11.5"/></StackPanel>
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Grid.ColumnSpan="2"><TextBlock Text="SN " Foreground="#FFA8B2C6" FontSize="11"/><TextBlock x:Name="Dev_Serial" Text="--" Foreground="#FFF2F5FA" FontSize="11" FontFamily="Consolas"/></StackPanel>
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="CPU " Foreground="#FFC4CDE0" FontSize="11.5"/><TextBlock x:Name="Dev_Cpu" Text="--" Foreground="#FFF2F5FA" FontSize="11.5" TextTrimming="CharacterEllipsis"/></StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal"><TextBlock Text="内存 " Foreground="#FFC4CDE0" FontSize="11.5"/><TextBlock x:Name="Dev_Ram" Text="--" Foreground="#FFF2F5FA" FontSize="11.5"/></StackPanel>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal"><TextBlock Text="机型 " Foreground="#FFC4CDE0" FontSize="11.5"/><TextBlock x:Name="Dev_Model" Text="--" Foreground="#FFF2F5FA" FontSize="11.5"/></StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal"><TextBlock Text="BIOS " Foreground="#FFC4CDE0" FontSize="11.5"/><TextBlock x:Name="Dev_Bios" Text="--" Foreground="#FFF2F5FA" FontSize="11.5"/></StackPanel>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Grid.ColumnSpan="3"><TextBlock Text="SN " Foreground="#FFC4CDE0" FontSize="11.5"/><TextBlock x:Name="Dev_Serial" Text="--" Foreground="#FFF2F5FA" FontSize="11.5" FontFamily="Consolas"/></StackPanel>
                   </Grid>
-                  <TextBlock x:Name="Dev_Windows" Text="--" Foreground="#FFC4CDE0" FontSize="10.5" TextTrimming="CharacterEllipsis" ToolTip="Windows 版本"/>
-                      <Border x:Name="CopyCfgBtn" Background="#01000000" BorderBrush="#FFB98BFF" BorderThickness="1" CornerRadius="11" Padding="0,4" Margin="0,4,0,0" HorizontalAlignment="Right" MinWidth="110" Cursor="Hand">
+                  <TextBlock x:Name="Dev_Windows" Text="--" Foreground="#FFC4CDE0" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                      <Border x:Name="CopyCfgBtn" Background="#01000000" BorderBrush="#FFB98BFF" BorderThickness="1" CornerRadius="11" Padding="0,4" Margin="0,6,0,0" HorizontalAlignment="Right" MinWidth="110" Cursor="Hand">
                         <TextBlock x:Name="CopyCfgBtnT" Text="一键复制配置" Foreground="#FFB98BFF" FontSize="12" TextAlignment="Center"/>
                       </Border>
                     </StackPanel>
@@ -1310,9 +1310,10 @@ $(New-ToggleRowXaml 'Nl' '数字键盘' '系统 NumLock')
           </ScrollViewer>
           <!-- ============ 3. 电池与系统 ============ -->
           <ScrollViewer x:Name="TabSys" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <Grid>
+            <Grid Height="471">
               <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-              <StackPanel Grid.Column="0" Margin="0,0,12,0">
+              <Grid Grid.Column="0" Margin="0,0,12,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="1*"/></Grid.RowDefinitions>
 
 <Grid>
                 <Grid.ColumnDefinitions>
@@ -1332,7 +1333,7 @@ $(New-ToggleRowXaml 'Nl' '数字键盘' '系统 NumLock')
                 </Border>
               </Grid>
               
-                <Border Margin="0,6,0,0" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10">
+                <Border Grid.Row="1" VerticalAlignment="Stretch" Margin="0,6,0,0" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10">
 
                 <StackPanel>
 <StackPanel>
@@ -1404,7 +1405,7 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
                 </StackPanel>
               
                 </Border>
-              </StackPanel>
+              </Grid>
               <Grid Grid.Column="1">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="1*"/></Grid.RowDefinitions>
                 <Border Grid.Row="0" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,6">
@@ -3846,5 +3847,4 @@ else {
     $script:Win.Show()
     [System.Windows.Threading.Dispatcher]::Run()
 }
-
 

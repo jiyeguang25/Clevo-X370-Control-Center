@@ -1,4 +1,4 @@
-﻿# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
+# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -66,7 +66,7 @@ function Update-StatusBarVisual([string]$full, [string]$color = '#FFE2E8F2') {
     $script:StatusFullMsg = $full
     $warn = ($color -eq '#FFE38A6F' -or $color -eq '#FFE3C86F' -or $full -match '失败|不一致|未通过|告警')
     $script:StatusWarn = $warn
-    $expand = [bool]$script:StatusExpanded -or ($script:LedSel.Tab -eq 'dash') -or $warn
+    $expand = [bool]$script:StatusExpanded -or $warn
     $short = if ($warn) { '有告警 · 点击展开查看' }
              elseif ($full -match '正在') { '正在写入…' }
              elseif ($full -match '读回一致|正常|已就绪') { '读回校验一致 · 通道正常' }
@@ -92,7 +92,7 @@ function Update-CurveChart($s) {
     $h = [double]$cv.ActualHeight
     if ($h -le 10) { $h = 150 }
     $cv.Children.Clear()
-    $x0 = 28.0; $x1 = $w - 38.0; $y0 = 14.0; $y1 = $h - 20.0
+    $x0 = 28.0; $x1 = $w - 48.0; $y0 = 14.0; $y1 = $h - 20.0
     $mapX = { param([double]$t) $x0 + ($t - 30.0) / 70.0 * ($x1 - $x0) }
     $mapY = { param([double]$d) $y1 - $d / 100.0 * ($y1 - $y0) }
 
@@ -116,7 +116,7 @@ function Update-CurveChart($s) {
         [void]$cv.Children.Add($ln)
         $tb = New-Object System.Windows.Controls.TextBlock
         $tb.Text = "${t}°C"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFA8B2C6'
-        [System.Windows.Controls.Canvas]::SetLeft($tb, $(if ($t -eq 100) { $x - 26 } else { $x - 11 })); [System.Windows.Controls.Canvas]::SetTop($tb, $y1 + 3)
+        [System.Windows.Controls.Canvas]::SetLeft($tb, $(if ($t -eq 100) { $x - 30 } else { $x - 11 })); [System.Windows.Controls.Canvas]::SetTop($tb, $y1 + 3)
         [void]$cv.Children.Add($tb)
     }
 
@@ -785,8 +785,16 @@ function Update-Panel {
             $n.RunLogSize.Text = $(if (Test-Path -LiteralPath $script:LogPath) {
                     '{0:N0} KB' -f ((Get-Item -LiteralPath $script:LogPath).Length / 1KB)
                 } else { '—' })
-            $n.RunLogPath.Text = & $short $script:LogPath
-            $n.RunLogPath.ToolTip = $script:LogPath
+            # 智能省略：保留末级目录与文件名，完整路径放 ToolTip，避免硬截断成 monito
+            $lp = [string]$script:LogPath
+            $n.RunLogPath.Text = if ($lp.Length -le 34) { $lp }
+                else {
+                    $dir = Split-Path $lp -Parent
+                    $leaf = Split-Path $lp -Leaf
+                    $parent = Split-Path $dir -Leaf
+                    '...\' + $parent + '\' + $leaf
+                }
+            $n.RunLogPath.ToolTip = $lp
         }
     }
 
@@ -856,8 +864,10 @@ function Update-Panel {
         $n.ChgEffect.Visibility = $n.ChgTrackBox.Visibility
         if ($hasTicks -and $null -ne $mi) {
             # 首帧布局没算完时 ActualWidth 还是 0，用保守值兜底，下一帧自动纠正
-            $w = [double]$n.ChgTrackBox.ActualWidth
-            if ($w -le 0) { $w = 396.0 }
+            # 用 ChgNodes（Canvas）自身宽度，而不是带 66px 左 Margin 的 ChgTrackBox，
+            # 否则 100% 刻度整体右移 66px，越出左列压到右侧运维按钮上
+            $w = [double]$n.ChgNodes.ActualWidth
+            if ($w -le 0) { $w = 330.0 }
             $padx = 12.0                      # 两端各留半个刻度宽，免得贴边被裁
             $inner = [Math]::Max(0.0, $w - $padx * 2)
             $n.ChgTrack.Width = $inner
@@ -1182,4 +1192,3 @@ function Update-Panel {
     }
   }
 }
-

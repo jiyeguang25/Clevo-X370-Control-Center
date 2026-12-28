@@ -1,4 +1,4 @@
-﻿# diag-render-ui.ps1 - render the panel to a PNG without opening a window.
+# diag-render-ui.ps1 - render the panel to a PNG without opening a window.
 #
 # Why: the layout has to be reviewable when the desktop is busy (a full-screen game on
 # top of everything), and an off-screen render is also the only way to get a stable,
@@ -13,7 +13,8 @@
 [CmdletBinding()]
 param([ValidateSet('dash', 'rgb', 'sys')][string]$Tab = 'dash',
       [string]$LedMode = '',          # keyboard mode key to picture (e.g. scan / random)
-      [string]$OutFile = '')          # defaults to artifacts\panel-render.png
+      [string]$OutFile = '',          # defaults to artifacts\panel-render.png
+      [switch]$Extreme)               # inject 100C / 9999RPM / 100% / 350W snapshot to stress layout
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'ClevoHelper.ps1'
 $txt = Get-Content -Raw -LiteralPath $src
@@ -49,6 +50,7 @@ $t.Interval = [TimeSpan]::FromSeconds(7)
 $t.Add_Tick({ $t.Stop(); $frame.Continue = $false })
 $t.Start()
 [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+__EXTREME__
 $script:Win.UpdateLayout()
 $content = $script:Win.Content
 $w = [int][Math]::Ceiling($content.ActualWidth)
@@ -73,9 +75,11 @@ $run = Join-Path $PSScriptRoot '_render-run.ps1'
 try {
     # the copy must sit in src\ because that is where the panel resolves dchu.ps1 from
     # 用独立互斥体名：正式面板正在托盘里跑时，离屏渲染不能撞单实例锁（否则只写 show.request 就退出）
+    $extremeCode = if ($Extreme) {
+        '$script:Sync.Stop = $true; $script:Sync.Snapshot = [pscustomobject]@{ CpuTemp=100; GpuTemp=100; CpuUtil=100; GpuUtil=100; CpuMhz=6000; GpuMhz=3000; CpuWatts=350; GpuWatts=250; CpuFanRpm=9999; GpuFanRpm=9999; CpuFanDuty=100; GpuFanDuty=100; PowerMode=2; FanMode=1; RamFreeMB=1000; Misc=[pscustomobject]@{ Battery=[pscustomobject]@{ Supported=$true; Percent=100 } } }; Update-Panel'
+    } else { '' }
     $copy = $txt.Replace("Local\ClevoHelper.Panel", "Local\ClevoHelper.Render")
-    Set-Content -LiteralPath $run -Value $copy.Replace($tail, $render.Replace('__TAB__', $Tab).Replace('__LEDMODE__', $LedMode).Replace('__OUT__', $OutFile)) -Encoding UTF8
+    Set-Content -LiteralPath $run -Value $copy.Replace($tail, $render.Replace('__TAB__', $Tab).Replace('__LEDMODE__', $LedMode).Replace('__OUT__', $OutFile).Replace('__EXTREME__', $extremeCode)) -Encoding UTF8
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
-
