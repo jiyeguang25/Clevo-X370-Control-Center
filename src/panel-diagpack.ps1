@@ -1,4 +1,4 @@
-﻿# panel-diagpack.ps1 —— 系统页诊断包导出 + 配置导入/导出 + 热键冲突自检（v5.0）
+# panel-diagpack.ps1 —— 系统页诊断包导出 + 配置导入/导出 + 热键冲突自检（v5.0）
 #
 # 只读日志/设置，不碰硬件；导入配置前自动备份 settings.json，逐键白名单校验，
 # 失败回滚，绝不把外部文件里的未知键或越界值带进运行态。
@@ -6,7 +6,7 @@
 $script:SettingsWhitelist = @(
     'StartToTray', 'FanCurve', 'Led', 'Saved', 'SceneAuto', 'SceneOnAc', 'SceneOnBat',
     'MiniWindow', 'IdleAuto', 'MiniDrawer', 'Theme', 'MiniLayout', 'MiniOpacity',
-    'MiniTopmost', 'MiniFullscreenOnly', 'OsdEnabled', 'OsdDuration', 'OsdPos',
+    'MiniTopmost', 'MiniFullscreenOnly',
     'Hotkeys', 'BoostWatchdogSec', 'WatcherEngine', 'Watchers', 'TripFullCharge',
     'FanPresets', 'LedSlots', 'StatusCompact'
 )
@@ -111,7 +111,6 @@ function Import-Config {
         $script:Settings.Theme = if ($null -ne $j.Theme) { [string]$j.Theme } else { 'dark' }
         if ($null -ne $j.MiniOpacity) { $script:Settings.MiniOpacity = [int]$j.MiniOpacity }
         if ($null -ne $j.MiniWindow) { $script:Settings.MiniWindow = [int]$j.MiniWindow }
-        if ($null -ne $j.OsdEnabled) { $script:Settings.OsdEnabled = [int]$j.OsdEnabled }
         if ($null -ne $j.Hotkeys) { $script:Settings.Hotkeys = $j.Hotkeys }
         if ($null -ne $j.FanCurve) {
             $fc = $j.FanCurve
@@ -130,4 +129,3 @@ function Import-Config {
         Set-Status ('导入配置失败，已保留原设置：' + $_.Exception.Message) '#FFE38A6F'
     }
 }
-

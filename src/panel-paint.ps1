@@ -1,4 +1,4 @@
-﻿# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
+# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -1035,7 +1035,6 @@ function Update-Panel {
         Set-Toggle $n.IdleSw   $n.IdleKnob   ([int]$script:Settings.IdleAuto -eq 1) '#FF6FE38A'
         Set-Toggle $n.ThemeSw  $n.ThemeKnob  ($script:Settings.Theme -ne 'light') '#FF7C5CFF'
         Set-Toggle $n.DrawerSw $n.DrawerKnob ([int]$script:Settings.MiniDrawer -eq 1) '#FF6FE38A'
-        Set-Toggle $n.OsdSw    $n.OsdKnob    ([int]$script:Settings.OsdEnabled -eq 1) '#FF6FE38A'
         Set-Toggle $n.HkSw     $n.HkKnob     ([int]$script:Settings.Hotkeys.Enabled -eq 1) '#FF6FE38A'
         Set-Toggle $n.BoostSw  $n.BoostKnob  ([bool]$script:Boost.Active) '#FFE3C86F'
         Set-Toggle $n.WtSw     $n.WtKnob     ([int]$script:Settings.WatcherEngine -eq 1) '#FF6FE38A'
@@ -1134,14 +1133,7 @@ function Update-Panel {
 
     $lw = $script:Sync.LastWrite
     if ($lw) {
-        # v3.0：每次写入读回通过后弹 OSD（借鉴 OpenRevo 原生 OSD），同一条 LastWrite 只弹一次
-        if ($lw.At -and $lw.Ok -and [int]$script:Settings.OsdEnabled -eq 1) {
-            if (-not $script:LastOsdAt -or $lw.At -gt $script:LastOsdAt) {
-                $script:LastOsdAt = $lw.At
-                $osdVal = ($lw.Msg -replace '\s+写回=.*$','' -replace '\s+校验通过.*$','' -replace '\s+✓.*$','').Trim()
-                try { if ($osdVal) { Show-Osd -Title 'ClevoHelper' -Value $osdVal } } catch { }
-            }
-        }
+        # v5.3：OSD 已移除，写入反馈改为状态胶囊 + 托盘监控小窗（不弹全屏浮层）
         Update-StatusBarVisual $lw.Msg $(if ($lw.Ok) { '#FF6FE38A' } else { '#FFE38A6F' })
     }
     elseif ($s.Err) { Update-StatusBarVisual $s.Err '#FFE38A6F' }
@@ -1194,4 +1186,3 @@ function Update-Panel {
     }
   }
 }
-

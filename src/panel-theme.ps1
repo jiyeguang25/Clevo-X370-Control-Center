@@ -1,4 +1,4 @@
-﻿# panel-theme.ps1 —— 浅色 / 深色外观切换（借鉴 OpenRevo 多模态主题与 RevoHelper 浅深色）
+# panel-theme.ps1 —— 浅色 / 深色外观切换（借鉴 OpenRevo 多模态主题与 RevoHelper 浅深色）
 #
 # 不改一行 XAML：遍历可视树，把命中的深色卡片/文字画刷换成浅色映射；
 # 原始画刷按元素引用存进 List，切回深色时逐项还原，绝不误伤状态栏成功/告警色。
@@ -74,8 +74,8 @@ function Apply-Theme([string]$Name, $ExtraRoot = $null) {
         $el = $queue.Dequeue()
         if ($el -is [System.Windows.DependencyObject]) {
             if ($el -is [System.Windows.Controls.Border]) {
-                if ($want -eq 'dark' -and (Find-ThemeRecord $el 'Background')) {
-                    Restore-ThemeBrush $el 'Background'
+                if ($want -eq 'dark') {
+                    if (Find-ThemeRecord $el 'Background') { Restore-ThemeBrush $el 'Background' }
                 }
                 else {
                     $h = Get-BrushHex $el.Background
@@ -83,8 +83,8 @@ function Apply-Theme([string]$Name, $ExtraRoot = $null) {
                 }
             }
             elseif ($el -is [System.Windows.Controls.TextBlock]) {
-                if ($want -eq 'dark' -and (Find-ThemeRecord $el 'Foreground')) {
-                    Restore-ThemeBrush $el 'Foreground'
+                if ($want -eq 'dark') {
+                    if (Find-ThemeRecord $el 'Foreground') { Restore-ThemeBrush $el 'Foreground' }
                 }
                 else {
                     $h = Get-BrushHex $el.Foreground
@@ -111,5 +111,4 @@ function Set-Theme([bool]$Dark) {
     if (Get-Command Update-Panel -ErrorAction SilentlyContinue) { Update-Panel }
     Set-Status ('外观 → ' + $(if ($Dark) { '深色' } else { '浅色' }))
 }
-
 

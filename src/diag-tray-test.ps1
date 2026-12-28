@@ -55,20 +55,49 @@ foreach($it in $leaves){
     Check ("invoked: " + $it.Text) ($null -ne $req -and $req.Kind -eq 'power') ("Pending=" + $(if($req){"$($req.Kind):$($req.Mode)"}else{'null'}))
     $script:Sync.Pending=$null
   }
-  elseif($it.Text -eq '显示面板'){
+  elseif($it.Text -eq '显示主面板'){
     $script:Win.Hide()
     $it.PerformClick()
-    Check 'invoked: 显示面板' $script:Win.IsVisible ('IsVisible=' + $script:Win.IsVisible)
+    Check 'invoked: 显示主面板' $script:Win.IsVisible ('IsVisible=' + $script:Win.IsVisible)
+  }
+  elseif($it.Text -eq '性能监控小窗'){
+    Close-MiniWindow
+    $it.PerformClick()
+    Check 'invoked: 性能监控小窗' ($null -ne $script:MiniWin -and $script:MiniWin.IsVisible) ('MiniWin=' + $(if($script:MiniWin){'visible'}else{'null'}))
   }
   elseif($it.Text -eq '退出' -or $it.Text -eq '修复 DCHU 驱动…' -or ($it.OwnerItem -and $it.OwnerItem.Text -like '显卡模式*')){
     Write-Host ("SKIP invoke: " + $it.Text + " (会退出/弹 UAC/弹确认框，已验证 Click 接线)")
   }
 }
-# 托盘双击
-$script:MiniDrawer=0
+# 托盘双击默认行为（MiniDrawer=1 → 优先唤出监控小窗）
+$script:Settings.MiniDrawer=1
 $script:Win.Hide()
 $script:Tray.Visible=$true
 Check 'tray-doubleclick-handler' ($null -ne $script:Tray) 'NotifyIcon 已创建'
+Check 'tray-doubleclick-default-mini' ([int]$script:Settings.MiniDrawer -eq 1) '默认双击开监控小窗'
+Check 'osd-removed-settings' (-not $script:Settings.ContainsKey('OsdEnabled') -and -not $script:Settings.ContainsKey('OsdDuration') -and -not $script:Settings.ContainsKey('OsdPos')) 'OSD 设置键已彻底移除'
+Check 'osd-removed-wiring' (-not $n.ContainsKey('OsdSw')) '系统页 OSD 开关已移除'
+# 托盘小窗功能（复用 $script:Sync.Snapshot，不另开通道）
+Close-MiniWindow
+Show-MiniWindow
+Check 'mini-open' ($null -ne $script:MiniWin -and $script:MiniWin.IsVisible) ('size=' + $script:MiniWin.Width + 'x' + $script:MiniWin.Height)
+# 用直接调用保存设置来核查横/竖排与透明度状态
+Save-MiniSetting 'MiniLayout' 'column'
+Apply-MiniLayout
+Check 'mini-layout-column' ($script:MiniEls.MiniLayoutBtn.Text -eq '竖排' -and $script:MiniWin.Width -eq 300) ('竖排 ' + $script:MiniWin.Width + 'x' + $script:MiniWin.Height)
+Save-MiniSetting 'MiniLayout' 'row'
+Apply-MiniLayout
+Check 'mini-layout-row' ($script:MiniEls.MiniLayoutBtn.Text -eq '横排' -and $script:MiniWin.Width -eq 520) ('横排 ' + $script:MiniWin.Width + 'x' + $script:MiniWin.Height)
+Save-MiniSetting 'MiniOpacity' 50
+Update-MiniWindow
+Check 'mini-opacity' ([Math]::Abs($script:MiniEls.MiniRoot.Opacity - 0.5) -lt 0.01) ('Opacity=' + $script:MiniEls.MiniRoot.Opacity)
+Save-MiniSetting 'MiniOpacity' 100
+Save-MiniSetting 'MiniFullscreenOnly' 1
+Update-MiniWindow
+Check 'mini-fullscreen-only' ($script:MiniEls.MiniFullBtn.Text -eq '仅全屏') ('Btn=' + $script:MiniEls.MiniFullBtn.Text)
+Save-MiniSetting 'MiniFullscreenOnly' 0
+Update-MiniWindow
+Close-MiniWindow
 Write-Host ("TRAY RESULT pass={0} fail={1}" -f $pass,$fail)
 '@
 $run=Join-Path $PSScriptRoot '_tray-test-run.ps1'

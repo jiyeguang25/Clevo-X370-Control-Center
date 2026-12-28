@@ -1,11 +1,11 @@
-﻿# panel-boost.ps1 —— 一键强冷（借鉴 RevoHelper「其它 → 强冷」）
+# panel-boost.ps1 —— 一键强冷（借鉴 RevoHelper「其它 → 强冷」）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入，和其它 panel-*.ps1 共享 $script: 作用域。
 # 约定：
 #   * 唯一写硬件入口是 Request-Write -Mode <int> -Kind 'fan'|'power'|'restore'，
 #     写之前先看 Test-ReqSlotFree；**绝不直接调 DCHU 写函数**；
 #   * 状态栏 Set-Status、日志 Write-Dbg、设置 $script:Settings + Save-Settings；
-#   * Show-Osd 目前主程序尚未提供，因此用 Invoke-V3Osd 做「若可用则调用」的探测与适配。
+#   * 强冷反馈统一走 Invoke-MiniNotify（状态栏 + 托盘监控小窗），不再弹全屏 OSD。
 #
 # 强冷 = FanMode 1 (Max)。看门狗：开启后若 BoostWatchdogSec 秒内 EC 快照未确认
 # FanMode=1，则强制 Request-Write -Mode 0 -Kind 'fan' 交回 EC 自动 (Auto)，防止卡死。
@@ -33,23 +33,13 @@ function Get-BoostWatchdogSec {
     return [Math]::Max(3, [Math]::Min(600, $sec))
 }
 
-# 自适应调用 Show-Osd：主程序以后加 OSD 时不管参数是 (-Title,-Value)、
-# (-Title,-Text)、(-Text) 还是 (-Message)，这里都能接上；没有就不打扰。
-function Invoke-V3Osd([string]$Title, [string]$Text = '') {
-    $cmd = Get-Command Show-Osd -ErrorAction SilentlyContinue
-    if (-not $cmd) { return $false }
-    try {
-        $p = $cmd.Parameters
-        $body = if ($Text) { $Text } else { $Title }
-        if ($p.ContainsKey('Title') -and $p.ContainsKey('Value')) { Show-Osd -Title $Title -Value $body }
-        elseif ($p.ContainsKey('Title') -and $p.ContainsKey('Text')) { Show-Osd -Title $Title -Text $body }
-        elseif ($p.ContainsKey('Title')) { Show-Osd -Title $Title }
-        elseif ($p.ContainsKey('Text')) { Show-Osd -Text $body }
-        elseif ($p.ContainsKey('Message')) { Show-Osd -Message $body }
-        else { Show-Osd $body }
-        return $true
+# v5.3：OSD 已移除，强冷反馈改为状态栏 + 托盘监控小窗
+function Invoke-MiniNotify([string]$Title, [string]$Text = '') {
+    if (Get-Command Set-Status -ErrorAction SilentlyContinue) {
+        Set-Status $(if ($Text) { "$Title · $Text" } else { $Title }) '#FFE3C86F'
     }
-    catch { Write-Dbg ('BOOST/OSD failed: ' + $_.Exception.Message); return $false }
+    if (Get-Command Show-MiniWindow -ErrorAction SilentlyContinue) { Show-MiniWindow }
+    return $true
 }
 
 function Invoke-BoostStatus([string]$Text) {
@@ -81,7 +71,7 @@ function Set-Boost([bool]$On) {
             $script:Boost.PendingMode = 1
             Write-Dbg ('BOOST: 请求槽忙，稍后补发 FanMode=1（看门狗 {0}s）' -f $sec)
         }
-        [void](Invoke-V3Osd '强冷 开' '最大风扇')
+        [void](Invoke-MiniNotify '强冷 开' '最大风扇')
         Invoke-BoostStatus ('强冷 开（最大风扇；{0}s 未确认自动交回 EC）' -f $sec)
         Write-Dbg ('BOOST: ON  savedFan={0} watchdog={1}s' -f $script:Boost.SavedFanMode, $sec)
         return
@@ -106,7 +96,7 @@ function Set-Boost([bool]$On) {
     else {
         Write-Dbg 'BOOST: OFF（无已保存风扇模式，未发恢复请求）'
     }
-    [void](Invoke-V3Osd '强冷 关' '已恢复原风扇')
+    [void](Invoke-MiniNotify '强冷 关' '已恢复原风扇')
     Invoke-BoostStatus '强冷 关（已恢复原风扇模式）'
 }
 
@@ -152,7 +142,7 @@ function Invoke-BoostTick {
                 else {
                     $script:Boost.PendingMode = 0
                 }
-                [void](Invoke-V3Osd '强冷超时' '已交回 EC 自动')
+                [void](Invoke-MiniNotify '强冷超时' '已交回 EC 自动')
                 Invoke-BoostStatus '强冷超时兜底：风扇已交回 EC 自动（0）'
             }
         }
@@ -200,4 +190,3 @@ function Stop-Boost {
         $script:Boost.PendingMode = $null
     }
 }
-

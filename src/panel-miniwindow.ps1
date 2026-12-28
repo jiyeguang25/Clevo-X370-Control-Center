@@ -1,4 +1,4 @@
-﻿# panel-miniwindow.ps1 —— 完整性能监控小窗（v3.0，借鉴 RevoHelper 性能监控小窗 / OpenRevo 迷你抽屉）
+# panel-miniwindow.ps1 —— 完整性能监控小窗（v3.0，借鉴 RevoHelper 性能监控小窗 / OpenRevo 迷你抽屉）
 #
 # 只读复用主面板 $script:Sync.Snapshot，不另开 DCHU 通道；
 # 支持 横排 / 竖排、置顶、透明度、仅全屏显示、快速切电源模式。
@@ -150,7 +150,14 @@ function Apply-MiniLayout {
 }
 
 function Show-MiniWindow {
-    if ($script:MiniWin -and $script:MiniWin.IsLoaded) { $script:MiniWin.Activate(); return }
+    if ($script:MiniWin -and $script:MiniWin.IsLoaded) {
+        # 仅全屏模式：非全屏时不强行唤出小窗，避免遮挡常规窗口
+        if ([bool](Get-MiniSetting 'MiniFullscreenOnly' 0) -and
+            (Get-Command Test-ForegroundFullscreen -ErrorAction SilentlyContinue) -and
+            -not (Test-ForegroundFullscreen)) { return }
+        if (-not [bool](Get-MiniSetting 'MiniFullscreenOnly' 0)) { $script:MiniWin.Activate() }
+        return
+    }
     try {
         $w = [System.Windows.Markup.XamlReader]::Parse((New-MiniWindowXaml))
         $script:MiniEls = @{}
@@ -196,6 +203,7 @@ function Show-MiniWindow {
         $w.Show()
         $script:MiniWin = $w
         $w.Add_Closed({ $script:MiniWin = $null })
+        if ([int]$script:Settings.MiniWindow -ne 1) { $script:Settings.MiniWindow = 1; Save-Settings }
         Apply-MiniLayout
         if (Get-Command Apply-Theme -ErrorAction SilentlyContinue) { Apply-Theme $script:Settings.Theme $w.Content }
         Update-MiniWindow
@@ -271,4 +279,3 @@ function Set-MiniWindow([bool]$On) {
     Set-Status ('性能监控小窗 → ' + $(if ($On) { '开（可切横/竖排、置顶、透明度、仅全屏）' } else { '关' }) + '；可在托盘/系统页随时开关')
     Write-Dbg ('MINI: 开关 → ' + $On)
 }
-

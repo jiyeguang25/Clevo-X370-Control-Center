@@ -47,7 +47,6 @@ function Get-ExpectedWiring {
     & $one 'IdleSw' 'Up'
     & $one 'ThemeSw' 'Up'
     & $one 'DrawerSw' 'Up'
-    & $one 'OsdSw' 'Up'
     & $one 'HkSw' 'Up'
     & $one 'BoostSw' 'Up'
     & $one 'WtSw' 'Up'

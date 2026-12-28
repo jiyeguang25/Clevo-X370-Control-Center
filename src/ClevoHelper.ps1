@@ -176,9 +176,9 @@ $script:HostExe = $HostExe
 $script:SettingsPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'settings.json'
 $script:BrushCache = @{}
 $script:Settings = @{ StartToTray = $true; FanCurve = $null; Led = $null; Saved = $null; SceneAuto = $false
-                      MiniWindow = 0; IdleAuto = 0; MiniDrawer = 0; Theme = 'dark'
+                      MiniWindow = 0; IdleAuto = 0; MiniDrawer = 1; Theme = 'dark'
                       MiniLayout = 'row'; MiniOpacity = 100; MiniTopmost = 1; MiniFullscreenOnly = 0
-                      OsdEnabled = 1; OsdDuration = 2; OsdPos = 'top'; Hotkeys = @{}
+                      Hotkeys = @{}
                       BoostWatchdogSec = 15; WatcherEngine = 0; Watchers = @()
                       TripFullCharge = @{ Enabled = 0; StartedAt = $null; Original = $null }
                       FanPresets = @(); LedSlots = @(); StatusCompact = 1 }
@@ -229,9 +229,6 @@ try {
         if ($null -ne $j.MiniOpacity) { $script:Settings.MiniOpacity = [int]$j.MiniOpacity }
         if ($null -ne $j.MiniTopmost) { $script:Settings.MiniTopmost = [int]$j.MiniTopmost }
         if ($null -ne $j.MiniFullscreenOnly) { $script:Settings.MiniFullscreenOnly = [int]$j.MiniFullscreenOnly }
-        if ($null -ne $j.OsdEnabled)  { $script:Settings.OsdEnabled  = [int]$j.OsdEnabled }
-        if ($null -ne $j.OsdDuration) { $script:Settings.OsdDuration = [int]$j.OsdDuration }
-        if ($null -ne $j.OsdPos)      { $script:Settings.OsdPos      = [string]$j.OsdPos }
         if ($null -ne $j.Hotkeys)     { $script:Settings.Hotkeys     = $j.Hotkeys }
         if ($null -ne $j.BoostWatchdogSec) { $script:Settings.BoostWatchdogSec = [int]$j.BoostWatchdogSec }
         if ($null -ne $j.WatcherEngine) { $script:Settings.WatcherEngine = [int]$j.WatcherEngine }
@@ -282,7 +279,6 @@ $script:PanelModules = @(
     'panel-miniwindow.ps1',
     'panel-idleauto.ps1',
     'panel-theme.ps1',
-    'panel-osd.ps1',
     'panel-hotkeys.ps1',
     'panel-boost.ps1',
     'panel-watcher.ps1',
@@ -1578,8 +1574,7 @@ $(New-ToggleRowXaml 'Theme' '外观' '深色 / 浅色')
               </Border>
               <Border Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,6">
                 <StackPanel>
-$(New-ToggleRowXaml 'Drawer' '托盘速览' '双击托盘只开小窗')
-$(New-ToggleRowXaml 'Osd' '游戏 OSD' '切模式屏显 2 秒')
+$(New-ToggleRowXaml 'Drawer' '托盘速览' '双击开小窗/主面板')
 $(New-ToggleRowXaml 'Hk' '全局热键' 'Ctrl+Alt+1~4 / F / M')
 $(New-ToggleRowXaml 'Boost' '一键强冷' '临时风扇 100%，关后还原')
 $(New-ToggleRowXaml 'Wt' '自动规则' 'Watcher 规则引擎')
@@ -1739,7 +1734,7 @@ for ($i = 0; $i -lt $script:LedSpeedPills.Count; $i++) { $names += "Spd$i"; $nam
 for ($i = 0; $i -lt $script:ChargerPills.Count; $i++) { $names += "Chg$i"; $names += "Chg${i}T" }
 for ($i = 0; $i -lt $script:ChargerStartPills.Count; $i++) { $names += "ChgS$i"; $names += "ChgS${i}T" }
 for ($i = 0; $i -lt $script:ChargerStopPills.Count; $i++) { $names += "ChgE$i"; $names += "ChgE${i}T" }
-foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl', 'Auto', 'Tray', 'Mini', 'Idle', 'Theme', 'Drawer', 'Osd', 'Hk', 'Boost', 'Wt') {
+foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl', 'Auto', 'Tray', 'Mini', 'Idle', 'Theme', 'Drawer', 'Hk', 'Boost', 'Wt') {
     $names += "${pre}Sw"; $names += "${pre}Knob"
 }
 foreach ($r in $script:AboutRows) { $names += ('About_' + $r.Key) }
@@ -2196,12 +2191,6 @@ $n.DrawerSw.Add_MouseLeftButtonUp({
     $script:Settings.MiniDrawer = if ($on) { 1 } else { 0 }
     Save-Settings
     Set-Status ('托盘双击 → ' + $(if ($on) { '速览小窗' } else { '完整面板' }))
-})
-$n.OsdSw.Add_MouseLeftButtonUp({
-    $on = -not ([int]$script:Settings.OsdEnabled -eq 1)
-    Set-Osd -On:$on
-    Save-Settings
-    Set-Status ('游戏 OSD → ' + $(if ($on) { '开（切模式时屏显）' } else { '关' }))
 })
 $n.HkSw.Add_MouseLeftButtonUp({
     $on = -not ([int]$script:Settings.Hotkeys.Enabled -eq 1)
@@ -3182,13 +3171,14 @@ try {
     # Everything else stays in the window - a tray menu that mirrors the whole app is how the
     # old Control Center ended up with 12 entries nobody could find anything in.
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
-    $miShow = $menu.Items.Add('显示面板')
+    $miMini = $menu.Items.Add('性能监控小窗')
+    $miShow = $menu.Items.Add('显示主面板')
     [void]$menu.Items.Add('-')
     $miPower = $menu.Items.Add('电源模式')
     foreach ($p in $script:PowerPills) {
         $sub = $miPower.DropDownItems.Add($p.Label)
         $id = [int]$p.Id
-        $sub.Add_Click({ Request-Write -Mode $id -Kind 'power'; $script:Win.Show() }.GetNewClosure())
+        $sub.Add_Click({ Request-Write -Mode $id -Kind 'power'; Show-MiniWindow }.GetNewClosure())
     }
     $miGpu = $menu.Items.Add('显卡模式（重启后生效）')
     if ($script:GpuPills.Count -gt 0) {
@@ -3214,6 +3204,7 @@ try {
     }
     [void]$menu.Items.Add('-')
     $miExit = $menu.Items.Add('退出')
+    $miMini.Add_Click({ Show-MiniWindow })
     $miShow.Add_Click({ $script:Win.Show(); $script:Win.Activate() })
     $miExit.Add_Click({ $script:ExitRequested = $true; $script:Win.Close() })
     # DCHU 通道坏了的时候，"很多按钮无效"的根因就在驱动/服务上。把修复入口放在托盘里，
@@ -3881,8 +3872,8 @@ $script:Win.Add_Closed({
     try { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() } catch { }
 })
 
-# v3.0：初始化 OSD 与 WH_KEYBOARD_LL 全局快捷键（幂等，自动挂 Closed 清理）
-try { Initialize-V3OsdHotkeys } catch { Write-Dbg ('V3-INIT-ERR ' + $_.Exception.Message) }
+# v5.3：只初始化 WH_KEYBOARD_LL 全局快捷键（OSD 已移除，反馈以托盘监控小窗为主）
+try { Initialize-V3Hotkeys } catch { Write-Dbg ('V3-INIT-ERR ' + $_.Exception.Message) }
 
 if ($script:StartToTray) {
     # 直接进托盘：窗口**创建但不显示**（必须创建，否则托盘图标和两个定时器没有宿主消息循环）。

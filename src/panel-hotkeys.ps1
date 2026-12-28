@@ -4,7 +4,7 @@
 #   * 钩子由 user32 SetWindowsHookEx(WH_KEYBOARD_LL=13) 安装，回调必须发生在安装钩子的
 #     那个有消息循环的线程上：主面板走 [Dispatcher]::Run()，这里再用 WPF 的 Dispatcher
 #     校验/编组，并挂一个隐藏的 message-only HwndSource 保证线程有 HWND 消息泵；
-#   * 回调里只做：组合键匹配 + 300ms 防抖 + 写请求槽/标志 + 触发 Show-Osd，
+#   * 回调里只做：组合键匹配 + 300ms 防抖 + 写请求槽/标志 + 唤出托盘监控小窗，
 #     绝不做 Win32/WMI/DCHU 耗时调用；
 #   * 写硬件一律走 Request-Write -Mode <int> -Kind 'power'（$script:Sync.Pending 单槽），
 #     并在槽占用时放弃本次请求，绝不绕过请求槽；
@@ -192,7 +192,7 @@ function Test-HotkeyReqSlotFree {
     return ($null -eq $script:Sync.Pending)
 }
 
-# 执行绑定动作：最小工作量，全部经请求槽 / 标志 / OSD
+# 执行绑定动作：最小工作量，全部经请求槽 / 标志 / 托盘监控小窗
 function Invoke-HotkeyBinding([string]$Combo, [string]$Binding) {
     try {
         if ($Binding -match '^Power:(\d+)$') {
@@ -203,9 +203,8 @@ function Invoke-HotkeyBinding([string]$Combo, [string]$Binding) {
             }
             $label = Get-PowerModeLabel $mode
             Request-Write -Mode $mode -Kind 'power'
-            if (Get-Command Show-Osd -ErrorAction SilentlyContinue) {
-                Show-Osd -Title '电源模式' -Value $label -Sub $Combo
-            }
+            Set-Status ('热键 ' + $Combo + ' → 电源模式 ' + $label) '#FF6FE38A'
+            if (Get-Command Show-MiniWindow -ErrorAction SilentlyContinue) { Show-MiniWindow }
             Write-Dbg ('HOTKEY: {0} -> 电源模式 {1} ({2})' -f $Combo, $label, $mode)
             return $true
         }
@@ -216,9 +215,8 @@ function Invoke-HotkeyBinding([string]$Combo, [string]$Binding) {
             $targetOn = -not [bool]$script:Boost.Active
             $script:Boost.Requested = $true
             $script:Boost.RequestedAt = Get-Date
-            if (Get-Command Show-Osd -ErrorAction SilentlyContinue) {
-                Show-Osd -Title '强冷' -Value $(if ($targetOn) { '开启' } else { '关闭' }) -Sub $Combo
-            }
+            Set-Status ('热键 ' + $Combo + ' → 强冷 ' + $(if ($targetOn) { '开启' } else { '关闭' })) '#FFE3C86F'
+            if (Get-Command Show-MiniWindow -ErrorAction SilentlyContinue) { Show-MiniWindow }
             Write-Dbg ('HOTKEY: {0} -> Boost.Requested=true（目标 {1}）' -f $Combo, $(if ($targetOn) { '开' } else { '关' }))
             return $true
         }
@@ -242,9 +240,6 @@ function Invoke-HotkeyBinding([string]$Combo, [string]$Binding) {
             else {
                 Write-Dbg 'HOTKEY: 没有可切换的窗口，安全跳过'
                 return $false
-            }
-            if (Get-Command Show-Osd -ErrorAction SilentlyContinue) {
-                Show-Osd -Title '面板' -Value $(if ($shown) { '显示' } else { '隐藏' }) -Sub $Combo
             }
             Write-Dbg ('HOTKEY: {0} -> 面板 {1}' -f $Combo, $(if ($shown) { '显示' } else { '隐藏' }))
             return $true
@@ -374,24 +369,21 @@ function Set-GlobalHotkeys([bool]$On) {
     return $ok
 }
 
-# 主代理初始化入口：补设置默认值、在 Closed 时自动卸载钩子并关闭 OSD、按需启动钩子
-function Initialize-V3OsdHotkeys {
-    if (Get-Command Initialize-OsdSettings -ErrorAction SilentlyContinue) { Initialize-OsdSettings }
+# 主代理初始化入口：补设置默认值、在 Closed 时自动卸载钩子、按需启动钩子（OSD 已移除）
+function Initialize-V3Hotkeys {
     Initialize-V3HotkeySettings
     if ($script:Win -and -not $script:V3CleanupAttached) {
         try {
             $script:Win.Add_Closed({
                 try { Stop-GlobalHotkeys } catch { }
-                try { Close-Osd } catch { }
             }.GetNewClosure())
             $script:V3CleanupAttached = $true
-            Write-Dbg 'V3: 已在主窗口 Closed 上挂接 OSD/热键卸载'
+            Write-Dbg 'V3: 已在主窗口 Closed 上挂接热键卸载'
         }
         catch { Write-Dbg ('V3: 挂接 Closed 失败 ' + $_.Exception.Message) }
     }
     if ([int]$script:Settings.Hotkeys.Enabled -eq 1) { [void](Start-GlobalHotkeys) }
     return [pscustomobject]@{
-        OsdEnabled = [int](Get-OsdSetting 'OsdEnabled' 1)
         HotkeysEnabled = [int]$script:Settings.Hotkeys.Enabled
         HookInstalled = [ClevoHelper.V3.HotkeyNative]::IsInstalled
     }

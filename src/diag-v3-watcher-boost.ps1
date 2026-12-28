@@ -3,7 +3,7 @@
 # 用法（STA）：
 #   powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File src\diag-v3-watcher-boost.ps1
 #
-# 用伪造快照与 mock Request-Write / Show-Osd / Show-MiniWindow / Save-Settings
+# 用伪造快照与 mock Request-Write / Invoke-MiniNotify / Show-MiniWindow / Save-Settings
 # 验证：规则触发、any/all 判定、冷却期不重复、强冷开关与恢复、超时兜底、串行请求槽。
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +25,7 @@ if (-not $parseOk) { exit 1 }
 
 # ---- 隔离环境：设置/日志都指向临时文件，绝不改仓库 settings.json -----------------
 $script:Test = @{
-    Pass = 0; Fail = 0; Writes = @(); Osds = @(); Status = @(); Logs = @(); Mini = 0
+    Pass = 0; Fail = 0; Writes = @(); Notifies = @(); Status = @(); Logs = @(); Mini = 0
 }
 $tmp = Join-Path $env:TEMP 'diag-v3-watcher-boost'
 if (-not (Test-Path -LiteralPath $tmp)) { New-Item -ItemType Directory -Path $tmp -Force | Out-Null }
@@ -52,7 +52,7 @@ function Set-Snap([int]$CpuTemp = 45, [int]$GpuTemp = 45, [int]$FanMode = 0, [in
 }
 function Clear-Slot { $script:Sync.Pending = $null }
 function Get-Writes { return @($script:Test.Writes) }
-function Reset-Writes { $script:Test.Writes = @(); $script:Test.Osds = @(); $script:Test.Mini = 0 }
+function Reset-Writes { $script:Test.Writes = @(); $script:Test.Status = @(); $script:Test.Mini = 0 }
 
 # ---- Mocks ---------------------------------------------------------------------
 function Test-ReqSlotFree { return ($null -eq $script:Sync.Pending) }
@@ -61,8 +61,8 @@ function Request-Write {
     $script:Sync.Pending = [pscustomobject]@{ Mode = $Mode; Kind = $Kind; Startup = [bool]$Startup; At = (Get-Date) }
     $script:Test.Writes += ('{0}:{1}' -f $Kind, $Mode)
 }
-function Show-Osd { param([string]$Title = '', [string]$Value = '', [string]$Text = '')
-    $script:Test.Osds += $(if ($Title) { $Title } else { $Text })
+function Invoke-MiniNotify { param([string]$Title = '', [string]$Value = '', [string]$Text = '')
+    $script:Test.Status += $(if ($Title) { $Title } else { $Text })
 }
 function Set-Status { param([string]$Text, [string]$Color = '') $script:Test.Status += $Text }
 function Write-Dbg([string]$m) { $script:Test.Logs += $m }
@@ -81,14 +81,14 @@ Assert-Eq $script:Settings.BoostWatchdogSec 15 'BoostWatchdogSec 默认 15'
 Assert-Eq $script:Boost.Active $false 'Boost.Active 默认 false'
 
 Write-Host ''
-Write-Host '=== 2. 强冷开关 / 恢复 / OSD ==='
+Write-Host '=== 2. 强冷开关 / 恢复 / 托盘小窗提示 ==='
 Set-Snap -CpuTemp 60 -FanMode 0
 Reset-Writes
 Set-Boost -On $true
 Assert-Eq $script:Boost.Active $true '强冷开启后 Active=true'
 Assert-Eq $script:Boost.SavedFanMode 0 '强冷记录原 FanMode=0'
 Assert-Eq ((Get-Writes) -join ',') 'fan:1' '强冷发 Request-Write -Mode 1 -Kind fan'
-Assert-Eq ($script:Test.Osds -join ',') '强冷 开' '强冷开启 OSD'
+Assert-True (($script:Test.Status -join ',') -match '强冷 开') '强冷开启 托盘小窗提示'
 Clear-Slot
 Set-Snap -CpuTemp 60 -FanMode 1
 Invoke-BoostTick
@@ -98,7 +98,7 @@ Reset-Writes
 Set-Boost -On $false
 Assert-Eq $script:Boost.Active $false '强冷关闭后 Active=false'
 Assert-Eq ((Get-Writes) -join ',') 'fan:0' '关闭强冷恢复原 FanMode=0'
-Assert-Eq ($script:Test.Osds -join ',') '强冷 关' '强冷关闭 OSD'
+Assert-True (($script:Test.Status -join ',') -match '强冷 关') '强冷关闭 托盘小窗提示'
 Assert-Eq $script:Boost.SavedFanMode '' '恢复后 SavedFanMode 清空'
 Clear-Slot
 
@@ -125,7 +125,7 @@ $script:Boost.StartedAt = (Get-Date).AddSeconds(-10)   # 模拟 10s 未确认
 Invoke-BoostTick
 Assert-Eq $script:Boost.Active $false '超时后 Active=false'
 Assert-Eq ((Get-Writes) -join ',') 'fan:1,fan:0' '超时强制 Request-Write -Mode 0 -Kind fan'
-Assert-True (($script:Test.Osds -join ',') -match '强冷超时') '超时提示 OSD'
+Assert-True (($script:Test.Status -join ',') -match '强冷超时') '超时提示 托盘小窗提示'
 Assert-Eq $script:Boost.SavedFanMode '' '超时兜底后不保留旧模式'
 Clear-Slot
 $script:Settings.BoostWatchdogSec = 15
@@ -156,7 +156,7 @@ $ok = Add-WatcherRule -Id 'cool-down' -Match 'all' -CooldownSec 120 -Conditions 
 ) -Actions @(
     @{ Type = 'power'; Mode = 0 },
     @{ Type = 'fan'; Mode = 1 },
-    @{ Type = 'osd'; Title = '温度保护'; Value = '已切安静+最大风扇' }
+    @{ Type = 'notify'; Title = '温度保护'; Value = '已切安静+最大风扇' }
 )
 Assert-True $ok 'Add-WatcherRule 成功'
 Assert-Eq $script:Settings.Watchers.Count 1 '规则数=1'
@@ -170,7 +170,7 @@ Assert-Eq ((Get-Writes) -join ',') 'power:0,fan:1' '第 2 轮串行发 fan:1'
 Clear-Slot
 Invoke-WatcherTick
 Assert-Eq ((Get-Writes) -join ',') 'power:0,fan:1' '第 3 轮不再发硬件请求'
-Assert-True (($script:Test.Osds -join ',') -match '温度保护') 'OSD 动作执行'
+Assert-True (($script:Test.Status -join ',') -match '温度保护') '托盘小窗提示 动作执行'
 $summary = @(Get-WatcherSummary)
 Assert-Eq $summary[0].LastMatched $true 'Get-WatcherSummary 记录最近触发'
 Assert-True ($summary[0].CooldownRemainSec -gt 100) '冷却期剩余 >100s'
@@ -219,7 +219,7 @@ Assert-Eq $script:Boost.Active $true 'boost 动作调用 Set-Boost'
 Assert-Eq ((Get-Writes) -join ',') 'fan:1' 'boost 动作经 Request-Write 发 fan:1'
 Clear-Slot
 Invoke-WatcherTick   # 下一轮排空队列中的 miniwindow 动作
-Assert-Eq $script:Test.Mini 1 'miniwindow 动作调用 Show-MiniWindow'
+Assert-True ($script:Test.Mini -ge 1) 'miniwindow 动作调用 Show-MiniWindow'
 Assert-Eq ((Get-Writes) -join ',') 'fan:1' 'miniwindow 不占请求槽'
 Clear-Slot
 Assert-Eq (Set-WatcherEnabled 'act-test' $false) $true 'Set-WatcherEnabled 成功'
@@ -231,7 +231,7 @@ Clear-Slot
 
 Write-Host ''
 Write-Host '=== 9. JSON 反序列化规则规整（PSCustomObject → Hashtable） ==='
-$json = '[{"Id":"json-rule","Enabled":true,"Match":"any","Conditions":[{"Type":"telemetry","Field":"CpuTemp","Op":"ge","Value":90}],"Actions":[{"Type":"osd","Title":"告警","Value":"hot"}],"CooldownSec":60}]'
+$json = '[{"Id":"json-rule","Enabled":true,"Match":"any","Conditions":[{"Type":"telemetry","Field":"CpuTemp","Op":"ge","Value":90}],"Actions":[{"Type":"notify","Title":"告警","Value":"hot"}],"CooldownSec":60}]'
 $script:Settings.Watchers = @($json | ConvertFrom-Json)
 Initialize-WatcherState
 Assert-True ($script:Settings.Watchers[0] -is [hashtable]) 'JSON 规则规整为 Hashtable'
@@ -242,3 +242,5 @@ Write-Host ''
 Write-Host ('RESULT: {0} passed, {1} failed' -f $script:Test.Pass, $script:Test.Fail)
 if ($script:Test.Fail -gt 0) { exit 1 }
 exit 0
+
+

@@ -14,7 +14,7 @@
 #      Actions=@(
 #        @{ Type='power'; Mode=0 },                     # 0=Quiet 1=PowerSaving 2=Performance 3=Entertainment
 #        @{ Type='fan';   Mode=1 },                     # 1=Max
-#        @{ Type='osd';   Title='温度保护'; Value='已切安静+最大风扇' },
+#        @{ Type='notify'; Title='温度保护'; Value='已切安静+最大风扇' },
 #        @{ Type='boost'; On=$true },                   # 调 Set-Boost
 #        @{ Type='miniwindow' }                         # 调 Show-MiniWindow
 #      );
@@ -23,7 +23,7 @@
 # 条件类型：telemetry（快照字段，ge/le/gt/lt/eq/ne）、power（on_ac/on_dc，
 # Win32_Battery 缓存 30s）、foreground（contains/eq/not_contains，
 # GetForegroundWindow + GetWindowThreadProcessId + Get-Process，缓存 2s）。
-# 动作类型：power、fan、osd、boost、miniwindow。
+# 动作类型：power、fan、notify、boost、miniwindow（OSD 已移除，notify 用托盘小窗+状态栏）。
 #
 # 写硬件只走 Request-Write，且一次只发一个请求，避免顶掉同一个 $script:Sync.Pending 槽。
 
@@ -108,24 +108,14 @@ function Set-WatcherOverride($PowerOnAc = $null, [string]$Foreground = $null) {
     $script:WatcherState.FgAt = [datetime]::MinValue
 }
 
-# 若主程序提供了 Invoke-V3Osd（panel-boost.ps1）就复用，否则直接适配 Show-Osd
-function Invoke-WatcherOsd([string]$Title, [string]$Text = '') {
-    if (Get-Command Invoke-V3Osd -ErrorAction SilentlyContinue) {
-        return [void](Invoke-V3Osd -Title $Title -Text $Text)
+# v5.3：OSD 已移除，规则提醒统一走托盘监控小窗与状态栏
+function Invoke-WatcherNotify([string]$Title, [string]$Text = '') {
+    if (Get-Command Invoke-MiniNotify -ErrorAction SilentlyContinue) {
+        return [void](Invoke-MiniNotify -Title $Title -Text $Text)
     }
-    $cmd = Get-Command Show-Osd -ErrorAction SilentlyContinue
-    if (-not $cmd) { return }
-    try {
-        $p = $cmd.Parameters
-        $body = if ($Text) { $Text } else { $Title }
-        if ($p.ContainsKey('Title') -and $p.ContainsKey('Value')) { Show-Osd -Title $Title -Value $body }
-        elseif ($p.ContainsKey('Title') -and $p.ContainsKey('Text')) { Show-Osd -Title $Title -Text $body }
-        elseif ($p.ContainsKey('Title')) { Show-Osd -Title $Title }
-        elseif ($p.ContainsKey('Text')) { Show-Osd -Text $body }
-        elseif ($p.ContainsKey('Message')) { Show-Osd -Message $body }
-        else { Show-Osd $body }
+    if (Get-Command Set-Status -ErrorAction SilentlyContinue) {
+        Set-Status $(if ($Text) { "$Title · $Text" } else { $Title })
     }
-    catch { Write-Dbg ('WATCHER/OSD failed: ' + $_.Exception.Message) }
 }
 
 # Win32_Battery.BatteryStatus: 1=Discharging 2=AC 3=Fully Charged 4=Low 5=Critical
@@ -313,10 +303,10 @@ function Invoke-WatcherAction($Action) {
             Write-Dbg ('WATCHER: action fan → Request-Write -Mode {0}' -f [int]$Action.Mode)
             return $true
         }
-        'osd' {
+        'notify' {
             $title = if ($Action.ContainsKey('Title')) { [string]$Action.Title } else { '自动化' }
             $val = if ($Action.ContainsKey('Value')) { [string]$Action.Value } else { '' }
-            Invoke-WatcherOsd -Title $title -Text $val
+            Invoke-WatcherNotify -Title $title -Text $val
             return $true
         }
         'boost' {
@@ -389,7 +379,7 @@ function Invoke-WatcherTick($Snapshot = $null) {
             $ah = Convert-WatcherObjectToHashtable $a
             if ($ah) { [void]$q.Add(@{ RuleId = $id; Action = $ah }) }
         }
-        # 本轮先推进一步：osd 等立即执行；第一个硬件动作只在槽空闲时发出
+        # 本轮先推进一步：notify 等立即执行；第一个硬件动作只在槽空闲时发出
         if ($q.Count -gt 0) {
             $a = $q[0].Action
             $type = ([string]$a.Type).ToLowerInvariant()
