@@ -1,4 +1,4 @@
-# panel-ledslots.ps1 —— RGB 预设槽位 + 写入后测试闪烁（v5.0）
+﻿# panel-ledslots.ps1 —— RGB 预设槽位 + 写入后测试闪烁（v5.0）
 #
 # 不新增 HID/EC 写路径：全部通过现有 Request-Led → $script:Sync.Pending → 采样器
 # 已验证的 Set-LedMode + AppSettings 镜像读回校验。键盘灯无硬件软件读回，
@@ -77,3 +77,4 @@ function Test-LedBlink {
     }.GetNewClosure())
     $tmr.Start()
 }
+

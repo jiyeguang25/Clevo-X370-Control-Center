@@ -14,7 +14,7 @@
 # 异常，面板直接消失（用户原话「点一下就关了」）。所以现在既补上它，也用自检把
 # 「处理器里调了不存在的命令」这类错误卡住（见 panel-selftest.ps1 的 Test-HandlerCommands）。
 function Set-Status {
-    param([string]$Text, [string]$Color = '#FF98A1B3')
+    param([string]$Text, [string]$Color = '#FFE2E8F2')
     try {
         $n.StatusText.Text = $Text
         $n.StatusText.Foreground = Get-Brush $Color
@@ -60,7 +60,7 @@ function Write-Dbg([string]$m) {
     catch { }
 }
 
-function New-PillXaml([string]$prefix, $pills, [int]$minW = 70) {
+function New-PillXaml([string]$prefix, $pills, [int]$minW = 70, [int]$padY = 7) {
     # MinWidth + centred text instead of per-pill Padding: 自动 / 强冷 / 均衡 are
     # different lengths, and content-sized pills made every row look ragged. With a
     # fixed MinWidth all pills in a group are the same size and line up in columns.
@@ -69,8 +69,8 @@ function New-PillXaml([string]$prefix, $pills, [int]$minW = 70) {
     $i = 0
     foreach ($p in $pills) {
         $tip = if ($p.ContainsKey('Tip')) { ' ToolTip="' + $p.Tip + '"' } else { '' }
-        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="{2}" Padding="0,7" Margin="0,0,7,0" Cursor="Hand"{3}>' -f $prefix, $i, $minW, $tip))
-        [void]$sb.AppendLine(('  <TextBlock x:Name="{0}{1}T" Text="{2}" Foreground="#FF98A1B3" FontSize="12.5" TextAlignment="Center"/>' -f $prefix, $i, $p.Label))
+        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="{2}" Padding="0,{4}" Margin="0,0,7,0" Cursor="Hand"{3}>' -f $prefix, $i, $minW, $tip, $padY))
+        [void]$sb.AppendLine(('  <TextBlock x:Name="{0}{1}T" Text="{2}" Foreground="#FFE2E8F2" FontSize="13.5" TextAlignment="Center"/>' -f $prefix, $i, $p.Label))
         [void]$sb.AppendLine('</Border>')
         $i++
     }
@@ -117,11 +117,11 @@ function New-SwitchRowXaml([string]$prefix, [string]$label, $pills, [string]$hin
     [void]$sb.AppendLine('                <ColumnDefinition Width="*"/>')
     [void]$sb.AppendLine('                <ColumnDefinition Width="Auto"/>')
     [void]$sb.AppendLine('              </Grid.ColumnDefinitions>')
-    [void]$sb.AppendLine(('              <TextBlock Grid.Column="0" Text="{0}" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>' -f $label))
+    [void]$sb.AppendLine(('              <TextBlock Grid.Column="0" Text="{0}" Foreground="#FFE2E8F2" FontSize="13" VerticalAlignment="Center"/>' -f $label))
     [void]$sb.AppendLine(('              <StackPanel Grid.Column="1" Orientation="Horizontal" x:Name="{0}Row">' -f $prefix))
     [void]$sb.Append((New-PillXaml $prefix $pills $pillW))
     [void]$sb.AppendLine('              </StackPanel>')
-    [void]$sb.AppendLine(('              <TextBlock Grid.Column="2" Text="{0}" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center" ToolTip="{1}"/>' -f $hint, $hint))
+    [void]$sb.AppendLine(('              <TextBlock Grid.Column="2" Text="{0}" Foreground="#FFC4CDE0" FontSize="12" VerticalAlignment="Center" ToolTip="{1}"/>' -f $hint, $hint))
     [void]$sb.AppendLine('            </Grid>')
     $sb.ToString()
 }
@@ -136,13 +136,13 @@ function New-ToggleRowXaml([string]$prefix, [string]$label, [string]$hint) {
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" Text="$label" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="0" Text="$label" Foreground="#FFE2E8F2" FontSize="13" VerticalAlignment="Center"/>
               <Border Grid.Column="1" x:Name="${prefix}Sw" Width="40" Height="22" CornerRadius="11" HorizontalAlignment="Left"
                       Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" Cursor="Hand" ToolTip="点击切换 $label">
-                <Border x:Name="${prefix}Knob" Width="16" Height="16" CornerRadius="8" Background="#FF98A1B3"
+                <Border x:Name="${prefix}Knob" Width="16" Height="16" CornerRadius="8" Background="#FFE2E8F2"
                         HorizontalAlignment="Left" Margin="2,0,0,0" IsHitTestVisible="False"/>
               </Border>
-              <TextBlock Grid.Column="2" Text="$hint" Foreground="#FF8A93A6" FontSize="10.5" VerticalAlignment="Center" ToolTip="$hint"/>
+              <TextBlock Grid.Column="2" Text="$hint" Foreground="#FFC4CDE0" FontSize="11.5" VerticalAlignment="Center" ToolTip="$hint"/>
             </Grid>
 "@
 }
@@ -157,10 +157,10 @@ function New-ModeCardXaml([string]$prefix, $pills) {
         [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" Height="68" Padding="8,4" Margin="0,0,6,0" Cursor="Hand"{2}>' -f $prefix, $i, $tip))
         [void]$sb.AppendLine('  <StackPanel VerticalAlignment="Center">')
         $icon = if ($p.ContainsKey('Icon')) { $p.Icon + '  ' } else { '' }
-        [void]$sb.AppendLine(('    <TextBlock x:Name="{0}{1}T" Text="{2}{3}" Foreground="#FF98A1B3" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>' -f $prefix, $i, $icon, $p.Label))
+        [void]$sb.AppendLine(('    <TextBlock x:Name="{0}{1}T" Text="{2}{3}" Foreground="#FFE2E8F2" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>' -f $prefix, $i, $icon, $p.Label))
         $sub = if ($p.ContainsKey('Short')) { $p.Short } else { '' }
         $sub = [System.Security.SecurityElement]::Escape($sub)
-        [void]$sb.AppendLine(('    <TextBlock x:Name="{1}{2}S" Text="{0}" Foreground="#FF6B7385" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>' -f $sub, $prefix, $i))
+        [void]$sb.AppendLine(('    <TextBlock x:Name="{1}{2}S" Text="{0}" Foreground="#FFA8B2C6" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>' -f $sub, $prefix, $i))
         [void]$sb.AppendLine('  </StackPanel>')
         [void]$sb.AppendLine('</Border>')
         $i++
@@ -175,16 +175,16 @@ function New-StepperXaml([string]$prefix, [string]$caption, [string]$unit = '°C
     # the ± buttons slide sideways as the value changed - measured, not guessed.
     @"
               <StackPanel Orientation="Horizontal" Margin="0,0,0,0" VerticalAlignment="Center">
-                <TextBlock Text="$caption" Foreground="#FF5A6273" FontSize="11" VerticalAlignment="Center" MinWidth="34" Margin="0,0,2,0"/>
+                <TextBlock Text="$caption" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center" MinWidth="34" Margin="0,0,2,0"/>
                 <Border x:Name="${prefix}Minus" Background="#FF262A33" CornerRadius="11" MinWidth="26" Padding="0,3" Cursor="Hand">
-                  <TextBlock Text="&#x2212;" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>
+                  <TextBlock Text="&#x2212;" Foreground="#FFE2E8F2" FontSize="13" TextAlignment="Center"/>
                 </Border>
-                <TextBlock x:Name="${prefix}Val" Text="--" Foreground="#FFD7DCE6" FontFamily="Consolas" FontSize="13"
+                <TextBlock x:Name="${prefix}Val" Text="--" Foreground="#FFF2F5FA" FontFamily="Consolas" FontSize="14"
                            Width="34" TextAlignment="Right" VerticalAlignment="Center"/>
-                <TextBlock x:Name="${prefix}Unit" Text="$unit" Foreground="#FF6B7385" FontFamily="Consolas" FontSize="11"
+                <TextBlock x:Name="${prefix}Unit" Text="$unit" Foreground="#FFA8B2C6" FontFamily="Consolas" FontSize="12"
                            Width="36" TextAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,0"/>
                 <Border x:Name="${prefix}Plus" Background="#FF262A33" CornerRadius="11" MinWidth="26" Padding="0,3" Cursor="Hand">
-                  <TextBlock Text="+" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>
+                  <TextBlock Text="+" Foreground="#FFE2E8F2" FontSize="13" TextAlignment="Center"/>
                 </Border>
               </StackPanel>
 "@
@@ -198,10 +198,10 @@ function New-AboutRowXaml([string]$name, [string]$label) {
                 <ColumnDefinition Width="76"/>
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" Text="$label" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="0" Text="$label" Foreground="#FFE2E8F2" FontSize="13" VerticalAlignment="Center"/>
               <!-- 值可能比列宽长（"Microsoft Windows 11 Home China 10.0.26300" 就是），
                    截断之后鼠标停一下能看全——用绑定跟自己的 Text 走，省得每个赋值处再管一次。 -->
-              <TextBlock Grid.Column="1" x:Name="$name" Text="--" Foreground="#FFD7DCE6" FontSize="11.5" FontFamily="Consolas"
+              <TextBlock Grid.Column="1" x:Name="$name" Text="--" Foreground="#FFF2F5FA" FontSize="12.5" FontFamily="Consolas"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </Grid>
@@ -220,12 +220,12 @@ function New-VolumeRowXaml([int]$n) {
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" x:Name="Vol${n}Name" Text="" Foreground="#FFD7DCE6" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="0" x:Name="Vol${n}Name" Text="" Foreground="#FFF2F5FA" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               <Border Grid.Column="1" Background="#FF262A33" CornerRadius="3" Height="7" VerticalAlignment="Center">
                 <Border x:Name="Vol${n}Bar" Background="#FF57B0FF" CornerRadius="3" Height="7" Width="0" HorizontalAlignment="Left"/>
               </Border>
-              <TextBlock Grid.Column="2" x:Name="Vol${n}Size" Text="" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center" Margin="10,0,10,0" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Grid.Column="3" x:Name="Vol${n}Type" Text="" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right"/>
+              <TextBlock Grid.Column="2" x:Name="Vol${n}Size" Text="" Foreground="#FFC4CDE0" FontSize="12" VerticalAlignment="Center" Margin="10,0,10,0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="3" x:Name="Vol${n}Type" Text="" Foreground="#FFC4CDE0" FontSize="12" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right"/>
             </Grid>
 "@
 }

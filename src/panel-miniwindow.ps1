@@ -1,4 +1,4 @@
-# panel-miniwindow.ps1 —— 完整性能监控小窗（v3.0，借鉴 RevoHelper 性能监控小窗 / OpenRevo 迷你抽屉）
+﻿# panel-miniwindow.ps1 —— 完整性能监控小窗（v3.0，借鉴 RevoHelper 性能监控小窗 / OpenRevo 迷你抽屉）
 #
 # 只读复用主面板 $script:Sync.Snapshot，不另开 DCHU 通道；
 # 支持 横排 / 竖排、置顶、透明度、仅全屏显示、快速切电源模式。
@@ -29,18 +29,18 @@ function New-MiniWindowXaml {
       <Grid Grid.Row="0" Margin="0,0,0,6">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Ellipse Width="8" Height="8" Fill="#FF57B0FF" Margin="0,0,6,0"/>
-          <TextBlock Text="ClevoHelper · 性能监控" Foreground="#FFEDF0F5" FontSize="11"
+          <TextBlock Text="ClevoHelper · 性能监控" Foreground="#FFEDF0F5" FontSize="12"
                      FontFamily="Segoe UI" FontWeight="SemiBold"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <TextBlock x:Name="MiniLayoutBtn" Text="横排" Foreground="#FFB98BFF" FontSize="10" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
-          <TextBlock Text=" · " Foreground="#FF4C566B" FontSize="10"/>
-          <TextBlock x:Name="MiniTopBtn" Text="置顶" Foreground="#FFB98BFF" FontSize="10" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
-          <TextBlock Text=" · " Foreground="#FF4C566B" FontSize="10"/>
-          <TextBlock x:Name="MiniFullBtn" Text="仅全屏" Foreground="#FF8A93A6" FontSize="10" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
-          <TextBlock Text=" · " Foreground="#FF4C566B" FontSize="10"/>
-          <TextBlock x:Name="MiniOpacityBtn" Text="100%" Foreground="#FF8A93A6" FontSize="10" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
-          <TextBlock x:Name="MiniClose" Text=" ✕" Foreground="#FF8A93A6" FontSize="11" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
+          <TextBlock x:Name="MiniLayoutBtn" Text="横排" Foreground="#FFB98BFF" FontSize="11" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
+          <TextBlock Text=" · " Foreground="#FF4C566B" FontSize="11"/>
+          <TextBlock x:Name="MiniTopBtn" Text="置顶" Foreground="#FFB98BFF" FontSize="11" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
+          <TextBlock Text=" · " Foreground="#FF4C566B" FontSize="11"/>
+          <TextBlock x:Name="MiniFullBtn" Text="仅全屏" Foreground="#FFC4CDE0" FontSize="11" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
+          <TextBlock Text=" · " Foreground="#FF4C566B" FontSize="11"/>
+          <TextBlock x:Name="MiniOpacityBtn" Text="100%" Foreground="#FFC4CDE0" FontSize="11" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
+          <TextBlock x:Name="MiniClose" Text=" ✕" Foreground="#FFC4CDE0" FontSize="12" FontFamily="Segoe UI" Cursor="Hand" Padding="5,2"/>
         </StackPanel>
       </Grid>
 
@@ -51,12 +51,12 @@ function New-MiniWindowXaml {
 
         <Border x:Name="MiniCpuBox" Grid.Row="0" Grid.Column="0" Background="#FF1E222A" CornerRadius="8" Padding="9,6" Margin="0,0,5,5">
           <StackPanel>
-            <TextBlock Text="CPU" Foreground="#FF8A93A6" FontSize="10" FontFamily="Segoe UI"/>
+            <TextBlock Text="CPU" Foreground="#FFC4CDE0" FontSize="11" FontFamily="Segoe UI"/>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock x:Name="MiniCpuTemp" Text="-- °C" Foreground="#FF57B0FF" FontSize="20" FontWeight="Bold"/>
-              <TextBlock x:Name="MiniCpuLoad" Text=" --%" Foreground="#FFD7DCE6" FontSize="12" Margin="8,0,0,0"/>
+              <TextBlock x:Name="MiniCpuLoad" Text=" --%" Foreground="#FFF2F5FA" FontSize="13" Margin="8,0,0,0"/>
             </StackPanel>
-            <TextBlock x:Name="MiniCpuDetail" Text="-- MHz · -- W · -- RPM" Foreground="#FF98A1B3" FontSize="10"/>
+            <TextBlock x:Name="MiniCpuDetail" Text="-- MHz · -- W · -- RPM" Foreground="#FFE2E8F2" FontSize="11"/>
             <Border Background="#FF2B303B" CornerRadius="3" Height="4" Margin="0,5,0,0">
               <Border x:Name="MiniCpuBar" Background="#FF57B0FF" CornerRadius="3" Height="4" Width="0" HorizontalAlignment="Left"/>
             </Border>
@@ -65,12 +65,12 @@ function New-MiniWindowXaml {
 
         <Border x:Name="MiniGpuBox" Grid.Row="0" Grid.Column="1" Background="#FF1E222A" CornerRadius="8" Padding="9,6" Margin="5,0,0,5">
           <StackPanel>
-            <TextBlock Text="GPU" Foreground="#FF8A93A6" FontSize="10" FontFamily="Segoe UI"/>
+            <TextBlock Text="GPU" Foreground="#FFC4CDE0" FontSize="11" FontFamily="Segoe UI"/>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock x:Name="MiniGpuTemp" Text="-- °C" Foreground="#FF6FE38A" FontSize="20" FontWeight="Bold"/>
-              <TextBlock x:Name="MiniGpuLoad" Text=" --%" Foreground="#FFD7DCE6" FontSize="12" Margin="8,0,0,0"/>
+              <TextBlock x:Name="MiniGpuLoad" Text=" --%" Foreground="#FFF2F5FA" FontSize="13" Margin="8,0,0,0"/>
             </StackPanel>
-            <TextBlock x:Name="MiniGpuDetail" Text="-- MHz · -- W · -- RPM" Foreground="#FF98A1B3" FontSize="10"/>
+            <TextBlock x:Name="MiniGpuDetail" Text="-- MHz · -- W · -- RPM" Foreground="#FFE2E8F2" FontSize="11"/>
             <Border Background="#FF2B303B" CornerRadius="3" Height="4" Margin="0,5,0,0">
               <Border x:Name="MiniGpuBar" Background="#FF6FE38A" CornerRadius="3" Height="4" Width="0" HorizontalAlignment="Left"/>
             </Border>
@@ -81,28 +81,28 @@ function New-MiniWindowXaml {
       <!-- 内存 / 电量 / 模式 -->
       <Grid Grid.Row="2" Margin="0,2,0,6">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock x:Name="MiniMem" Text="内存 --%" Foreground="#FF98A1B3" FontSize="10.5"/>
+          <TextBlock x:Name="MiniMem" Text="内存 --%" Foreground="#FFE2E8F2" FontSize="11.5"/>
           <Border Background="#FF2B303B" CornerRadius="3" Height="4" Width="70" Margin="8,0,0,0" VerticalAlignment="Center">
             <Border x:Name="MiniMemBar" Background="#FFB98BFF" CornerRadius="3" Height="4" Width="0" HorizontalAlignment="Left"/>
           </Border>
         </StackPanel>
-        <TextBlock x:Name="MiniMode" Text="电源 -- · 风扇 -- · 电量 --" Foreground="#FF8A93A6" FontSize="10.5"
+        <TextBlock x:Name="MiniMode" Text="电源 -- · 风扇 -- · 电量 --" Foreground="#FFC4CDE0" FontSize="11.5"
                    HorizontalAlignment="Right" FontFamily="Segoe UI"/>
       </Grid>
 
       <!-- 快速切电源模式 -->
       <StackPanel Grid.Row="3" Orientation="Horizontal">
         <Border x:Name="MiniPwr0" Background="#FF262A33" CornerRadius="7" Padding="10,3" Margin="0,0,5,0" Cursor="Hand">
-          <TextBlock x:Name="MiniPwr0T" Text="省电" Foreground="#FF98A1B3" FontSize="10" FontFamily="Segoe UI" TextAlignment="Center"/>
+          <TextBlock x:Name="MiniPwr0T" Text="省电" Foreground="#FFE2E8F2" FontSize="11" FontFamily="Segoe UI" TextAlignment="Center"/>
         </Border>
         <Border x:Name="MiniPwr1" Background="#FF262A33" CornerRadius="7" Padding="10,3" Margin="0,0,5,0" Cursor="Hand">
-          <TextBlock x:Name="MiniPwr1T" Text="安静" Foreground="#FF98A1B3" FontSize="10" FontFamily="Segoe UI" TextAlignment="Center"/>
+          <TextBlock x:Name="MiniPwr1T" Text="安静" Foreground="#FFE2E8F2" FontSize="11" FontFamily="Segoe UI" TextAlignment="Center"/>
         </Border>
         <Border x:Name="MiniPwr2" Background="#FF262A33" CornerRadius="7" Padding="10,3" Margin="0,0,5,0" Cursor="Hand">
-          <TextBlock x:Name="MiniPwr2T" Text="均衡" Foreground="#FF98A1B3" FontSize="10" FontFamily="Segoe UI" TextAlignment="Center"/>
+          <TextBlock x:Name="MiniPwr2T" Text="均衡" Foreground="#FFE2E8F2" FontSize="11" FontFamily="Segoe UI" TextAlignment="Center"/>
         </Border>
         <Border x:Name="MiniPwr3" Background="#FF262A33" CornerRadius="7" Padding="10,3" Cursor="Hand">
-          <TextBlock x:Name="MiniPwr3T" Text="性能" Foreground="#FF98A1B3" FontSize="10" FontFamily="Segoe UI" TextAlignment="Center"/>
+          <TextBlock x:Name="MiniPwr3T" Text="性能" Foreground="#FFE2E8F2" FontSize="11" FontFamily="Segoe UI" TextAlignment="Center"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -258,7 +258,7 @@ function Update-MiniWindow {
         for ($i = 0; $i -lt 4; $i++) {
             $on = ($s.PowerMode -eq $pwrs[$i])
             $script:MiniEls["MiniPwr$i"].Background = Get-Brush $(if ($on) { '#FFD6A23C' } else { '#FF262A33' })
-            $script:MiniEls["MiniPwr${i}T"].Foreground = Get-Brush $(if ($on) { '#FFFFFFFF' } else { '#FF98A1B3' })
+            $script:MiniEls["MiniPwr${i}T"].Foreground = Get-Brush $(if ($on) { '#FFFFFFFF' } else { '#FFE2E8F2' })
         }
     }
     catch { Write-Dbg ('MINI: 刷新失败 ' + $_.Exception.Message) }
@@ -271,3 +271,4 @@ function Set-MiniWindow([bool]$On) {
     Set-Status ('性能监控小窗 → ' + $(if ($On) { '开（可切横/竖排、置顶、透明度、仅全屏）' } else { '关' }) + '；可在托盘/系统页随时开关')
     Write-Dbg ('MINI: 开关 → ' + $On)
 }
+

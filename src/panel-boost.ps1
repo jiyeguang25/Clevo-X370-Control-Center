@@ -1,4 +1,4 @@
-# panel-boost.ps1 —— 一键强冷（借鉴 RevoHelper「其它 → 强冷」）
+﻿# panel-boost.ps1 —— 一键强冷（借鉴 RevoHelper「其它 → 强冷」）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入，和其它 panel-*.ps1 共享 $script: 作用域。
 # 约定：
@@ -200,3 +200,4 @@ function Stop-Boost {
         $script:Boost.PendingMode = $null
     }
 }
+

@@ -1,4 +1,4 @@
-# panel-led.ps1 —— 键盘灯：RGB 模式/颜色/亮度/方向，色盘取色
+﻿# panel-led.ps1 —— 键盘灯：RGB 模式/颜色/亮度/方向，色盘取色
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -112,7 +112,7 @@ function Update-LedColorSelection {
     if ([int]$mp.Colors -ge 1) { Request-Led }
     else {
         $n.StatusText.Text = ('已记住颜色；「{0}」不用颜色，切到 静态/波动/呼吸 立刻生效' -f $mp.Label)
-        $n.StatusText.Foreground = Get-Brush '#FF8A93A6'
+        $n.StatusText.Foreground = Get-Brush '#FFC4CDE0'
     }
 }
 
@@ -126,4 +126,5 @@ function Set-LedFromWheel([double]$x, [double]$y) {
     $script:WheelHue = [int]$p[3]; $script:WheelSat = [int]$p[4]
     Update-LedColorSelection
 }
+
 

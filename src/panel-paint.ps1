@@ -1,4 +1,4 @@
-# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
+﻿# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -34,8 +34,8 @@ function Set-Pill($border, $text, [bool]$on, [string]$accent, $subText = $null) 
         $border.Background = Get-Brush $(if ($light) { '#FFE2E7F0' } else { '#FF272C36' })
         $border.BorderBrush = Get-Brush $(if ($light) { '#FFC8D0DE' } else { '#FF363D4C' })
         $border.BorderThickness = [System.Windows.Thickness]::new(1)
-        $text.Foreground = Get-Brush $(if ($light) { '#FF4C566B' } else { '#FF98A1B3' })
-        if ($subText) { $subText.Foreground = Get-Brush $(if ($light) { '#FF6B7385' } else { '#FF8A93A6' }) }
+        $text.Foreground = Get-Brush $(if ($light) { '#FF4C566B' } else { '#FFE2E8F2' })
+        if ($subText) { $subText.Foreground = Get-Brush $(if ($light) { '#FFA8B2C6' } else { '#FFC4CDE0' }) }
         $text.FontWeight = 'Normal'
     }
 }
@@ -53,7 +53,7 @@ function Set-Toggle($border, $knob, [bool]$on, [string]$accent = '#FF6FE38A') {
     else {
         $border.Background = Get-Brush $(if ($light) { '#FFE2E7F0' } else { '#FF262A33' })
         $border.BorderBrush = Get-Brush $(if ($light) { '#FFC8D0DE' } else { '#FF363D4C' })
-        $knob.Background = Get-Brush $(if ($light) { '#FF6E788C' } else { '#FF98A1B3' })
+        $knob.Background = Get-Brush $(if ($light) { '#FF6E788C' } else { '#FFE2E8F2' })
         $knob.HorizontalAlignment = 'Left'
         $knob.Margin = [System.Windows.Thickness]::new(2, 0, 0, 0)
     }
@@ -61,7 +61,7 @@ function Set-Toggle($border, $knob, [bool]$on, [string]$accent = '#FF6FE38A') {
 
 # v5.0 底部状态条：默认紧凑胶囊（不抢全页视线），写入告警或散热页展开全文。
 # 紧凑态显示短句、全文挂在 ToolTip；展开态用 Wrap 不截断，保证 0 裁切。
-function Update-StatusBarVisual([string]$full, [string]$color = '#FF98A1B3') {
+function Update-StatusBarVisual([string]$full, [string]$color = '#FFE2E8F2') {
     if (-not $n.StatusDock) { return }
     $script:StatusFullMsg = $full
     $warn = ($color -eq '#FFE38A6F' -or $color -eq '#FFE3C86F' -or $full -match '失败|不一致|未通过|告警')
@@ -76,7 +76,7 @@ function Update-StatusBarVisual([string]$full, [string]$color = '#FF98A1B3') {
     $n.StatusText.TextWrapping = 'Wrap'
     $n.StatusText.MaxWidth = $(if ($expand) { 2200 } else { 220 })
     $n.StatusText.Text = $(if ($expand) { $full } else { $short })
-    $n.StatusText.Foreground = Get-Brush $(if ($warn) { '#FFE38A6F' } elseif ($expand) { $color } else { '#FF98A1B3' })
+    $n.StatusText.Foreground = Get-Brush $(if ($warn) { '#FFE38A6F' } elseif ($expand) { $color } else { '#FFE2E8F2' })
     $n.StatusText.ToolTip = $full
     $n.StatusDot.Fill = Get-Brush $(if ($warn) { '#FFE38A6F' } else { '#FF6FE38A' })
     $n.StatusToggle.Text = $(if ($expand) { ' 收起' } else { ' 展开' })
@@ -104,7 +104,7 @@ function Update-CurveChart($s) {
         $ln.Stroke = Get-Brush '#FF2B303B'; $ln.StrokeThickness = 1
         [void]$cv.Children.Add($ln)
         $tb = New-Object System.Windows.Controls.TextBlock
-        $tb.Text = "$d%"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FF6B7385'
+        $tb.Text = "$d%"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFA8B2C6'
         [System.Windows.Controls.Canvas]::SetLeft($tb, 2); [System.Windows.Controls.Canvas]::SetTop($tb, $y - 6)
         [void]$cv.Children.Add($tb)
     }
@@ -115,7 +115,7 @@ function Update-CurveChart($s) {
         $ln.Stroke = Get-Brush '#FF232831'; $ln.StrokeThickness = 1
         [void]$cv.Children.Add($ln)
         $tb = New-Object System.Windows.Controls.TextBlock
-        $tb.Text = "${t}°C"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FF6B7385'
+        $tb.Text = "${t}°C"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFA8B2C6'
         [System.Windows.Controls.Canvas]::SetLeft($tb, $x - 11); [System.Windows.Controls.Canvas]::SetTop($tb, $y1 + 3)
         [void]$cv.Children.Add($tb)
     }
@@ -155,7 +155,7 @@ function Update-CurveChart($s) {
         [void]$cv.Children.Add($dot)
         $tb = New-Object System.Windows.Controls.TextBlock
         $tb.Text = ('{0}°/{1}%' -f $s.RuntimeT[$i], $s.RuntimeD[$i])
-        $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFD7DCE6'
+        $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFF2F5FA'
         $tb.ToolTip = $tip
         [System.Windows.Controls.Canvas]::SetLeft($tb, [Math]::Min($px + 6, $x1 - 52))
         [System.Windows.Controls.Canvas]::SetTop($tb, [Math]::Max(1, $py - 16))
@@ -579,7 +579,7 @@ function Update-Panel {
         }
         else {
             $n.GpuNow.Text = '当前 {0}' -f $s.GpuModeName
-            $n.GpuNow.Foreground = Get-Brush '#FF98A1B3'
+            $n.GpuNow.Foreground = Get-Brush '#FFE2E8F2'
             $n.GpuRebootBtn.Visibility = 'Collapsed'
         }
     }
@@ -816,7 +816,7 @@ function Update-Panel {
                 } else { '电池供电' }
                 $n.BattRateTagT.Text = $tag
                 $n.BattRateTag.Background = Get-Brush $(if ($tag -eq '电池供电') { '#FF2B303B' } else { '#FF26362E' })
-                $n.BattRateTagT.Foreground = Get-Brush $(if ($tag -eq '已充满' -or $tag -eq '充电中') { '#FF6FE38A' } else { '#FF98A1B3' })
+                $n.BattRateTagT.Foreground = Get-Brush $(if ($tag -eq '已充满' -or $tag -eq '充电中') { '#FF6FE38A' } else { '#FFE2E8F2' })
             }
         }
         else { $n.BattBar.Width = 0; $n.BattText.Text = '--' }
@@ -902,7 +902,7 @@ function Update-Panel {
         if ($n.TripFullState) {
             $active = [int]$script:Settings.TripFullCharge.Enabled -eq 1
             $n.TripFullState.Text = if ($active) { '生效中 · 一次性不限制' } else { '未启用' }
-            $n.TripFullState.Foreground = Get-Brush $(if ($active) { '#FFE3C86F' } else { '#FF8A93A6' })
+            $n.TripFullState.Foreground = Get-Brush $(if ($active) { '#FFE3C86F' } else { '#FFC4CDE0' })
             $n.TripFullBtnT.Text = if ($active) { '取消临时满充' } else { '充到 100%' }
         }
         }
@@ -1104,11 +1104,11 @@ function Update-Panel {
     }
     elseif ($s.CurveHealth -eq 'measuring') {
         $n.CurveHealth.Text = '健康检查采样中…'
-        $n.CurveHealth.Foreground = Get-Brush '#FF98A1B3'
+        $n.CurveHealth.Foreground = Get-Brush '#FFE2E8F2'
     }
     else {
         $n.CurveHealth.Text = '自动/最大 模式不校验曲线'
-        $n.CurveHealth.Foreground = Get-Brush '#FF98A1B3'
+        $n.CurveHealth.Foreground = Get-Brush '#FFE2E8F2'
     }
     # The block below shows the table the EC is executing RIGHT NOW (block 13). This is the
     # only honest answer to "did the curve write actually take effect?" - it replaced a line
@@ -1146,7 +1146,7 @@ function Update-Panel {
     }
     elseif ($s.Err) { Update-StatusBarVisual $s.Err '#FFE38A6F' }
     else {
-        Update-StatusBarVisual 'InsydeDCHU → AcpiBridge (ACPI\CLV0001)   ·   每次写入均读回校验' '#FF98A1B3'
+        Update-StatusBarVisual 'InsydeDCHU → AcpiBridge (ACPI\CLV0001)   ·   每次写入均读回校验' '#FFE2E8F2'
     }
 
     # v5.0 曲线告警条：写回失败 / 实测欠冷 / 高温拦截时才出现，平时不占版面
@@ -1194,3 +1194,4 @@ function Update-Panel {
     }
   }
 }
+

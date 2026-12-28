@@ -1,4 +1,4 @@
-# panel-tripcharge.ps1 —— 旅途临时满充（一次性充到 100%，拔电/充满/重启恢复原窗口）
+﻿# panel-tripcharge.ps1 —— 旅途临时满充（一次性充到 100%，拔电/充满/重启恢复原窗口）
 #
 # 不新增 DCHU 写路径：启用/恢复都走现有 Request-Misc -Sub 'charger' → 唯一写请求槽
 # → cmd 0x1E 读回校验。状态只记在 settings.json 的 TripFullCharge 键里，重启后自动兜底恢复。
@@ -59,3 +59,4 @@ function Test-TripFullChargeTick($s) {
         Disarm-TripFullCharge '120 分钟兜底'
     }
 }
+

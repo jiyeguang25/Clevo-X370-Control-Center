@@ -1,4 +1,4 @@
-# panel-devsummary.ps1 —— 快捷设备页：Windows 电源计划 + 只读显示刷新率摘要（v5.0）
+﻿# panel-devsummary.ps1 —— 快捷设备页：Windows 电源计划 + 只读显示刷新率摘要（v5.0）
 #
 # 纯只读查询 + powercfg /S 切换系统电源计划（与 DCHU 电源模式完全独立，互不覆盖）。
 # 只在打开「快捷设备」页时取一次，绝不进 400ms 采样循环。
@@ -52,3 +52,4 @@ function Update-DevSummary {
         catch { $n.DispRefresh.Text = '只读刷新率查询失败' }
     }
 }
+

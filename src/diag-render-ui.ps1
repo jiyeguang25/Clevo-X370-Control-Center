@@ -53,7 +53,9 @@ $script:Win.UpdateLayout()
 $content = $script:Win.Content
 $w = [int][Math]::Ceiling($content.ActualWidth)
 $h = [int][Math]::Ceiling($content.ActualHeight)
-$rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+# 150% DPI（144/96 = 1.5x）离屏渲染，输出 1470x960 物理像素，与真机 150% 缩放截图一致，
+# 避免 96 DPI 小图在聊天窗口里被放大后显得字糊、像素低。
+$rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int][Math]::Ceiling($w * 1.5), [int][Math]::Ceiling($h * 1.5), 144, 144, [System.Windows.Media.PixelFormats]::Pbgra32)
 $rtb.Render($content)
 $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
 $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
@@ -61,7 +63,7 @@ $out = if ('__OUT__') { '__OUT__' } else { Join-Path (Split-Path $PSScriptRoot -
 $fs = [System.IO.File]::Create($out)
 $enc.Save($fs)
 $fs.Close()
-"RENDER {0}x{1} -> {2}" -f $w, $h, $out
+"RENDER {0}x{1} -> {2}" -f [int][Math]::Ceiling($w * 1.5), [int][Math]::Ceiling($h * 1.5), $out
 $s = $script:Sync.Snapshot
 if ($s) { "snapshot: cpu={0}C util={1}% freq={2}MHz {3}W | gpu={4}C util={5}%" -f $s.CpuTemp, $s.CpuUtil, $s.CpuMhz, $s.CpuWatts, $s.GpuTemp, $s.GpuUtil }
 $script:Sync.Stop = $true

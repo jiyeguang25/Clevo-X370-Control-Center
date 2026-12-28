@@ -1,4 +1,4 @@
-# panel-mode.ps1 —— 模式与杂项：显卡模式二次确认、杂项写读、开机自启
+﻿# panel-mode.ps1 —— 模式与杂项：显卡模式二次确认、杂项写读、开机自启
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -14,7 +14,7 @@ function Set-GpuStage([int]$Mode) {
     # （自检就撞上了这个：想暂存回独显，点了没反应，最后 EC 里留着的还是核显）。
     if ($cur -eq $Mode -and $staged -eq 0) {
         $n.StatusText.Text = ('当前已经是「{0}」，无需切换' -f $script:GpuModeName[$Mode])
-        $n.StatusText.Foreground = Get-Brush '#FF6B7385'
+        $n.StatusText.Foreground = Get-Brush '#FFA8B2C6'
         return
     }
     $script:GpuStage = $Mode
@@ -39,7 +39,7 @@ function Cancel-GpuStage {
     $n.GpuConfirm.Visibility = 'Collapsed'
     $n.GpuNow.Visibility = 'Visible'
     $n.StatusText.Text = '已取消，没有写入任何东西'
-    $n.StatusText.Foreground = Get-Brush '#FF6B7385'
+    $n.StatusText.Foreground = Get-Brush '#FFA8B2C6'
 }
 
 # ---- 杂项：每一项都是「写 + 读回」 ------------------------------------------
@@ -61,7 +61,7 @@ function Request-Misc([string]$Sub, $Value, [switch]$Startup) {
         default    { $Sub }
     }
     $n.StatusText.Text = ('正在设置{0}…' -f $what)
-    $n.StatusText.Foreground = Get-Brush '#FF6B7385'
+    $n.StatusText.Foreground = Get-Brush '#FFA8B2C6'
 }
 
 function Set-Autostart([bool]$On) {
@@ -83,4 +83,5 @@ function Set-Autostart([bool]$On) {
     }
     $script:AutostartOn = Get-AutostartState
 }
+
 

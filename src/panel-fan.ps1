@@ -1,4 +1,4 @@
-# panel-fan.ps1 —— 风扇曲线：四个数字的读写、EC 回写、曲线下发
+﻿# panel-fan.ps1 —— 风扇曲线：四个数字的读写、EC 回写、曲线下发
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -80,4 +80,5 @@ function Step-FanCustom([string]$Field, [int]$Delta) {
     $script:FanCustom[$Field] = $v
     Request-FanCurve
 }
+
 

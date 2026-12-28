@@ -1,4 +1,4 @@
-# panel-scene.ps1 —— 一键场景：把电源/风扇/键盘灯/亮度打包成一次点击
+﻿# panel-scene.ps1 —— 一键场景：把电源/风扇/键盘灯/亮度打包成一次点击
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -49,7 +49,7 @@ function Invoke-Scene([int]$Index) {
     $script:Sync.SceneIndex = $Index
     $script:Sync.Pending = $req
     $n.StatusText.Text = ('正在套用场景「{0}」：{1} …' -f $req.Label, $script:ScenePills[$Index].Tip)
-    $n.StatusText.Foreground = Get-Brush '#FF6B7385'
+    $n.StatusText.Foreground = Get-Brush '#FFA8B2C6'
 }
 
 function Set-SceneAuto([bool]$On) {
@@ -72,3 +72,4 @@ function Set-SceneAuto([bool]$On) {
     $n.StatusText.Foreground = Get-Brush '#FF6FE38A'
     Write-Dbg ('scene auto = {0}（ac→{1} bat→{2}）' -f $On, $script:Sync.SceneOnAc, $script:Sync.SceneOnBat)
 }
+

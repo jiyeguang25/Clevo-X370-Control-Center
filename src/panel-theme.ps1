@@ -1,4 +1,4 @@
-# panel-theme.ps1 —— 浅色 / 深色外观切换（借鉴 OpenRevo 多模态主题与 RevoHelper 浅深色）
+﻿# panel-theme.ps1 —— 浅色 / 深色外观切换（借鉴 OpenRevo 多模态主题与 RevoHelper 浅深色）
 #
 # 不改一行 XAML：遍历可视树，把命中的深色卡片/文字画刷换成浅色映射；
 # 原始画刷按元素引用存进 List，切回深色时逐项还原，绝不误伤状态栏成功/告警色。
@@ -17,11 +17,11 @@ $script:ThemeMap = @{
     '#FF363D4C' = '#FFC4CEDD'   # 大卡描边
     '#FF171A21' = '#FFF7F9FC'   # 曲线图底
     '#FFEDF0F5' = '#FF161A22'   # 主文字
-    '#FFD7DCE6' = '#FF2A3140'   # 次文字
-    '#FF98A1B3' = '#FF4C566B'   # 说明文字
-    '#FF8A93A6' = '#FF5C667A'   # 标签
-    '#FF6B7385' = '#FF6E788C'   # 轻提示
-    '#FF5A6273' = '#FF7A8498'   # 行尾提示
+    '#FFF2F5FA' = '#FF2A3140'   # 次文字
+    '#FFE2E8F2' = '#FF4C566B'   # 说明文字
+    '#FFC4CDE0' = '#FF5C667A'   # 标签
+    '#FFA8B2C6' = '#FF6E788C'   # 轻提示
+    '#FF98A1B3' = '#FF7A8498'   # 行尾提示
 }
 
 function Get-BrushHex($brush) {
@@ -111,3 +111,5 @@ function Set-Theme([bool]$Dark) {
     if (Get-Command Update-Panel -ErrorAction SilentlyContinue) { Update-Panel }
     Set-Status ('外观 → ' + $(if ($Dark) { '深色' } else { '浅色' }))
 }
+
+

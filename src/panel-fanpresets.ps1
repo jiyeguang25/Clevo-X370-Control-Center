@@ -1,4 +1,4 @@
-# panel-fanpresets.ps1 —— 风扇曲线预设管理（v5.0）
+﻿# panel-fanpresets.ps1 —— 风扇曲线预设管理（v5.0）
 #
 # 与现有 panel-fan.ps1 的关系：本文件**不新增任何 DCHU 写路径**。
 # 预设只改 $script:FanCustom（经 Set-FanCustomSafe 夹取）并调用现成的 Request-FanCurve，
@@ -112,3 +112,4 @@ function Reset-CurveToStartup {
 function New-CurvePointTip([double]$t, [double]$d) {
     return ('{0:N0}°C → {1:N0}%（仅 T2/D2、T3/D3 可调，T1/D4 由 EC 固定）' -f $t, $d)
 }
+
