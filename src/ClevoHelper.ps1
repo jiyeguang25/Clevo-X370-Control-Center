@@ -287,7 +287,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '3.0'
+$script:AppVersion = '3.1'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
@@ -687,7 +687,7 @@ $script:BarWidth = 96          # shared by the memory row and the volume rows
 $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ClevoHelper" Width="980" Height="720" MinWidth="900" MinHeight="640"
+        Title="ClevoHelper" Width="980" Height="640" MinWidth="900" MinHeight="600"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI"
         TextOptions.TextFormattingMode="Display">
@@ -779,7 +779,7 @@ $xaml = @"
              fixed height, so switching tabs never changes the window size (user request:
              四个界面的长宽一样). The CPU/GPU cards are stacked instead of side by side -
              two cards cannot both fit across a portrait window. -->
-        <Border x:Name="StatePanel" Background="#FF14171D" CornerRadius="12" Padding="14,12,14,12" Height="580">
+        <Border x:Name="StatePanel" Background="#FF14171D" CornerRadius="12" Padding="14,12,14,12" Height="495">
         <ScrollViewer x:Name="TabState" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
           <Grid>
             <Grid.ColumnDefinitions>
@@ -901,21 +901,37 @@ $xaml = @"
               </Grid>
             </StackPanel>
           </Border>
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10" Margin="0,0,0,8">
                 <StackPanel>
-                  <TextBlock Text="快捷设备开关" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
-$(New-SwitchRowXaml 'Tp' '触控板' $script:OnOffPills '注册表 + 原厂通知')
-$(New-SwitchRowXaml 'Wk' 'Win 键' $script:EnablePills '误触不会切走游戏' 56)
-$(New-SwitchRowXaml 'Fl' 'FnLock' $script:OnOffPills 'F1-F12 免按 Fn')
-$(New-SwitchRowXaml 'Ws' 'Win/Fn' $script:SwapPills '交换：左下角两键对调')
-$(New-SwitchRowXaml 'Nl' '数字键盘' $script:OnOffPills '系统 NumLock')
+                  <TextBlock Text="本机速览" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Grid.Column="0">
+                      <TextBlock Text="电源模式" Foreground="#FF6B7385" FontSize="10"/>
+                      <TextBlock x:Name="DashPower" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="1">
+                      <TextBlock Text="风扇模式" Foreground="#FF6B7385" FontSize="10"/>
+                      <TextBlock x:Name="DashFan" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
+                      <TextBlock Text="显卡输出" Foreground="#FF6B7385" FontSize="10"/>
+                      <TextBlock x:Name="DashGpu" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
+                      <TextBlock Text="充电窗口" Foreground="#FF6B7385" FontSize="10"/>
+                      <TextBlock x:Name="DashCharge" Text="--" Foreground="#FFD7DCE6" FontSize="12.5" Margin="0,2,0,0"/>
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Text="每项都是硬件读回值；切到对应页签可修改。Alt+F4 或托盘右键退出。" Foreground="#FF5A6273" FontSize="10" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 </StackPanel>
               </Border>
             </StackPanel>
 
             <!-- 右列：性能释放模式 + 一键场景 + 散热速览 + 内存/存储/亮度 -->
             <StackPanel Grid.Column="1">
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,12" Margin="0,0,0,10">
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,6,14,8" Margin="0,0,0,4">
                 <StackPanel>
                   <TextBlock Text="性能释放模式 · Power Profiles" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold"/>
                   <StackPanel Orientation="Horizontal" x:Name="PowerPillRow" Margin="0,8,0,0">
@@ -924,7 +940,7 @@ $(New-ModeCardXaml 'Pwr' $script:PowerPills)
                 </StackPanel>
               </Border>
 
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,14">
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
               <StackPanel>
                 <Grid Margin="0,0,0,4">
                   <Grid.ColumnDefinitions>
@@ -936,7 +952,7 @@ $(New-ModeCardXaml 'Pwr' $script:PowerPills)
 $(New-PillXaml 'Scn' $script:ScenePills)
                   </StackPanel>
                 </Grid>
-                <TextBlock x:Name="SceneHint" Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" Margin="66,0,0,6"/>
+                <TextBlock x:Name="SceneHint" Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" Margin="66,0,0,2"/>
                 <Grid Margin="0,2,0,0">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
@@ -952,7 +968,7 @@ $(New-PillXaml 'ScnA' $script:OnOffPills)
               </StackPanel>
             </Border>
 
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,10">
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,5,14,5" Margin="0,0,0,4">
                 <StackPanel>
                   <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
@@ -1014,12 +1030,12 @@ $(for ($i = 0; $i -lt $script:MaxVolumes; $i++) { New-VolumeRowXaml $i })
         </Border>
 
       <!-- 其余六个页签共用 ControlPanel：与 StatePanel 同高同内边距，切页不跳变 -->
-      <Border x:Name="ControlPanel" Grid.Row="2" Background="#FF14171D" CornerRadius="12" Margin="16,0,16,0" Padding="14,12,14,12" Height="580" Visibility="Collapsed">
+      <Border x:Name="ControlPanel" Grid.Row="2" Background="#FF14171D" CornerRadius="12" Margin="16,0,16,0" Padding="14,12,14,12" Height="495" Visibility="Collapsed">
         <StackPanel>
           <!-- ============ 性能与散热：显卡模式 + 曲线可视化与节点 ============ -->
           <ScrollViewer x:Name="TabPerf" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
             <StackPanel>
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,14">
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
                 <StackPanel>
                 <Grid x:Name="GpuRow" Margin="0,0,0,4">
                   <Grid.ColumnDefinitions>
@@ -1049,10 +1065,10 @@ $(New-PillXaml 'Gpu' $script:GpuPills)
                 </Grid>
                 </StackPanel>
               </Border>
-              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,14">
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
                 <StackPanel>
                   <TextBlock Text="EC 正在执行的风扇曲线（block 13 · 4 节点只读可视化）" Foreground="#FF8A93A6" FontSize="11" Margin="0,0,0,6"/>
-                  <Canvas x:Name="CurveChart" Height="110" Background="#FF171A21" Margin="0,0,0,10"/>
+                  <Canvas x:Name="CurveChart" Height="150" Background="#FF171A21" Margin="0,0,0,6"/>
                 <Grid Margin="0,0,0,8">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
@@ -1069,7 +1085,7 @@ $(New-StepperXaml 'Ct2T' '温度')
 $(New-StepperXaml 'Ct2D' '转速' '%')
                   </StackPanel>
                 </Grid>
-                <Grid Margin="0,0,0,10">
+                <Grid Margin="0,0,0,6">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
                     <ColumnDefinition Width="Auto"/>
@@ -1089,6 +1105,8 @@ $(New-StepperXaml 'Ct3D' '转速' '%')
                         ToolTip="把电源、风扇、曲线、显卡、键盘灯改回本次开机时的值（亮度不动），约 2 秒。">
                   <TextBlock x:Name="RevertBtnT" Text="恢复初始（电源·风扇·曲线·显卡·键盘灯）" Foreground="#FF98A1B3" FontSize="12" TextAlignment="Center"/>
                 </Border>
+                <TextBlock Text="节点 1（40°C/28%）与节点 4（100°C/100%）由 EC 固定；黄色虚线是当前 CPU 温度，蓝线是 EC 正在执行的 4 节点表。±5 微调会立刻写回并读回核对。"
+                           Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="15" Margin="0,8,0,0"/>
               </StackPanel>
             </Border>
             <StackPanel Visibility="Collapsed">
@@ -1130,7 +1148,7 @@ $(New-PillXaml 'Led' $script:LedModePills 56)
 $(New-SwatchXaml 'Rgb' $script:RgbPills)
                   </StackPanel>
                 </Grid>
-                <TextBlock x:Name="LedColorHint" Text="" Foreground="#FF8A93A6" FontSize="11" Margin="66,0,0,6"/>
+                <TextBlock x:Name="LedColorHint" Text="" Foreground="#FF8A93A6" FontSize="11" Margin="66,0,0,2"/>
                 <Grid x:Name="LedDirRow" Margin="0,0,0,8">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
@@ -1143,6 +1161,10 @@ $(New-PillXaml 'Dir' $script:LedDirPills 56)
                   </StackPanel>
                   <TextBlock x:Name="LedDirHint" Grid.Column="2" Text="色带滚过方向" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center"/>
                 </Grid>
+              </StackPanel>
+            </Border>
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+              <StackPanel>
                 <Grid Margin="0,0,0,8">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="66"/>
@@ -1165,11 +1187,18 @@ $(New-PillXaml 'Spd' $script:LedSpeedPills 56)
                 </Grid>
               </StackPanel>
             </Border>
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="灯效协议与提示" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
+                           Text="· 走原厂 ITE 829x HID（048D:8910，0xCC 集合 7 字节帧），写入前先 ClearColor&#10;· 亮度硬上限 10/10（超过会让键盘变黑需复位）&#10;· 灯本身没有软件读回；模式/颜色/亮度/速度写入后从 EC AppSettings page 2 镜像核对，颜色是否正确请看一眼键盘"/>
+              </StackPanel>
+            </Border>
             </StackPanel>
             <StackPanel Grid.Column="1">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="16,12,16,12" Margin="0,0,0,8">
               <StackPanel x:Name="ColorWheelBox" Margin="0" HorizontalAlignment="Stretch">
-                <TextBlock Text="HSV 取色工坊 · BetterRGB" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <TextBlock Text="HSV 取色工坊 · BetterRGB" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -1210,8 +1239,31 @@ $(New-PillXaml 'Spd' $script:LedSpeedPills 56)
 
           <!-- ============ 杂项 ============ -->
           <ScrollViewer x:Name="TabMisc" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <StackPanel>
-            <!-- 设备开关与屏幕亮度已搬到概览仪表盘（v2.0），本页保留输入设备与硬件身份 -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="470"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,12,0">
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="快捷设备开关" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
+$(New-SwitchRowXaml 'Tp' '触控板' $script:OnOffPills '注册表 + 原厂通知')
+$(New-SwitchRowXaml 'Wk' 'Win 键' $script:EnablePills '误触不会切走游戏' 56)
+$(New-SwitchRowXaml 'Fl' 'FnLock' $script:OnOffPills 'F1-F12 免按 Fn')
+$(New-SwitchRowXaml 'Ws' 'Win/Fn' $script:SwapPills '交换：左下角两键对调')
+$(New-SwitchRowXaml 'Nl' '数字键盘' $script:OnOffPills '系统 NumLock')
+                </StackPanel>
+              </Border>
+              <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="开关通道与读回" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                  <TextBlock Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
+                             Text="· Win 键 / FnLock / Win·Fn 交换：DCHU cmd 4 / 0x19 一帧写入，再读 AppSettings 页 1 镜像核对&#10;· 触控板：PrecisionTouchPad 注册表 + 原厂 Ctrl+Win+F24 通知，读回标志位（是否真响应需手指确认）&#10;· 数字键盘：原厂只有托盘消息，无 EC 通道，走系统 NumLock 键状态&#10;· 所有开关显示的都是读回值，不是「点过什么」"/>
+                </StackPanel>
+              </Border>
+              </StackPanel>
+              <StackPanel Grid.Column="1">
 
             <!-- 输入设备：启动时读一次（设备枚举慢，不进采样循环）。键盘灯走的是哪一路 HID、
                  触控板挂在哪个总线上，出问题时要看的正是这两行。 -->
@@ -1251,7 +1303,8 @@ $(foreach ($r in $script:DevRows) { New-AboutRowXaml ("Dev_" + $r.Key) $r.Label 
 
 <TextBlock x:Name="MiscHint" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap"
                        Text="摄像头切换只有原厂 cc30wk.exe 一条路，本面板不提供。开关显示的都是读回值。"/>
-            </StackPanel>
+              </StackPanel>
+            </Grid>
           </ScrollViewer>
 
           <!-- ============ 散热 ============ -->
@@ -1319,6 +1372,13 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
               </Grid>
               <TextBlock x:Name="ChgEffect" Text="" Foreground="#FF8A93A6" FontSize="10.5" Margin="66,2,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10" Margin="0,8,0,0">
+              <StackPanel>
+                <TextBlock Text="充电模式说明" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Foreground="#FF6B7385" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
+                           Text="· 最大电量：不限制，一直充到 100%（原厂 Constantly charge to 100%）&#10;· 推荐：低于 70% 开始充、到 80% 停（原厂出厂值，本机 EC 当前即这组）&#10;· 自定义：上排点「开始」、下排点「停止」，合法组合由 EC 决定，非法的直接置灰&#10;· 每次写入后经 cmd 0x1E 读回核对，不写 AppSettings 副本"/>
               </StackPanel>
             </Border>
               </StackPanel>
@@ -1430,68 +1490,67 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
               <StackPanel Grid.Column="0" Margin="0,0,12,0">
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
-              <StackPanel>
+                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                  <StackPanel>
 $(New-SwitchRowXaml 'Auto' '开机自启' $script:AutostartPills '登录后自动启动')
 $(New-SwitchRowXaml 'Tray' '收进托盘' $script:OnOffPills '不弹窗口，只留托盘图标')
 $(New-SwitchRowXaml 'Mini' '监控小窗' $script:OnOffPills '置顶速览·快捷切模式')
 $(New-SwitchRowXaml 'Idle' '空闲省电' $script:OnOffPills '静默5分钟低负载切省电')
 $(New-SwitchRowXaml 'Theme' '外观' $script:ThemePills '深色 / 浅色')
+                  </StackPanel>
+                </Border>
+                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                  <StackPanel x:Name="AboutInfo">
+$(foreach ($r in $script:AboutRows) { New-AboutRowXaml ("About_" + $r.Key) $r.Label })
+                  </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                  <Border x:Name="AboutCheckUpdateBtn" Background="#FF272C36" CornerRadius="11" Padding="10,4" Cursor="Hand">
+                    <TextBlock x:Name="AboutCheckUpdateT" Text="检查更新" Foreground="#FFB98BFF" FontSize="11"/>
+                  </Border>
+                  <TextBlock x:Name="AboutUpdateStatus" Text="" Foreground="#FF8A93A6" FontSize="11"
+                             Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </StackPanel>
+                <TextBlock x:Name="AboutGuardWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="Collapsed" Text="--"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1">
+                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                  <StackPanel>
 $(New-SwitchRowXaml 'Drawer' '托盘速览' $script:OnOffPills '双击托盘只开小窗')
 $(New-SwitchRowXaml 'Osd' '游戏 OSD' $script:OnOffPills '切模式屏显 2 秒')
 $(New-SwitchRowXaml 'Hk' '全局热键' $script:OnOffPills 'Ctrl+Alt+1~4 / F / M')
 $(New-SwitchRowXaml 'Boost' '一键强冷' $script:OnOffPills '临时风扇 100%，关后还原')
 $(New-SwitchRowXaml 'Wt' '自动规则' $script:OnOffPills 'Watcher 规则引擎')
-
-            <!-- 检查更新：**必须由用户点**，不做后台自动轮询、不做静默下载（一条明确的红线）。
-                 样式沿用本页既有的"Border + Cursor=Hand + MouseLeftButtonUp"，和标签页按钮同一套手感。 -->
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-              <Border x:Name="AboutCheckUpdateBtn" Background="#FF272C36" CornerRadius="11" Padding="10,4" Cursor="Hand">
-                <TextBlock x:Name="AboutCheckUpdateT" Text="检查更新" Foreground="#FFB98BFF" FontSize="11"/>
-              </Border>
-              <TextBlock x:Name="AboutUpdateStatus" Text="" Foreground="#FF8A93A6" FontSize="11"
-                         Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
-            </StackPanel>
-              </StackPanel>
-            </Border>
-              </StackPanel>
-              <StackPanel Grid.Column="1">
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
-              <StackPanel>
-            <StackPanel x:Name="AboutInfo">
-$(foreach ($r in $script:AboutRows) { New-AboutRowXaml ("About_" + $r.Key) $r.Label })
-            </StackPanel>
-              </StackPanel>
-            </Border>
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
-              <StackPanel>
+                  </StackPanel>
+                </Border>
+                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                  <StackPanel>
 $(New-AboutRowXaml 'RunUp' '已运行')
 $(New-AboutRowXaml 'RunFreq' '采样')
 $(New-AboutRowXaml 'RunLogSize' '日志')
 $(New-AboutRowXaml 'RunLogPath' '日志位置')
+                  </StackPanel>
+                </Border>
+                <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="操作提示" Foreground="#FF8A93A6" FontSize="11" Margin="0,0,0,3"/>
+                    <TextBlock Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" LineHeight="15"
+                               Text="· 托盘图标双击 = 打开面板，右键 = 菜单（电源/风扇/键盘灯都在那）&#10;· 右上 – 和 × 都是收进托盘，不是退出；真退出用 Alt+F4 或托盘右键&#10;· 非 X370SN 机型：加 --force-write 启动可临时放行写入"/>
+                  </StackPanel>
+                </Border>
+                <TextBlock x:Name="AboutChannelWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Visibility="Collapsed"
+                           Text="⚠ EC 通道当前读不到数据：温度/风扇/模式/键盘灯这些按钮都会失效。修复办法（任一）：托盘右键 → 修复 DCHU 驱动…；或运行 ClevoHelper.exe --install-driver（会弹 UAC），完成后重启面板。"/>
               </StackPanel>
-            </Border>
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
-              <StackPanel>
-                <TextBlock Text="操作提示" Foreground="#FF8A93A6" FontSize="11" Margin="0,0,0,3"/>
-                <TextBlock Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" LineHeight="15"
-                           Text="· 托盘图标双击 = 打开面板，右键 = 菜单（电源/风扇/键盘灯都在那）&#10;· 右上 – 和 × 都是收进托盘，不是退出；真退出用 Alt+F4 或托盘右键&#10;· 非 X370SN 机型：加 --force-write 启动可临时放行写入"/>
-              </StackPanel>
-            </Border>
-            <TextBlock x:Name="AboutGuardWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Visibility="Collapsed"
-                       Text="--"/>
-            <!-- 只在通道坏了的时候出现：平时不重复底部状态栏已经写着的东西 -->
-            <TextBlock x:Name="AboutChannelWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
-                       Visibility="Collapsed"
-                       Text="⚠ EC 通道当前读不到数据：温度/风扇/模式/键盘灯这些按钮都会失效。修复办法（任一）：托盘右键 → 修复 DCHU 驱动…；或运行 ClevoHelper.exe --install-driver（会弹 UAC），完成后重启面板。"/>
-</StackPanel>
-</Grid>
-</ScrollViewer>
+            </Grid>
+          </ScrollViewer>
 
           <!-- ============ 关于 ============ -->
           <ScrollViewer x:Name="TabAbout" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="470"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,12,0">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,12,14,12" Margin="0,0,0,12">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -1524,15 +1583,25 @@ $(New-AboutRowXaml 'RunLogPath' '日志位置')
                            Text="· 机型守卫只拦写入；只读监控在任何机器上都能用"/>
               </StackPanel>
             </Border>
+              </StackPanel>
+              <StackPanel Grid.Column="1">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
               <StackPanel>
-                 <TextBlock x:Name="AboutFeatures" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" Text="功能：状态监控 · 电源模式 · 风扇曲线 · 显卡模式 · 键盘灯 · 电池充电上限 · 触控板 / Win / FnLock / 数字键盘 · 托盘菜单 · 开机自启 · 置顶性能小窗 · 空闲自动省电"/>
+                 <TextBlock x:Name="AboutFeatures" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" LineHeight="17" Text="功能：状态监控 · 性能释放模式 · 风扇曲线图与微调 · 显卡模式 · 键盘灯 HSV 工坊 · 电池充电上限 · 快捷设备开关 · 托盘菜单 · 开机自启 · 性能监控小窗 · 空闲自动省电 · 游戏 OSD · 全局热键 · 一键强冷 · Watcher 自动规则 · 深浅主题"/>
                 <TextBlock x:Name="AboutProto" Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Text="写入经 SetDCHU_Data(121, {值,0,0,子项}) → AcpiBridge.sys → ACPI _DSM；键盘灯另走 HID 的 CC 01 6C R G B 00。"/>
                 <TextBlock x:Name="AboutNote" Foreground="#FF98A1B3" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" Text="每次写入都从硬件读回校验（状态栏绿色=一致、橙色=不一致）；显卡模式只能重启后生效，本面板只暂存。"/>
                 <TextBlock x:Name="AboutDisclaimer" Foreground="#FF8A93A6" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0" Text="个人自用工具，与蓝天（Clevo）及其代工厂无关；写入协议基于本机实测逆向，换机器不保证可用。"/>
               </StackPanel>
             </Border>
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,8,0,0">
+              <StackPanel>
+                <TextBlock Text="界面与功能参考" Foreground="#FF8A93A6" FontSize="10.5" Margin="0,0,0,5"/>
+                <TextBlock Foreground="#FF8A93A6" FontSize="10.5" TextWrapping="Wrap" LineHeight="16"
+                           Text="· OpenRevo（GPL-3.0）：宽屏仪表盘、性能释放模式大卡、原生游戏 OSD、全局快捷键总线、Watcher 自动化、BetterRGB 取色工坊、MiniDrawer&#10;· RevoHelper（MIT）：置顶性能监控小窗、一键强冷、风扇曲线可视化、空闲自动切办公、深浅主题&#10;· 硬件协议与守卫全部来自本机 ClevoHelper 实测逆向，未引入 WebView2 或第三方黑名单内核驱动"/>
+              </StackPanel>
+            </Border>
             </StackPanel>
+            </Grid>
           </ScrollViewer>
 
         </StackPanel>
@@ -1566,6 +1635,7 @@ $n = @{}
 $names = @('SubTitle', 'TitleIcon', 'CloseBtn', 'TitleBar', 'CpuHeader', 'CpuTemp', 'CpuRpm', 'CpuDutyText', 'CpuBar', 'CpuFreq', 'CpuPower', 'CpuUtil',
     'GpuTemp', 'GpuRpm', 'GpuDutyText', 'GpuBar', 'GpuFreq', 'GpuPower', 'GpuUtil',
     'StatusText', 'RevertBtn', 'RevertBtnT', 'CurveHealth', 'CurveChart', 'MinBtn',
+    'DashPower', 'DashFan', 'DashGpu', 'DashCharge',
     'GpuHeader', 'MemBar', 'MemText', 'MemPct', 'PhysDiskText',
     'GpuRow', 'GpuPillRow', 'GpuNow', 'GpuConfirm', 'GpuConfirmText', 'GpuOk', 'GpuCancel', 'GpuRebootBtn',
     'AutoRow', 'TitleTemps',
@@ -3729,3 +3799,6 @@ else {
     $script:Win.Show()
     [System.Windows.Threading.Dispatcher]::Run()
 }
+
+
+

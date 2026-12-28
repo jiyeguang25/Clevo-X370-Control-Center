@@ -42,7 +42,7 @@ function Update-CurveChart($s) {
     $w = [double]$cv.ActualWidth
     if ($w -le 10) { $w = 900 }
     $h = [double]$cv.ActualHeight
-    if ($h -le 10) { $h = 110 }
+    if ($h -le 10) { $h = 150 }
     $cv.Children.Clear()
     $x0 = 28.0; $x1 = $w - 24.0; $y0 = 14.0; $y1 = $h - 20.0
     $mapX = { param([double]$t) $x0 + ($t - 30.0) / 70.0 * ($x1 - $x0) }
@@ -1051,6 +1051,14 @@ function Update-Panel {
     else {
         $n.StatusText.Text = 'InsydeDCHU → AcpiBridge (ACPI\CLV0001)   ·   每次写入均读回校验'
         $n.StatusText.Foreground = Get-Brush '#FF98A1B3'
+    }
+
+    # v3.0 概览「本机速览」：全部引用本轮已算好的读回值，不新增采样
+    if ($n.DashPower) {
+        $n.DashPower.Text = if ($powerActive) { $powerActive } else { '--' }
+        $n.DashFan.Text   = if ($fanActive) { $fanActive } else { '--' }
+        $n.DashGpu.Text   = if ($s.GpuModeName) { $s.GpuModeName } else { '--' }
+        $n.DashCharge.Text = if ($n.ChgStopLabel.Text -and $n.ChgStopLabel.Text -ne '--') { $n.ChgStartLabel.Text + ' → ' + $n.ChgStopLabel.Text } else { '--' }
     }
 
     # v1.5 新增：置顶性能小窗与空闲自动省电（都只读 $s，不占用 DCHU 采样通道）
