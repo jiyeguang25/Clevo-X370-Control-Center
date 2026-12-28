@@ -1,4 +1,4 @@
-# diag-tray-test.ps1 —— 托盘菜单全项体检（处理器接线 + 安全项真点）
+﻿# diag-tray-test.ps1 —— 托盘菜单全项体检（处理器接线 + 安全项真点）
 # 用法：powershell -STA -NoProfile -ExecutionPolicy Bypass -File src\diag-tray-test.ps1
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
@@ -10,7 +10,7 @@ if(-not $txt.Contains($tail)){ $tail='[System.Windows.Threading.Dispatcher]::Run
 if(-not $txt.Contains($tail)){ throw 'panel tail not found' }
 
 $test=@'
-$script:LedSel.Tab='state'
+$script:LedSel.Tab='dash'
 $script:Win.WindowStartupLocation='Manual'
 $script:Win.ShowActivated=$false
 $script:Win.Left=-20000; $script:Win.Top=-20000
@@ -107,3 +107,4 @@ try{
   & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally{ Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
+

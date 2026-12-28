@@ -1,4 +1,4 @@
-# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
+﻿# panel-paint.ps1 —— 重画：把采样快照刷到界面（Update-Panel 及其小工具）
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -66,7 +66,7 @@ function Update-StatusBarVisual([string]$full, [string]$color = '#FFE2E8F2') {
     $script:StatusFullMsg = $full
     $warn = ($color -eq '#FFE38A6F' -or $color -eq '#FFE3C86F' -or $full -match '失败|不一致|未通过|告警')
     $script:StatusWarn = $warn
-    $expand = [bool]$script:StatusExpanded -or ($script:LedSel.Tab -eq 'perf') -or $warn
+    $expand = [bool]$script:StatusExpanded -or ($script:LedSel.Tab -eq 'dash') -or $warn
     $short = if ($warn) { '有告警 · 点击展开查看' }
              elseif ($full -match '正在') { '正在写入…' }
              elseif ($full -match '读回一致|正常|已就绪') { '读回校验一致 · 通道正常' }
@@ -92,7 +92,7 @@ function Update-CurveChart($s) {
     $h = [double]$cv.ActualHeight
     if ($h -le 10) { $h = 150 }
     $cv.Children.Clear()
-    $x0 = 28.0; $x1 = $w - 24.0; $y0 = 14.0; $y1 = $h - 20.0
+    $x0 = 28.0; $x1 = $w - 38.0; $y0 = 14.0; $y1 = $h - 20.0
     $mapX = { param([double]$t) $x0 + ($t - 30.0) / 70.0 * ($x1 - $x0) }
     $mapY = { param([double]$d) $y1 - $d / 100.0 * ($y1 - $y0) }
 
@@ -116,7 +116,7 @@ function Update-CurveChart($s) {
         [void]$cv.Children.Add($ln)
         $tb = New-Object System.Windows.Controls.TextBlock
         $tb.Text = "${t}°C"; $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFA8B2C6'
-        [System.Windows.Controls.Canvas]::SetLeft($tb, $x - 11); [System.Windows.Controls.Canvas]::SetTop($tb, $y1 + 3)
+        [System.Windows.Controls.Canvas]::SetLeft($tb, $(if ($t -eq 100) { $x - 26 } else { $x - 11 })); [System.Windows.Controls.Canvas]::SetTop($tb, $y1 + 3)
         [void]$cv.Children.Add($tb)
     }
 
@@ -131,7 +131,7 @@ function Update-CurveChart($s) {
         [void]$cv.Children.Add($ln)
         $tb = New-Object System.Windows.Controls.TextBlock
         $tb.Text = ('现在 {0}°C' -f $s.CpuTemp); $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFE3C86F'
-        [System.Windows.Controls.Canvas]::SetLeft($tb, [Math]::Min($cx + 4, $x1 - 58))
+        [System.Windows.Controls.Canvas]::SetLeft($tb, $(if ($cx -gt $x1 - 90) { $cx - 62 } else { $cx + 4 }))
         [System.Windows.Controls.Canvas]::SetTop($tb, 1)
         [void]$cv.Children.Add($tb)
     }
@@ -589,25 +589,21 @@ function Update-Panel {
     # 五个页面，盒子尺寸相同：概览住在 StatePanel，其余四个共用 ControlPanel（高/内边距/外边距
     # 完全一致），所以切页签时窗口不会变大小。
     $tab = [string]$script:LedSel.Tab
-    $n.TabState.Visibility = $(if ($tab -eq 'state') { 'Visible' } else { 'Collapsed' })
-    $n.StatePanel.Visibility = $(if ($tab -eq 'state') { 'Visible' } else { 'Collapsed' })
-    $n.TabPerf.Visibility = $(if ($tab -eq 'perf') { 'Visible' } else { 'Collapsed' })
-    $n.TabKb.Visibility = $(if ($tab -eq 'kb') { 'Visible' } else { 'Collapsed' })
-    $n.TabBatt.Visibility = $(if ($tab -eq 'batt') { 'Visible' } else { 'Collapsed' })
+    $n.TabDash.Visibility = $(if ($tab -eq 'dash') { 'Visible' } else { 'Collapsed' })
+    $n.StatePanel.Visibility = $(if ($tab -eq 'dash') { 'Visible' } else { 'Collapsed' })
+    $n.TabRgb.Visibility = $(if ($tab -eq 'rgb') { 'Visible' } else { 'Collapsed' })
     $n.TabSys.Visibility = $(if ($tab -eq 'sys') { 'Visible' } else { 'Collapsed' })
-    $n.ControlPanel.Visibility = $(if ($tab -eq 'state') { 'Collapsed' } else { 'Visible' })
-    Set-Pill $n.TabBtnState $n.TabBtnStateT ($tab -eq 'state') '#FFB98BFF'
-    Set-Pill $n.TabBtnPerf $n.TabBtnPerfT ($tab -eq 'perf') '#FFB98BFF'
-    Set-Pill $n.TabBtnKb $n.TabBtnKbT ($tab -eq 'kb') '#FFB98BFF'
-    Set-Pill $n.TabBtnBatt $n.TabBtnBattT ($tab -eq 'batt') '#FFB98BFF'
+    $n.ControlPanel.Visibility = $(if ($tab -eq 'dash') { 'Collapsed' } else { 'Visible' })
+    Set-Pill $n.TabBtnDash $n.TabBtnDashT ($tab -eq 'dash') '#FFB98BFF'
+    Set-Pill $n.TabBtnRgb $n.TabBtnRgbT ($tab -eq 'rgb') '#FFB98BFF'
     Set-Pill $n.TabBtnSys $n.TabBtnSysT ($tab -eq 'sys') '#FFB98BFF'
     # the sampler only reads the 杂项通道 while 设备/电池 页在看
     # （启动时若还欠一次完整杂项读 —— 为了跟"我的配置"比充电窗口 —— 就一直要点着它，
     #   读完那次由采样器把 NeedFullMisc 清掉，见采样器里那行）
-    $script:Sync.WantMisc = ($tab -eq 'batt') -or [bool]$script:Sync.NeedFullMisc
+    $script:Sync.WantMisc = ($tab -eq 'rgb' -or $tab -eq 'sys') -or [bool]$script:Sync.NeedFullMisc
     # 状态页只要一个亮度值（滑杆在那里），所以单独给它一路轻量读取：没必要为了一个数字
     # 把触控板/电池/充电器都拉一遍，那会把采样周期拖慢。
-    $script:Sync.WantBright = ($tab -eq 'state')
+    $script:Sync.WantBright = ($tab -eq 'dash')
     # DCHU 通道坏了 → 托盘里的"修复 DCHU 驱动…"亮起来（正常时灰着，不干扰）
     if ($script:TrayFixItem) {
         try { $script:TrayFixItem.Enabled = [bool]$s.Err } catch { }
@@ -623,7 +619,7 @@ function Update-Panel {
         $(if ($null -ne $s.CpuTemp) { [int]$s.CpuTemp } else { '--' }),
         $(if ($null -ne $s.GpuTemp) { [int]$s.GpuTemp } else { '--' })
 
-    if ($tab -eq 'kb') {
+    if ($tab -eq 'rgb') {
         $sel = $script:LedSel
         for ($i = 0; $i -lt $script:LedModePills.Count; $i++) {
             Set-Pill $n["Led$i"] $n["Led${i}T"] ($i -eq [int]$sel.ModeIdx) '#FFB98BFF'
@@ -794,8 +790,8 @@ function Update-Panel {
         }
     }
 
-    if ($tab -eq 'batt') {
-        # 电池页（从原「杂项」拆出来的）：电池条 + 原厂充电三选一 + 自定义阈值窗口。
+    if ($tab -eq 'sys') {
+        # 电池与系统页左列：电池条 + 原厂充电三选一 + 自定义阈值窗口。
         # 每一行显示的都是读回值，不是刚才点的那个——这一页的意义就在于硬件说什么。
         $mi = $s.Misc
         $sel = $script:MiscSel
@@ -988,8 +984,8 @@ function Update-Panel {
         $n.BattAdvice.Text = (($advLines | ForEach-Object { '· ' + $_ }) -join [Environment]::NewLine)
     }
 
-    if ($tab -eq 'batt') {
-        # 电池与设备页右列：五个单滑块 ToggleSwitch，显示的是读回值。
+    if ($tab -eq 'rgb') {
+        # 灯效与外设页右列下部：五个单滑块 ToggleSwitch，显示的是读回值。
         $mi = $s.Misc
         if (Get-Command Update-DevSummary -ErrorAction SilentlyContinue) {
             Update-DevSummary
@@ -1046,7 +1042,7 @@ function Update-Panel {
     # "没有 bright paint 这一行"暴露出来的。
     # 拖动中、或有亮度写入在飞时**不碰滑块**：读回值天生比手慢半拍，用它去纠正滑块会把
     # 滑块拽回去，看起来就是"一卡一卡"。松手并写入完成后，这里再按读回值对齐。
-    if ($tab -eq 'state') {
+    if ($tab -eq 'dash') {
         if (Get-Command Update-DevSummary -ErrorAction SilentlyContinue) {
             Update-DevSummary
             if ($n.Pp0) {
@@ -1170,7 +1166,7 @@ function Update-Panel {
     Invoke-IdleAutoCheck $s
     Invoke-BoostTick
     if ([int]$script:Settings.WatcherEngine -eq 1) { Invoke-WatcherTick $s }
-    if ($tab -eq 'perf') { Update-CurveChart $s }
+    if ($tab -eq 'dash' -and $script:DashSegment -eq 0) { Update-CurveChart $s }
     if ($script:ThemeInitPending) { $script:ThemeInitPending = $false; Apply-Theme $script:Settings.Theme }
   }
   catch { Write-Dbg ('PAINT-ERR ' + $_.Exception.ToString()) }
@@ -1186,3 +1182,4 @@ function Update-Panel {
     }
   }
 }
+

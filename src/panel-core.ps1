@@ -1,4 +1,4 @@
-# panel-core.ps1 —— 基础工具：存取配置、写日志、请求槽、XAML 小控件构造器
+﻿# panel-core.ps1 —— 基础工具：存取配置、写日志、请求槽、XAML 小控件构造器
 #
 # 由 ClevoHelper.ps1 用 dot-source 载入：所有 panel-*.ps1 共享**同一个脚本作用域**，
 # 不是 PowerShell 模块（没有 Import-Module、没有独立作用域）。所以：
@@ -130,7 +130,7 @@ function New-SwitchRowXaml([string]$prefix, [string]$label, $pills, [string]$hin
 # 关=中性灰滑块在左；开=高亮绿/紫滑块在右。语义只靠位置+颜色，不靠左右两个按钮。
 function New-ToggleRowXaml([string]$prefix, [string]$label, [string]$hint) {
     @"
-            <Grid Margin="0,0,0,4">
+            <Grid Margin="0,0,0,0">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="72"/>
                 <ColumnDefinition Width="*"/>
@@ -264,3 +264,4 @@ function Request-Write {
     $script:Sync.Pending = [pscustomobject]@{ Mode = $Mode; Kind = $Kind; Startup = [bool]$Startup; At = (Get-Date) }
     if ($Kind -eq 'restore') { $n.StatusText.Text = '正在恢复初始设置…' } else { $n.StatusText.Text = '正在切换…' }
 }
+

@@ -1,4 +1,4 @@
-# diag-ui-audit.ps1 —— 界面几何与托盘按钮体检
+﻿# diag-ui-audit.ps1 —— 界面几何与托盘按钮体检
 #
 # 用法：powershell -STA -NoProfile -ExecutionPolicy Bypass -File src\diag-ui-audit.ps1
 # 只读（不改硬件、不弹窗）：离屏加载面板，逐页量测文本截断、控件重叠、滚动裁切、
@@ -54,11 +54,11 @@ function Walk-Visual($root) {
 }
 Write-Host '=== UI AUDIT ==='
 $issues = 0
-foreach ($tab in 'state','perf','kb','batt','sys') {
+foreach ($tab in 'dash','rgb','sys') {
     $script:LedSel.Tab = $tab
     Update-Panel
     $script:Win.UpdateLayout()
-    $svName = @{state='TabState';perf='TabPerf';kb='TabKb';batt='TabBatt';sys='TabSys'}[$tab]
+    $svName = @{dash='TabDash';rgb='TabRgb';sys='TabSys'}[$tab]
     $sv = $n[$svName]
     $els = @(Walk-Visual $sv)
     $vis = @($els | Where-Object { $_ -is [System.Windows.FrameworkElement] -and $_.Visibility -eq 'Visible' -and $_.ActualWidth -gt 0 -and $_.ActualHeight -gt 0 })
@@ -116,4 +116,5 @@ try {
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
+
 
