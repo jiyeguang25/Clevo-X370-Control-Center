@@ -11,7 +11,7 @@
 # Usage: powershell -STA -NoProfile -ExecutionPolicy Bypass -File diag-render-ui.ps1 [-Tab perf|kb|misc]
 # Output: ..\artifacts\panel-render.png
 [CmdletBinding()]
-param([ValidateSet('state', 'perf', 'kb', 'batt', 'misc', 'sys')][string]$Tab = 'state',
+param([ValidateSet('state', 'perf', 'kb', 'batt', 'sys')][string]$Tab = 'state',
       [string]$LedMode = '',          # keyboard mode key to picture (e.g. scan / random)
       [string]$OutFile = '')          # defaults to artifacts\panel-render.png
 $ErrorActionPreference = 'Stop'
@@ -76,4 +76,3 @@ try {
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
-

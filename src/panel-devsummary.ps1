@@ -44,8 +44,8 @@ function Update-DevSummary {
         try {
             $vc = Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.CurrentHorizontalResolution -gt 0 } | Select-Object -First 1
             if ($vc -and $vc.CurrentRefreshRate -gt 0) {
-                $n.DispRefresh.Text = ('{0} Hz · {1}×{2}（{3}）' -f [int]$vc.CurrentRefreshRate, `
-                    [int]$vc.CurrentHorizontalResolution, [int]$vc.CurrentVerticalResolution, [string]$vc.Name)
+                $n.DispRefresh.Text = ('{0} Hz · {1}×{2}' -f [int]$vc.CurrentRefreshRate, `
+                    [int]$vc.CurrentHorizontalResolution, [int]$vc.CurrentVerticalResolution)
             }
             else { $n.DispRefresh.Text = '只读刷新率未由驱动上报' }
         }

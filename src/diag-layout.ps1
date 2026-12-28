@@ -6,7 +6,7 @@
 #
 # Usage: powershell -STA -NoProfile -ExecutionPolicy Bypass -File diag-layout.ps1 [-Tab perf|kb|state|misc]
 [CmdletBinding()]
-param([ValidateSet('state', 'perf', 'kb', 'batt', 'misc', 'sys')][string]$Tab = 'perf')
+param([ValidateSet('state', 'perf', 'kb', 'batt', 'sys')][string]$Tab = 'perf')
 $ErrorActionPreference = 'Stop'
 
 $src = Join-Path $PSScriptRoot 'ClevoHelper.ps1'
@@ -84,4 +84,3 @@ try {
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
-

@@ -54,11 +54,11 @@ function Walk-Visual($root) {
 }
 Write-Host '=== UI AUDIT ==='
 $issues = 0
-foreach ($tab in 'state','perf','kb','batt','misc','sys') {
+foreach ($tab in 'state','perf','kb','batt','sys') {
     $script:LedSel.Tab = $tab
     Update-Panel
     $script:Win.UpdateLayout()
-    $svName = @{state='TabState';perf='TabPerf';kb='TabKb';batt='TabBatt';misc='TabMisc';sys='TabSys'}[$tab]
+    $svName = @{state='TabState';perf='TabPerf';kb='TabKb';batt='TabBatt';sys='TabSys'}[$tab]
     $sv = $n[$svName]
     $els = @(Walk-Visual $sv)
     $vis = @($els | Where-Object { $_ -is [System.Windows.FrameworkElement] -and $_.Visibility -eq 'Visible' -and $_.ActualWidth -gt 0 -and $_.ActualHeight -gt 0 })
@@ -116,5 +116,4 @@ try {
     & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $run
 }
 finally { Remove-Item -LiteralPath $run -Force -ErrorAction SilentlyContinue }
-
 

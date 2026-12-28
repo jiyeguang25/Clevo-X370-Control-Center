@@ -34,24 +34,24 @@ function Get-ExpectedWiring {
     & $many 'ChgS' $script:ChargerStartPills.Count 'Up'
     & $many 'ChgE' $script:ChargerStopPills.Count 'Up'
     & $one 'BrightSlider' 'Value'
-    foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl') { & $many $pre 2 'Up' }
+    foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl') { & $one "${pre}Sw" 'Up' }
     & $many 'Led' $script:LedModePills.Count 'Up'
     & $many 'Dir' $script:LedDirPills.Count 'Up'
     & $many 'Rgb' $script:RgbPills.Count 'Up'
     & $many 'RgbB' $script:RgbBrightness.Count 'Up'
     & $many 'Spd' $script:LedSpeedPills.Count 'Up'
     & $one 'ColorWheel' 'Up'
-    & $many 'Auto' $script:AutostartPills.Count 'Up'
-    & $many 'Tray' 2 'Up'
-    & $many 'Mini' $script:OnOffPills.Count 'Up'
-    & $many 'Idle' $script:OnOffPills.Count 'Up'
-    & $many 'Theme' $script:ThemePills.Count 'Up'
-    & $many 'Drawer' $script:OnOffPills.Count 'Up'
-    & $many 'Osd' $script:OnOffPills.Count 'Up'
-    & $many 'Hk' $script:OnOffPills.Count 'Up'
-    & $many 'Boost' $script:OnOffPills.Count 'Up'
-    & $many 'Wt' $script:OnOffPills.Count 'Up'
-    foreach ($t in 'State', 'Perf', 'Kb', 'Batt', 'Misc', 'Sys') { & $one "TabBtn$t" 'Up' }
+    & $one 'AutoSw' 'Up'
+    & $one 'TraySw' 'Up'
+    & $one 'MiniSw' 'Up'
+    & $one 'IdleSw' 'Up'
+    & $one 'ThemeSw' 'Up'
+    & $one 'DrawerSw' 'Up'
+    & $one 'OsdSw' 'Up'
+    & $one 'HkSw' 'Up'
+    & $one 'BoostSw' 'Up'
+    & $one 'WtSw' 'Up'
+    foreach ($t in 'State', 'Perf', 'Kb', 'Batt', 'Sys') { & $one "TabBtn$t" 'Up' }
     & $many 'Fan' $script:FanPills.Count 'Up'
     foreach ($f in 'Ct2T', 'Ct2D', 'Ct3T', 'Ct3D') { & $one "${f}Minus" 'Up'; & $one "${f}Plus" 'Up' }
     & $one 'MinBtn' 'Down'
@@ -69,6 +69,7 @@ function Get-ExpectedWiring {
     & $one 'DiagPackBtn' 'Up'
     & $one 'ExportCfgBtn' 'Up'
     & $one 'ImportCfgBtn' 'Up'
+    & $one 'CopyCfgBtn' 'Up'
     return $w
 }
 

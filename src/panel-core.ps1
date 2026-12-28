@@ -126,6 +126,27 @@ function New-SwitchRowXaml([string]$prefix, [string]$label, $pills, [string]$hin
     $sb.ToString()
 }
 
+# 方案 A：单滑块 ToggleSwitch 行（不再用「关/开」双按钮）。
+# 关=中性灰滑块在左；开=高亮绿/紫滑块在右。语义只靠位置+颜色，不靠左右两个按钮。
+function New-ToggleRowXaml([string]$prefix, [string]$label, [string]$hint) {
+    @"
+            <Grid Margin="0,0,0,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="72"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="$label" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>
+              <Border Grid.Column="1" x:Name="${prefix}Sw" Width="40" Height="22" CornerRadius="11" HorizontalAlignment="Left"
+                      Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" Cursor="Hand" ToolTip="点击切换 $label">
+                <Border x:Name="${prefix}Knob" Width="16" Height="16" CornerRadius="8" Background="#FF98A1B3"
+                        HorizontalAlignment="Left" Margin="2,0,0,0" IsHitTestVisible="False"/>
+              </Border>
+              <TextBlock Grid.Column="2" Text="$hint" Foreground="#FF8A93A6" FontSize="10.5" VerticalAlignment="Center" ToolTip="$hint"/>
+            </Grid>
+"@
+}
+
 function New-ModeCardXaml([string]$prefix, $pills) {
     # v2.0 宽屏仪表盘：借鉴 OpenRevo / RevoHelper 的"性能释放模式"大卡。
     # x:Name 与 New-PillXaml 完全一致（Pwr0 / Pwr0T ...），所以接线、重画、自检都不用改。

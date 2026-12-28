@@ -40,6 +40,25 @@ function Set-Pill($border, $text, [bool]$on, [string]$accent, $subText = $null) 
     }
 }
 
+# 方案 A：单滑块 ToggleSwitch 状态重画
+function Set-Toggle($border, $knob, [bool]$on, [string]$accent = '#FF6FE38A') {
+    $light = ($script:ThemeApplied -eq 'light')
+    if ($on) {
+        $border.Background = Get-Brush $accent
+        $border.BorderBrush = Get-Brush $accent
+        $knob.Background = Get-Brush '#FFFFFFFF'
+        $knob.HorizontalAlignment = 'Right'
+        $knob.Margin = [System.Windows.Thickness]::new(0, 0, 2, 0)
+    }
+    else {
+        $border.Background = Get-Brush $(if ($light) { '#FFE2E7F0' } else { '#FF262A33' })
+        $border.BorderBrush = Get-Brush $(if ($light) { '#FFC8D0DE' } else { '#FF363D4C' })
+        $knob.Background = Get-Brush $(if ($light) { '#FF6E788C' } else { '#FF98A1B3' })
+        $knob.HorizontalAlignment = 'Left'
+        $knob.Margin = [System.Windows.Thickness]::new(2, 0, 0, 0)
+    }
+}
+
 # v5.0 底部状态条：默认紧凑胶囊（不抢全页视线），写入告警或散热页展开全文。
 # 紧凑态显示短句、全文挂在 ToolTip；展开态用 Wrap 不截断，保证 0 裁切。
 function Update-StatusBarVisual([string]$full, [string]$color = '#FF98A1B3') {
@@ -567,7 +586,7 @@ function Update-Panel {
     else { $n.GpuRow.Visibility = 'Collapsed'; $n.GpuRebootBtn.Visibility = 'Collapsed' }
 
     # ---- 标签页 ----
-    # 七个页面，盒子尺寸相同：概览住在 StatePanel，其余六个共用 ControlPanel（高/内边距/外边距
+    # 五个页面，盒子尺寸相同：概览住在 StatePanel，其余四个共用 ControlPanel（高/内边距/外边距
     # 完全一致），所以切页签时窗口不会变大小。
     $tab = [string]$script:LedSel.Tab
     $n.TabState.Visibility = $(if ($tab -eq 'state') { 'Visible' } else { 'Collapsed' })
@@ -575,19 +594,17 @@ function Update-Panel {
     $n.TabPerf.Visibility = $(if ($tab -eq 'perf') { 'Visible' } else { 'Collapsed' })
     $n.TabKb.Visibility = $(if ($tab -eq 'kb') { 'Visible' } else { 'Collapsed' })
     $n.TabBatt.Visibility = $(if ($tab -eq 'batt') { 'Visible' } else { 'Collapsed' })
-    $n.TabMisc.Visibility = $(if ($tab -eq 'misc') { 'Visible' } else { 'Collapsed' })
     $n.TabSys.Visibility = $(if ($tab -eq 'sys') { 'Visible' } else { 'Collapsed' })
     $n.ControlPanel.Visibility = $(if ($tab -eq 'state') { 'Collapsed' } else { 'Visible' })
     Set-Pill $n.TabBtnState $n.TabBtnStateT ($tab -eq 'state') '#FFB98BFF'
     Set-Pill $n.TabBtnPerf $n.TabBtnPerfT ($tab -eq 'perf') '#FFB98BFF'
     Set-Pill $n.TabBtnKb $n.TabBtnKbT ($tab -eq 'kb') '#FFB98BFF'
     Set-Pill $n.TabBtnBatt $n.TabBtnBattT ($tab -eq 'batt') '#FFB98BFF'
-    Set-Pill $n.TabBtnMisc $n.TabBtnMiscT ($tab -eq 'misc') '#FFB98BFF'
     Set-Pill $n.TabBtnSys $n.TabBtnSysT ($tab -eq 'sys') '#FFB98BFF'
     # the sampler only reads the 杂项通道 while 设备/电池 页在看
     # （启动时若还欠一次完整杂项读 —— 为了跟"我的配置"比充电窗口 —— 就一直要点着它，
     #   读完那次由采样器把 NeedFullMisc 清掉，见采样器里那行）
-    $script:Sync.WantMisc = ($tab -eq 'misc' -or $tab -eq 'batt') -or [bool]$script:Sync.NeedFullMisc
+    $script:Sync.WantMisc = ($tab -eq 'batt') -or [bool]$script:Sync.NeedFullMisc
     # 状态页只要一个亮度值（滑杆在那里），所以单独给它一路轻量读取：没必要为了一个数字
     # 把触控板/电池/充电器都拉一遍，那会把采样周期拖慢。
     $script:Sync.WantBright = ($tab -eq 'state')
@@ -595,11 +612,7 @@ function Update-Panel {
     if ($script:TrayFixItem) {
         try { $script:TrayFixItem.Enabled = [bool]$s.Err } catch { }
     }
-    for ($i = 0; $i -lt $script:AutostartPills.Count; $i++) {
-        # read the real state instead of a cached flag: the exe can toggle it from the CLI
-        # while the panel is open, and a stale pill would be a lie
-        Set-Pill $n["Auto$i"] $n["Auto${i}T"] ([bool]$script:AutostartPills[$i].On -eq (Get-AutostartState)) '#FF6FE38A'
-    }
+    if ($n.AutoSw) { Set-Toggle $n.AutoSw $n.AutoKnob (Get-AutostartState) '#FF6FE38A' }
 
     # ---- 标题栏温度 ----
     # 原来这里有两条常显信息（传感器一行、当前档位一行），每个页面顶部都占一条。用户直接问了
@@ -975,8 +988,8 @@ function Update-Panel {
         $n.BattAdvice.Text = (($advLines | ForEach-Object { '· ' + $_ }) -join [Environment]::NewLine)
     }
 
-    if ($tab -eq 'misc') {
-        # 设备页（原「杂项」剩下的部分）：五个开关，显示的都是读回值。
+    if ($tab -eq 'batt') {
+        # 电池与设备页右列：五个单滑块 ToggleSwitch，显示的是读回值。
         $mi = $s.Misc
         if (Get-Command Update-DevSummary -ErrorAction SilentlyContinue) {
             Update-DevSummary
@@ -995,16 +1008,10 @@ function Update-Panel {
             Ws = $(if ($null -ne $mi) { $mi.WinFnSwap } else { $null })
             Nl = $(if ($null -ne $mi) { $mi.NumLock } else { $null })
         }
-        $switchPills = @{ Tp = $script:OnOffPills; Wk = $script:EnablePills; Fl = $script:OnOffPills; Ws = $script:SwapPills; Nl = $script:OnOffPills }
         foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl') {
             $cur = $switchState[$pre]
-            for ($i = 0; $i -lt $switchPills[$pre].Count; $i++) {
-                $want = [bool]$switchPills[$pre][$i].On
-                $on = ($null -ne $cur) -and ([bool]$cur -eq $want)
-                Set-Pill $n["$pre$i"] $n["${pre}${i}T"] $on '#FF6FE38A'
-                # unknown state (no read yet) must not look like "off"
-                $n["$pre$i"].Opacity = $(if ($null -eq $cur) { 0.4 } else { 1.0 })
-            }
+            Set-Toggle $n["${pre}Sw"] $n["${pre}Knob"] ([bool]$cur) '#FF6FE38A'
+            $n["${pre}Sw"].Opacity = $(if ($null -eq $cur) { 0.4 } else { 1.0 })
         }
         # ---- 输入设备（启动时读一次，值不会变）----
         $n.DevKb.Text = [string]$script:InputInfo.Keyboard
@@ -1020,22 +1027,18 @@ function Update-Panel {
             $n.Dev_Windows.Text = [string]$script:SysInfo.Windows
         }
 
-        # 启动收进托盘那两颗药丸搬到了系统页（见下面 sys 块）：它读的是设置文件，
-        # 不是 EC，和这五个硬件开关不是一回事。
     }
 
     if ($tab -eq 'sys') {
-        for ($i = 0; $i -lt $script:OnOffPills.Count; $i++) {
-            Set-Pill $n["Tray$i"] $n["Tray${i}T"] ([bool]$script:OnOffPills[$i].On -eq [bool]$script:Settings.StartToTray) '#FF6FE38A'
-            Set-Pill $n["Mini$i"] $n["Mini${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.MiniWindow -eq 1)) '#FF6FE38A'
-            Set-Pill $n["Idle$i"] $n["Idle${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.IdleAuto -eq 1)) '#FF6FE38A'
-            Set-Pill $n["Theme$i"] $n["Theme${i}T"] ([bool]$script:ThemePills[$i].On -eq ($script:Settings.Theme -ne 'light')) '#FF6FE38A'
-            Set-Pill $n["Drawer$i"] $n["Drawer${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.MiniDrawer -eq 1)) '#FF6FE38A'
-            Set-Pill $n["Osd$i"] $n["Osd${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.OsdEnabled -eq 1)) '#FF6FE38A'
-            Set-Pill $n["Hk$i"] $n["Hk${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.Hotkeys.Enabled -eq 1)) '#FF6FE38A'
-            Set-Pill $n["Boost$i"] $n["Boost${i}T"] ([bool]$script:OnOffPills[$i].On -eq [bool]$script:Boost.Active) '#FF6FE38A'
-            Set-Pill $n["Wt$i"] $n["Wt${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.WatcherEngine -eq 1)) '#FF6FE38A'
-        }
+        Set-Toggle $n.TraySw   $n.TrayKnob   ([bool]$script:Settings.StartToTray) '#FF6FE38A'
+        Set-Toggle $n.MiniSw   $n.MiniKnob   ([int]$script:Settings.MiniWindow -eq 1) '#FF6FE38A'
+        Set-Toggle $n.IdleSw   $n.IdleKnob   ([int]$script:Settings.IdleAuto -eq 1) '#FF6FE38A'
+        Set-Toggle $n.ThemeSw  $n.ThemeKnob  ($script:Settings.Theme -ne 'light') '#FF7C5CFF'
+        Set-Toggle $n.DrawerSw $n.DrawerKnob ([int]$script:Settings.MiniDrawer -eq 1) '#FF6FE38A'
+        Set-Toggle $n.OsdSw    $n.OsdKnob    ([int]$script:Settings.OsdEnabled -eq 1) '#FF6FE38A'
+        Set-Toggle $n.HkSw     $n.HkKnob     ([int]$script:Settings.Hotkeys.Enabled -eq 1) '#FF6FE38A'
+        Set-Toggle $n.BoostSw  $n.BoostKnob  ([bool]$script:Boost.Active) '#FFE3C86F'
+        Set-Toggle $n.WtSw     $n.WtKnob     ([int]$script:Settings.WatcherEngine -eq 1) '#FF6FE38A'
     }
 
     # ---- 屏幕亮度（滑杆在状态页）----
@@ -1045,6 +1048,14 @@ function Update-Panel {
     # 拖动中、或有亮度写入在飞时**不碰滑块**：读回值天生比手慢半拍，用它去纠正滑块会把
     # 滑块拽回去，看起来就是"一卡一卡"。松手并写入完成后，这里再按读回值对齐。
     if ($tab -eq 'state') {
+        if (Get-Command Update-DevSummary -ErrorAction SilentlyContinue) {
+            Update-DevSummary
+            if ($n.Pp0) {
+                for ($i = 0; $i -lt $script:PowerPlanPills.Count; $i++) {
+                    Set-Pill $n["Pp$i"] $n["Pp${i}T"] ($script:PowerPlanSel -eq $script:PowerPlanPills[$i].Id) '#FF7C5CFF'
+                }
+            }
+        }
         $pendingBright = ($null -ne $script:Sync.Pending -and $script:Sync.Pending.Kind -eq 'misc' -and $script:Sync.Pending.Sub -eq 'bright')
         $brightNow = $(if ($s.Misc) { $s.Misc.Bright } else { $null })
         if ($null -ne $brightNow) {
