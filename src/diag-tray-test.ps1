@@ -42,7 +42,8 @@ $origPower=$script:Sync.Snapshot.PowerMode
 $leaves=New-Object System.Collections.Generic.List[object]
 $walk={ param($items) foreach($it in $items){ if($it -isnot [System.Windows.Forms.ToolStripMenuItem]){continue}; if($it.DropDownItems.Count -gt 0){ & $walk $it.DropDownItems; continue }; if(-not $it.Enabled){continue}; $leaves.Add($it) } }
 & $walk $script:Tray.ContextMenuStrip.Items
-Check 'tray-leaf-count' ($leaves.Count -eq 10) ("10 expected, got " + $leaves.Count)
+$expectedLeaves=@(Get-TrayMenuLeaves).Count
+Check 'tray-leaf-count' ($leaves.Count -ge 9 -and $leaves.Count -eq $expectedLeaves) ("enabled=" + $leaves.Count + " expected=" + $expectedLeaves + "（「修复 DCHU 驱动」仅在通道异常时启用）")
 foreach($it in $leaves){
   $wired=Has-Click $it
   Check ("wired: " + $it.Text) ($wired -eq $true) ("Click=" + $wired)

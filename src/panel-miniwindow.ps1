@@ -16,7 +16,7 @@ function New-MiniWindowXaml {
         Title="ClevoHelper 性能监控" Width="520" Height="176"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" FontFamily="Consolas">
-  <Border x:Name="MiniRoot" Background="#F2141619" CornerRadius="12" BorderBrush="#FF3B4252" BorderThickness="1" Margin="6">
+  <Border x:Name="MiniRoot" Background="#FF141619" CornerRadius="12" BorderBrush="#FF2B303B" BorderThickness="1" Margin="6">
     <Grid Margin="12,9,12,9">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
@@ -197,6 +197,7 @@ function Show-MiniWindow {
         $script:MiniWin = $w
         $w.Add_Closed({ $script:MiniWin = $null })
         Apply-MiniLayout
+        if (Get-Command Apply-Theme -ErrorAction SilentlyContinue) { Apply-Theme $script:Settings.Theme $w.Content }
         Update-MiniWindow
         Write-Dbg 'MINI: 性能监控小窗已打开'
     }

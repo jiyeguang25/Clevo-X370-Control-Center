@@ -60,15 +60,16 @@ function Restore-ThemeBrush($el, [string]$prop) {
     if ($rec -and $null -ne $rec.Brush) { $el.$prop = $rec.Brush }
 }
 
-function Apply-Theme([string]$Name) {
+function Apply-Theme([string]$Name, $ExtraRoot = $null) {
     if (-not $script:Win -or -not $script:Win.Content) { return }
     $want = if ($Name -eq 'light') { 'light' } else { 'dark' }
-    $root = $script:Win.Content
     # 未布局时 VisualTreeHelper 看不到 ScrollViewer 内部子节点，先强制布局一次
     try { $script:Win.UpdateLayout() } catch { }
     $changed = 0
-    $queue = New-Object System.Collections.Generic.Queue[object]
-    $queue.Enqueue($root)
+    foreach ($root in @($script:Win.Content, $ExtraRoot)) {
+        if (-not $root) { continue }
+        $queue = New-Object System.Collections.Generic.Queue[object]
+        $queue.Enqueue($root)
     while ($queue.Count -gt 0) {
         $el = $queue.Dequeue()
         if ($el -is [System.Windows.DependencyObject]) {
@@ -96,15 +97,17 @@ function Apply-Theme([string]$Name) {
                 if ($child) { $queue.Enqueue($child) }
             }
         }
+        }
     }
     $script:ThemeApplied = $want
-    Write-Dbg ('THEME: 应用 → {0}，改画笔 {1} 处，根={2}/{3}' -f $want, $changed, $root.GetType().Name, $(Get-BrushHex $root.Background))
+    Write-Dbg ('THEME: 应用 → {0}，改画笔 {1} 处，深浅主题同步主面板与托盘小窗' -f $want, $changed)
 }
 
 function Set-Theme([bool]$Dark) {
     $script:Settings.Theme = if ($Dark) { 'dark' } else { 'light' }
     Save-Settings
-    Apply-Theme $script:Settings.Theme
+    $miniRoot = if ($script:MiniWin) { $script:MiniWin.Content } else { $null }
+    Apply-Theme $script:Settings.Theme $miniRoot
     if (Get-Command Update-Panel -ErrorAction SilentlyContinue) { Update-Panel }
     Set-Status ('外观 → ' + $(if ($Dark) { '深色' } else { '浅色' }))
 }

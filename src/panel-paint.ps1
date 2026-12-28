@@ -20,18 +20,47 @@ function Format-GB([double]$bytes) {
     return ('{0:N1} GB' -f $gb)
 }
 
-function Set-Pill($border, $text, [bool]$on, [string]$accent) {
+function Set-Pill($border, $text, [bool]$on, [string]$accent, $subText = $null) {
     $light = ($script:ThemeApplied -eq 'light')
     if ($on) {
         $border.Background = Get-Brush $accent
+        $border.BorderBrush = Get-Brush $accent
+        $border.BorderThickness = [System.Windows.Thickness]::new(1.5)
         $text.Foreground = Get-Brush $(if ($light -or $accent -eq '#FF7C5CFF') { '#FFFFFFFF' } else { '#FF11141A' })
+        if ($subText) { $subText.Foreground = Get-Brush $(if ($accent -eq '#FF7C5CFF') { '#FFEDE4FF' } else { '#FF3C4658' }) }
         $text.FontWeight = 'SemiBold'
     }
     else {
         $border.Background = Get-Brush $(if ($light) { '#FFE2E7F0' } else { '#FF272C36' })
+        $border.BorderBrush = Get-Brush $(if ($light) { '#FFC8D0DE' } else { '#FF363D4C' })
+        $border.BorderThickness = [System.Windows.Thickness]::new(1)
         $text.Foreground = Get-Brush $(if ($light) { '#FF4C566B' } else { '#FF98A1B3' })
+        if ($subText) { $subText.Foreground = Get-Brush $(if ($light) { '#FF6B7385' } else { '#FF8A93A6' }) }
         $text.FontWeight = 'Normal'
     }
+}
+
+# v5.0 底部状态条：默认紧凑胶囊（不抢全页视线），写入告警或散热页展开全文。
+# 紧凑态显示短句、全文挂在 ToolTip；展开态用 Wrap 不截断，保证 0 裁切。
+function Update-StatusBarVisual([string]$full, [string]$color = '#FF98A1B3') {
+    if (-not $n.StatusDock) { return }
+    $script:StatusFullMsg = $full
+    $warn = ($color -eq '#FFE38A6F' -or $color -eq '#FFE3C86F' -or $full -match '失败|不一致|未通过|告警')
+    $script:StatusWarn = $warn
+    $expand = [bool]$script:StatusExpanded -or ($script:LedSel.Tab -eq 'perf') -or $warn
+    $short = if ($warn) { '有告警 · 点击展开查看' }
+             elseif ($full -match '正在') { '正在写入…' }
+             elseif ($full -match '读回一致|正常|已就绪') { '读回校验一致 · 通道正常' }
+             else { if ($full.Length -gt 18) { $full.Substring(0,18) } else { $full } }
+    $n.StatusDock.HorizontalAlignment = $(if ($expand) { 'Stretch' } else { 'Left' })
+    $n.StatusDock.MaxWidth = $(if ($expand) { 2400 } else { 300 })
+    $n.StatusText.TextWrapping = 'Wrap'
+    $n.StatusText.MaxWidth = $(if ($expand) { 2200 } else { 220 })
+    $n.StatusText.Text = $(if ($expand) { $full } else { $short })
+    $n.StatusText.Foreground = Get-Brush $(if ($warn) { '#FFE38A6F' } elseif ($expand) { $color } else { '#FF98A1B3' })
+    $n.StatusText.ToolTip = $full
+    $n.StatusDot.Fill = Get-Brush $(if ($warn) { '#FFE38A6F' } else { '#FF6FE38A' })
+    $n.StatusToggle.Text = $(if ($expand) { ' 收起' } else { ' 展开' })
 }
 
 # v2.0：借鉴 RevoHelper「风扇调整」的曲线图，把 EC 正在执行的 4 节点表画成折线 + 当前温度虚线。
@@ -97,13 +126,18 @@ function Update-CurveChart($s) {
         $py = & $mapY ([double]$s.RuntimeD[$i])
         $pl.Points.Add((New-Object System.Windows.Point($px, $py)))
         $dot = New-Object System.Windows.Shapes.Ellipse
-        $dot.Width = 7; $dot.Height = 7; $dot.Fill = Get-Brush '#FF57B0FF'
+        $dot.Width = 9; $dot.Height = 9; $dot.Fill = Get-Brush '#FF57B0FF'
+        $dot.Stroke = Get-Brush '#FFEDF0F5'; $dot.StrokeThickness = 1
+        $dot.Cursor = [System.Windows.Input.Cursors]::Hand
+        $tip = New-CurvePointTip ([double]$s.RuntimeT[$i]) ([double]$s.RuntimeD[$i])
+        $dot.ToolTip = $tip
         [System.Windows.Controls.Canvas]::SetLeft($dot, $px - 3.5)
         [System.Windows.Controls.Canvas]::SetTop($dot, $py - 3.5)
         [void]$cv.Children.Add($dot)
         $tb = New-Object System.Windows.Controls.TextBlock
         $tb.Text = ('{0}°/{1}%' -f $s.RuntimeT[$i], $s.RuntimeD[$i])
         $tb.FontSize = 9; $tb.Foreground = Get-Brush '#FFD7DCE6'
+        $tb.ToolTip = $tip
         [System.Windows.Controls.Canvas]::SetLeft($tb, [Math]::Min($px + 6, $x1 - 52))
         [System.Windows.Controls.Canvas]::SetTop($tb, [Math]::Max(1, $py - 16))
         [void]$cv.Children.Add($tb)
@@ -126,6 +160,7 @@ function Update-Panel {
         else { $n.StatusText.Text = '等待首次采样…' }
         return
     }
+    if (Get-Command Test-TripFullChargeTick -ErrorAction SilentlyContinue) { Test-TripFullChargeTick $s }
     if ($s.CpuTemp) {
         $n.CpuTemp.Text = [string]$s.CpuTemp
         $n.CpuRpm.Text = '{0:N0} RPM' -f $s.CpuFanRpm
@@ -233,7 +268,7 @@ function Update-Panel {
     for ($i = 0; $i -lt $script:PowerPills.Count; $i++) {
         $on = ($null -ne $s.PowerMode -and $s.PowerMode -eq $script:PowerPills[$i].Id)
         if ($on) { $powerActive = $script:PowerPills[$i].Label }
-        Set-Pill $n["Pwr$i"] $n["Pwr${i}T"] $on '#FF7C5CFF'
+        Set-Pill $n["Pwr$i"] $n["Pwr${i}T"] $on '#FF7C5CFF' $n["Pwr${i}S"]
     }
     $kbActive = ''
     $kbOffered = $false
@@ -419,6 +454,22 @@ function Update-Panel {
         }
         Set-Pill $n["Fan$i"] $n["Fan${i}T"] $on '#FF6FE38A'
     }
+    # v5.0 曲线预设激活态：没点过预设时按当前节点值匹配内建方案，让高亮反映真实曲线
+    if ($n.Cp0) {
+        if (-not $script:CurvePresetSel) {
+            foreach ($p in $script:BuiltInFanPresets) {
+                if ($null -ne $p.T2 -and [int]$script:FanCustom.T2 -eq $p.T2 -and [int]$script:FanCustom.D2 -eq $p.D2 -and
+                    [int]$script:FanCustom.T3 -eq $p.T3 -and [int]$script:FanCustom.D3 -eq $p.D3) {
+                    $script:CurvePresetSel = $p.Id; break
+                }
+            }
+            if (-not $script:CurvePresetSel) { $script:CurvePresetSel = 'custom' }
+        }
+        for ($i = 0; $i -lt $script:CurvePresetPills.Count; $i++) {
+            $on = ($script:CurvePresetSel -eq $script:CurvePresetPills[$i].Id)
+            Set-Pill $n["Cp$i"] $n["Cp${i}T"] $on '#FF7C5CFF'
+        }
+    }
     # 只有在"用户还没配过自己的曲线"时，才从 EC 的当前表读一次作为编辑器的起点 —— 而且
     # **吸附到 5 的倍数**（EC 里是 60/38、86/59 这种值，界面上点不出来）。
     # 用户配过的话，启动时就已经用他那份了（FanSeeded 早就是 $true）。
@@ -431,6 +482,10 @@ function Update-Panel {
             })
         $script:FanSeeded = $true
         $script:FanCurveSource = 'ec'
+        $script:FanCurveStartup = @{
+            T2 = [int]$script:FanCustom.T2; D2 = [int]$script:FanCustom.D2
+            T3 = [int]$script:FanCustom.T3; D3 = [int]$script:FanCustom.D3
+        }
         Write-Dbg ('fan curve seeded from EC then snapped to Step {0}: T2={1} D2={2} T3={3} D3={4}' -f `
             $script:FanLimits.Step, $script:FanCustom.T2, $script:FanCustom.D2, $script:FanCustom.T3, $script:FanCustom.D3)
     }
@@ -577,10 +632,13 @@ function Update-Panel {
         $mp = $(if ($mi -ge 0 -and $mi -lt $script:LedModePills.Count) { $script:LedModePills[$mi] } else { $script:LedModePills[0] })
         $nColors = [int]$mp.Colors
         $colourUsable = ($nColors -ge 1)
-        $n.LedColorRow.Visibility = 'Visible'
-        $dim = $(if ($colourUsable) { 1.0 } else { 0.45 })
-        $n.LedColorRow.Opacity = $dim
-        $n.ColorWheelBox.Opacity = $dim
+        # v5.0：关闭/循环时真折叠颜色与方向行，避免无效色板干扰；同时明确写「当前生效」
+        $n.LedColorRow.Visibility = $(if ($colourUsable) { 'Visible' } else { 'Collapsed' })
+        $n.LedColorRow.Opacity = 1.0
+        $n.ColorWheelBox.Opacity = $(if ($colourUsable) { 1.0 } else { 0.85 })
+        $n.LedActiveState.Text = $(if ($colourUsable) { '当前生效：{0}（颜色下方选择立即写入）' -f $mp.Label }
+            elseif ($mp.Key -eq 'off') { '当前生效：关闭（不点灯）· 亮度/速度暂不生效' }
+            else { '当前生效：循环（固件自配色）· 亮度/速度暂不生效' })
         # swatch rings: 彩虹 is a choice of its own, so it lights up instead of a colour
         $rainbowIdx = -1
         for ($i = 0; $i -lt $script:RgbPills.Count; $i++) {
@@ -596,7 +654,7 @@ function Update-Panel {
             $n["Rgb$rainbowIdx"].Opacity = $(if ($mp.Rainbow) { 1.0 } else { 0.25 })
         }
         $c = $script:RgbPills[[int]$sel.Color]
-        $n.LedColorHint.Text = $(if (-not $colourUsable) { '「{0}」不用颜色；选了会记住，切到 静态/波/呼吸 生效' -f $mp.Label }
+        $n.LedColorHint.Text = $(if (-not $colourUsable) { '「{0}」不用颜色；切到 静态/波动/呼吸 后可点选颜色' -f $mp.Label }
             elseif ($sel.Rainbow -and $sel.Mode -eq 'static') { '彩虹：整键盘重绘（约 0.3 秒）' }
             elseif ($sel.Rainbow) { '彩虹：交给固件自己配色' }
             elseif ($sel.UseCustom) { '色盘自定义颜色' }
@@ -605,13 +663,18 @@ function Update-Panel {
 
         # ---- 方向行：只有「波」用得到（帧里 d0 = 0xA1/0x71 + 方向）----
         $dirMode = ($sel.Mode -eq 'wave')
-        # 方向行改常显：用户反馈"有些东西没有显示出来"。不隐藏、只在模式用不到它时变暗，
-        # 这样用户知道这项存在；能用到时（波动/循环）才是亮的、可点的。
-        $n.LedDirRow.Opacity = $(if ($dirMode) { 1.0 } else { 0.45 })
+        $n.LedDirRow.Visibility = $(if ($dirMode) { 'Visible' } else { 'Collapsed' })
+        $n.LedDirRow.Opacity = 1.0
         $n.LedDirHint.Text = $(if ($dirMode) { '色带滚过方向' } else { '（当前模式不用方向）' })
         if ($dirMode) {
             for ($i = 0; $i -lt $script:LedDirPills.Count; $i++) {
                 Set-Pill $n["Dir$i"] $n["Dir${i}T"] ([int]$script:LedDirPills[$i].Idx -eq [int]$sel.Dir) '#FFB98BFF'
+            }
+        }
+        # 快捷预设槽位高亮
+        if ($n.Ls0) {
+            for ($i = 0; $i -lt $script:LedSlotPills.Count; $i++) {
+                Set-Pill $n["Ls$i"] $n["Ls${i}T"] ($script:LedSlotSel -eq $script:LedSlotPills[$i].Id) '#FF7C5CFF'
             }
         }
 
@@ -731,6 +794,17 @@ function Update-Panel {
             $bc = if ([int]$bt.Percent -ge 90) { '#FF6FE38A' } elseif ([int]$bt.Percent -ge 30) { '#FF57B0FF' } else { '#FFE38A6F' }
             $n.BattBar.Background = Get-Brush $bc
             $n.BattText.Text = '{0,3}%   {1}' -f [int]$bt.Percent, $(if ($bt.OnAc) { '已接电源' } else { '电池供电' })
+            if ($n.BattRateTag) {
+                $rateTxt = [string]$n.BhRate.Text
+                $tag = if ($bt.OnAc) {
+                    if ([int]$bt.Percent -ge 100) { '已充满' }
+                    elseif ($rateTxt -match '充电') { '充电中' }
+                    else { '已接电源' }
+                } else { '电池供电' }
+                $n.BattRateTagT.Text = $tag
+                $n.BattRateTag.Background = Get-Brush $(if ($tag -eq '电池供电') { '#FF2B303B' } else { '#FF26362E' })
+                $n.BattRateTagT.Foreground = Get-Brush $(if ($tag -eq '已充满' -or $tag -eq '充电中') { '#FF6FE38A' } else { '#FF98A1B3' })
+            }
         }
         else { $n.BattBar.Width = 0; $n.BattText.Text = '--' }
 
@@ -791,7 +865,7 @@ function Update-Panel {
                 $clickable = $editable -and ($v -lt [int]$sel.Stop)
                 Set-Pill $n["ChgS$i"] $n["ChgS${i}T"] ($v -eq [int]$sel.Start) '#FF57B0FF'
                 $n["ChgS$i"].Visibility = 'Visible'
-                $n["ChgS$i"].Opacity = $(if ($clickable) { 1.0 } else { 0.3 })
+                $n["ChgS$i"].Opacity = $(if ($clickable) { 1.0 } else { 0.55 })
                 $n["ChgS$i"].IsHitTestVisible = $clickable
             }
             for ($i = 0; $i -lt $script:ChargerStopPills.Count; $i++) {
@@ -800,7 +874,7 @@ function Update-Panel {
                 $clickable = $editable -and ($v -gt [int]$sel.Start)
                 Set-Pill $n["ChgE$i"] $n["ChgE${i}T"] ($v -eq [int]$sel.Stop) '#FFB98BFF'
                 $n["ChgE$i"].Visibility = 'Visible'
-                $n["ChgE$i"].Opacity = $(if ($clickable) { 1.0 } else { 0.3 })
+                $n["ChgE$i"].Opacity = $(if ($clickable) { 1.0 } else { 0.55 })
                 $n["ChgE$i"].IsHitTestVisible = $clickable
             }
             # 一句话说清"离充满还有多远"：只用已有的充电阈值 + 电池百分比，不新增采样
@@ -810,6 +884,14 @@ function Update-Panel {
                 elseif ($battPct -lt 0) { '到 {0}% 停充' -f [int]$sel.Stop }
                 elseif ($battPct -ge [int]$sel.Stop) { '已到 {0}%，不再充电' -f [int]$sel.Stop }
                 else { '到 {0}% 停充；现在 {1}%，还差 {2} 个百分点' -f [int]$sel.Stop, $battPct, ([int]$sel.Stop - $battPct) })
+
+        # v5.0 旅途临时满充状态机（无写入时纯内存检查，状态来自 settings.json）
+        if ($n.TripFullState) {
+            $active = [int]$script:Settings.TripFullCharge.Enabled -eq 1
+            $n.TripFullState.Text = if ($active) { '生效中 · 一次性不限制' } else { '未启用' }
+            $n.TripFullState.Foreground = Get-Brush $(if ($active) { '#FFE3C86F' } else { '#FF8A93A6' })
+            $n.TripFullBtnT.Text = if ($active) { '取消临时满充' } else { '充到 100%' }
+        }
         }
 
         # ---- 电池健康（启动时读一次；读不到就显示「—」，不编数字）----
@@ -896,6 +978,14 @@ function Update-Panel {
     if ($tab -eq 'misc') {
         # 设备页（原「杂项」剩下的部分）：五个开关，显示的都是读回值。
         $mi = $s.Misc
+        if (Get-Command Update-DevSummary -ErrorAction SilentlyContinue) {
+            Update-DevSummary
+            if ($n.Pp0) {
+                for ($i = 0; $i -lt $script:PowerPlanPills.Count; $i++) {
+                    Set-Pill $n["Pp$i"] $n["Pp${i}T"] ($script:PowerPlanSel -eq $script:PowerPlanPills[$i].Id) '#FF7C5CFF'
+                }
+            }
+        }
 
         # ---- 五个开关：显示的是读回值 ----
         $switchState = @{
@@ -1041,13 +1131,20 @@ function Update-Panel {
                 try { if ($osdVal) { Show-Osd -Title 'ClevoHelper' -Value $osdVal } } catch { }
             }
         }
-        $n.StatusText.Text = $lw.Msg
-        if ($lw.Ok) { $n.StatusText.Foreground = Get-Brush '#FF6FE38A' } else { $n.StatusText.Foreground = Get-Brush '#FFE38A6F' }
+        Update-StatusBarVisual $lw.Msg $(if ($lw.Ok) { '#FF6FE38A' } else { '#FFE38A6F' })
     }
-    elseif ($s.Err) { $n.StatusText.Text = $s.Err; $n.StatusText.Foreground = Get-Brush '#FFE38A6F' }
+    elseif ($s.Err) { Update-StatusBarVisual $s.Err '#FFE38A6F' }
     else {
-        $n.StatusText.Text = 'InsydeDCHU → AcpiBridge (ACPI\CLV0001)   ·   每次写入均读回校验'
-        $n.StatusText.Foreground = Get-Brush '#FF98A1B3'
+        Update-StatusBarVisual 'InsydeDCHU → AcpiBridge (ACPI\CLV0001)   ·   每次写入均读回校验' '#FF98A1B3'
+    }
+
+    # v5.0 曲线告警条：写回失败 / 实测欠冷 / 高温拦截时才出现，平时不占版面
+    if ($n.CurveWarnBar) {
+        $warn = if ($s.CurveHealth -eq 'bad') { '⚠ 实测风扇比曲线表低，可能欠冷；建议点「自动」交回 EC 或切「满载」' }
+                elseif ($lw -and $lw.Ok -eq $false -and $lw.Msg -match '曲线') { '⚠ 曲线写回读回不一致，已自动交回 EC Auto；请重试或改用预设' }
+                else { $script:CurveWarnMsg }
+        $n.CurveWarnBar.Visibility = $(if ($warn) { 'Visible' } else { 'Collapsed' })
+        $n.CurveWarnTxt.Text = $warn
     }
 
     # v3.0 概览「本机速览」：全部引用本轮已算好的读回值，不新增采样

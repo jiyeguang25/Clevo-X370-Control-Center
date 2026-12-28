@@ -57,6 +57,18 @@ function Get-ExpectedWiring {
     & $one 'MinBtn' 'Down'
     & $one 'TitleBar' 'Down'
     & $one 'CloseBtn' 'Down'
+    & $one 'StatusDock' 'Up'
+    & $many 'Cp' $script:CurvePresetPills.Count 'Up'
+    & $one 'CurveApplyBtn' 'Up'
+    & $one 'CurveSaveBtn' 'Up'
+    & $one 'CurveResetBtn' 'Up'
+    & $many 'Ls' $script:LedSlotPills.Count 'Up'
+    & $one 'LedTestBtn' 'Up'
+    & $one 'TripFullBtn' 'Up'
+    & $many 'Pp' $script:PowerPlanPills.Count 'Up'
+    & $one 'DiagPackBtn' 'Up'
+    & $one 'ExportCfgBtn' 'Up'
+    & $one 'ImportCfgBtn' 'Up'
     return $w
 }
 
@@ -329,4 +341,3 @@ function Test-HandlerCommands {
     catch { $res.Missing += ('检查器本身出错：' + $_.Exception.Message) }
     $res
 }
-

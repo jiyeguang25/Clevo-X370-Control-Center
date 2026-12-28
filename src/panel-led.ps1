@@ -111,7 +111,7 @@ function Update-LedColorSelection {
     $mp = $(if ($mi -ge 0 -and $mi -lt $script:LedModePills.Count) { $script:LedModePills[$mi] } else { $script:LedModePills[0] })
     if ([int]$mp.Colors -ge 1) { Request-Led }
     else {
-        $n.StatusText.Text = ('已记住颜色；「{0}」不用颜色，切到 静态/波/呼吸 立刻生效' -f $mp.Label)
+        $n.StatusText.Text = ('已记住颜色；「{0}」不用颜色，切到 静态/波动/呼吸 立刻生效' -f $mp.Label)
         $n.StatusText.Foreground = Get-Brush '#FF8A93A6'
     }
 }

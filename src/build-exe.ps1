@@ -50,6 +50,11 @@ $scripts = @(
     'panel-hotkeys.ps1',    # WH_KEYBOARD_LL 全局快捷键总线（借鉴 OpenRevo）
     'panel-boost.ps1',      # 一键强冷 + 看门狗（借鉴 RevoHelper）
     'panel-watcher.ps1',    # 声明式 Watcher 自动化规则（借鉴 OpenRevo）
+    'panel-fanpresets.ps1', # 风扇曲线预设管理（v5.0，复用唯一写请求槽）
+    'panel-ledslots.ps1',   # RGB 预设槽位 + 测试闪烁（v5.0）
+    'panel-tripcharge.ps1', # 旅途临时满充状态机（v5.0）
+    'panel-devsummary.ps1', # 电源计划与只读显示摘要（v5.0）
+    'panel-diagpack.ps1',   # 诊断包导出 / 配置导入导出 / 热键冲突自检（v5.0）
     'model-guard.ps1',    # 机型守卫：唯一判定点（dchu.ps1 与 kbled.ps1 都 dot-source 它）
     'dchu.ps1',           # DCHU bridge
     'fancurve.ps1',       # fan curve layer

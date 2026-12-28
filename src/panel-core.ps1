@@ -18,6 +18,9 @@ function Set-Status {
     try {
         $n.StatusText.Text = $Text
         $n.StatusText.Foreground = Get-Brush $Color
+        if (Get-Command Update-StatusBarVisual -ErrorAction SilentlyContinue) {
+            Update-StatusBarVisual $Text $Color
+        }
     }
     catch { Write-Dbg ('Set-Status failed: ' + $_.Exception.Message) }
 }
@@ -114,11 +117,11 @@ function New-SwitchRowXaml([string]$prefix, [string]$label, $pills, [string]$hin
     [void]$sb.AppendLine('                <ColumnDefinition Width="*"/>')
     [void]$sb.AppendLine('                <ColumnDefinition Width="Auto"/>')
     [void]$sb.AppendLine('              </Grid.ColumnDefinitions>')
-    [void]$sb.AppendLine(('              <TextBlock Grid.Column="0" Text="{0}" Foreground="#FF6B7385" FontSize="12" VerticalAlignment="Center"/>' -f $label))
+    [void]$sb.AppendLine(('              <TextBlock Grid.Column="0" Text="{0}" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>' -f $label))
     [void]$sb.AppendLine(('              <StackPanel Grid.Column="1" Orientation="Horizontal" x:Name="{0}Row">' -f $prefix))
     [void]$sb.Append((New-PillXaml $prefix $pills $pillW))
     [void]$sb.AppendLine('              </StackPanel>')
-    [void]$sb.AppendLine(('              <TextBlock Grid.Column="2" Text="{0}" Foreground="#FF5A6273" FontSize="11" VerticalAlignment="Center" ToolTip="{1}"/>' -f $hint, $hint))
+    [void]$sb.AppendLine(('              <TextBlock Grid.Column="2" Text="{0}" Foreground="#FF8A93A6" FontSize="11" VerticalAlignment="Center" ToolTip="{1}"/>' -f $hint, $hint))
     [void]$sb.AppendLine('            </Grid>')
     $sb.ToString()
 }
@@ -130,13 +133,13 @@ function New-ModeCardXaml([string]$prefix, $pills) {
     $i = 0
     foreach ($p in $pills) {
         $tip = if ($p.ContainsKey('Tip')) { ' ToolTip="' + $p.Tip + '"' } else { '' }
-        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" MinWidth="112" Height="68" Padding="8,4" Margin="0,0,6,0" Cursor="Hand"{2}>' -f $prefix, $i, $tip))
+        [void]$sb.AppendLine(('<Border x:Name="{0}{1}" Background="#FF262A33" BorderBrush="#FF363D4C" BorderThickness="1" CornerRadius="10" Height="68" Padding="8,4" Margin="0,0,6,0" Cursor="Hand"{2}>' -f $prefix, $i, $tip))
         [void]$sb.AppendLine('  <StackPanel VerticalAlignment="Center">')
         $icon = if ($p.ContainsKey('Icon')) { $p.Icon + '  ' } else { '' }
         [void]$sb.AppendLine(('    <TextBlock x:Name="{0}{1}T" Text="{2}{3}" Foreground="#FF98A1B3" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>' -f $prefix, $i, $icon, $p.Label))
         $sub = if ($p.ContainsKey('Short')) { $p.Short } else { '' }
         $sub = [System.Security.SecurityElement]::Escape($sub)
-        [void]$sb.AppendLine(('    <TextBlock Text="{0}" Foreground="#FF6B7385" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>' -f $sub))
+        [void]$sb.AppendLine(('    <TextBlock x:Name="{1}{2}S" Text="{0}" Foreground="#FF6B7385" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>' -f $sub, $prefix, $i))
         [void]$sb.AppendLine('  </StackPanel>')
         [void]$sb.AppendLine('</Border>')
         $i++
@@ -171,10 +174,10 @@ function New-AboutRowXaml([string]$name, [string]$label) {
     @"
             <Grid Margin="0,0,0,6">
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="66"/>
+                <ColumnDefinition Width="76"/>
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" Text="$label" Foreground="#FF6B7385" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="0" Text="$label" Foreground="#FF98A1B3" FontSize="12" VerticalAlignment="Center"/>
               <!-- 值可能比列宽长（"Microsoft Windows 11 Home China 10.0.26300" 就是），
                    截断之后鼠标停一下能看全——用绑定跟自己的 Text 走，省得每个赋值处再管一次。 -->
               <TextBlock Grid.Column="1" x:Name="$name" Text="--" Foreground="#FFD7DCE6" FontSize="11.5" FontFamily="Consolas"
