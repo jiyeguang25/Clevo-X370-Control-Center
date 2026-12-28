@@ -943,6 +943,10 @@ function Update-Panel {
             Set-Pill $n["Idle$i"] $n["Idle${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.IdleAuto -eq 1)) '#FF6FE38A'
             Set-Pill $n["Theme$i"] $n["Theme${i}T"] ([bool]$script:ThemePills[$i].On -eq ($script:Settings.Theme -ne 'light')) '#FF6FE38A'
             Set-Pill $n["Drawer$i"] $n["Drawer${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.MiniDrawer -eq 1)) '#FF6FE38A'
+            Set-Pill $n["Osd$i"] $n["Osd${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.OsdEnabled -eq 1)) '#FF6FE38A'
+            Set-Pill $n["Hk$i"] $n["Hk${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.Hotkeys.Enabled -eq 1)) '#FF6FE38A'
+            Set-Pill $n["Boost$i"] $n["Boost${i}T"] ([bool]$script:OnOffPills[$i].On -eq [bool]$script:Boost.Active) '#FF6FE38A'
+            Set-Pill $n["Wt$i"] $n["Wt${i}T"] ([bool]$script:OnOffPills[$i].On -eq ([int]$script:Settings.WatcherEngine -eq 1)) '#FF6FE38A'
         }
     }
 
@@ -1031,6 +1035,15 @@ function Update-Panel {
 
     $lw = $script:Sync.LastWrite
     if ($lw) {
+        # v3.0：每次写入读回通过后弹 OSD（借鉴 OpenRevo 原生 OSD），同一条 LastWrite 只弹一次
+        if ($lw.At -and $lw.Ok -and [int]$script:Settings.OsdEnabled -eq 1) {
+            if (-not $script:LastOsdAt -or $lw.At -gt $script:LastOsdAt) {
+                $script:LastOsdAt = $lw.At
+                $osdVal = ($lw.Msg -replace '\s+写回=.*$','' -replace '\s+校验通过.*$','' -replace '\s+✓.*$','').Trim()
+                if ($osdVal.Length -gt 26) { $osdVal = $osdVal.Substring(0, 26) + '…' }
+                try { if ($osdVal) { Show-Osd -Title 'ClevoHelper' -Value $osdVal } } catch { }
+            }
+        }
         $n.StatusText.Text = $lw.Msg
         if ($lw.Ok) { $n.StatusText.Foreground = Get-Brush '#FF6FE38A' } else { $n.StatusText.Foreground = Get-Brush '#FFE38A6F' }
     }
@@ -1043,6 +1056,8 @@ function Update-Panel {
     # v1.5 新增：置顶性能小窗与空闲自动省电（都只读 $s，不占用 DCHU 采样通道）
     Update-MiniWindow
     Invoke-IdleAutoCheck $s
+    Invoke-BoostTick
+    if ([int]$script:Settings.WatcherEngine -eq 1) { Invoke-WatcherTick $s }
     if ($tab -eq 'perf') { Update-CurveChart $s }
     if ($script:ThemeInitPending) { $script:ThemeInitPending = $false; Apply-Theme $script:Settings.Theme }
   }

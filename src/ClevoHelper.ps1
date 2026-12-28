@@ -176,7 +176,10 @@ $script:HostExe = $HostExe
 $script:SettingsPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'settings.json'
 $script:BrushCache = @{}
 $script:Settings = @{ StartToTray = $true; FanCurve = $null; Led = $null; Saved = $null; SceneAuto = $false
-                      MiniWindow = 0; IdleAuto = 0; MiniDrawer = 0; Theme = 'dark' }
+                      MiniWindow = 0; IdleAuto = 0; MiniDrawer = 0; Theme = 'dark'
+                      MiniLayout = 'row'; MiniOpacity = 100; MiniTopmost = 1; MiniFullscreenOnly = 0
+                      OsdEnabled = 1; OsdDuration = 2; OsdPos = 'top'; Hotkeys = @{}
+                      BoostWatchdogSec = 15; WatcherEngine = 0; Watchers = @() }
 try {
     if (Test-Path -LiteralPath $script:SettingsPath) {
         $j = Get-Content -LiteralPath $script:SettingsPath -Raw | ConvertFrom-Json
@@ -220,6 +223,17 @@ try {
         if ($null -ne $j.IdleAuto)   { $script:Settings.IdleAuto   = [int]$j.IdleAuto }
         if ($null -ne $j.MiniDrawer) { $script:Settings.MiniDrawer = [int]$j.MiniDrawer }
         if ($null -ne $j.Theme)      { $script:Settings.Theme      = [string]$j.Theme }
+        if ($null -ne $j.MiniLayout) { $script:Settings.MiniLayout = [string]$j.MiniLayout }
+        if ($null -ne $j.MiniOpacity) { $script:Settings.MiniOpacity = [int]$j.MiniOpacity }
+        if ($null -ne $j.MiniTopmost) { $script:Settings.MiniTopmost = [int]$j.MiniTopmost }
+        if ($null -ne $j.MiniFullscreenOnly) { $script:Settings.MiniFullscreenOnly = [int]$j.MiniFullscreenOnly }
+        if ($null -ne $j.OsdEnabled)  { $script:Settings.OsdEnabled  = [int]$j.OsdEnabled }
+        if ($null -ne $j.OsdDuration) { $script:Settings.OsdDuration = [int]$j.OsdDuration }
+        if ($null -ne $j.OsdPos)      { $script:Settings.OsdPos      = [string]$j.OsdPos }
+        if ($null -ne $j.Hotkeys)     { $script:Settings.Hotkeys     = $j.Hotkeys }
+        if ($null -ne $j.BoostWatchdogSec) { $script:Settings.BoostWatchdogSec = [int]$j.BoostWatchdogSec }
+        if ($null -ne $j.WatcherEngine) { $script:Settings.WatcherEngine = [int]$j.WatcherEngine }
+        if ($null -ne $j.Watchers)    { $script:Settings.Watchers    = @($j.Watchers) }
     }
 }
 catch { }
@@ -251,7 +265,11 @@ $script:PanelModules = @(
     'panel-selftest.ps1',
     'panel-miniwindow.ps1',
     'panel-idleauto.ps1',
-    'panel-theme.ps1'
+    'panel-theme.ps1',
+    'panel-osd.ps1',
+    'panel-hotkeys.ps1',
+    'panel-boost.ps1',
+    'panel-watcher.ps1'
 )
 foreach ($m in $script:PanelModules) { . (Join-Path $PSScriptRoot $m) }
 
@@ -269,7 +287,7 @@ $script:PanelStartAt = Get-Date
 #   2) GitHub Release 的 tag（发布脚本用 tools\Publish-Release.ps1）
 # build-exe.ps1 会**从这个文件里正则读出版本号**，写进 exe 的文件版本属性 ——
 # 所以这个字符串就是全项目唯一的版本来源（运行时显示 + exe 属性页都来自它）。
-$script:AppVersion = '2.0'
+$script:AppVersion = '3.0'
 $script:AuthorName = '极夜光'
 $script:AuthorMail = 'yeguang225@outlook.com'
 
@@ -1084,7 +1102,12 @@ $(New-StepperXaml 'Ct3D' '转速' '%')
 
           <!-- ============ 键盘灯 ============ -->
           <ScrollViewer x:Name="TabKb" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="470"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,12,0">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
               <StackPanel>
                 <Grid Margin="0,0,0,8">
@@ -1142,8 +1165,11 @@ $(New-PillXaml 'Spd' $script:LedSpeedPills 56)
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,8">
+            </StackPanel>
+            <StackPanel Grid.Column="1">
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="16,12,16,12" Margin="0,0,0,8">
               <StackPanel x:Name="ColorWheelBox" Margin="0" HorizontalAlignment="Stretch">
+                <TextBlock Text="HSV 取色工坊 · BetterRGB" Foreground="#FF8A93A6" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -1172,13 +1198,14 @@ $(New-PillXaml 'Spd' $script:LedSpeedPills 56)
                 </Grid>
               </StackPanel>
             </Border>
+            </StackPanel>
             <!-- 工程说明整段收起（控件名保留，paint 与  不动）。 -->
             <StackPanel Visibility="Collapsed">
               <TextBlock x:Name="LedProto" Text="· 写入帧 CC 01 6C R G B 00（7 字节，只改颜色不动其它设置）。"/>
               <TextBlock x:Name="LedScene" Text="· 场景「游戏 / 安静」会把灯色一起切过去。"/>
               <TextBlock x:Name="LedScope" Text="· 颜色只对 静态 / 呼吸 有效；波动与循环按方向跑。"/>
             </StackPanel>
-            </StackPanel>
+            </Grid>
           </ScrollViewer>
 
           <!-- ============ 杂项 ============ -->
@@ -1230,10 +1257,13 @@ $(foreach ($r in $script:DevRows) { New-AboutRowXaml ("Dev_" + $r.Key) $r.Label 
           <!-- ============ 散热 ============ -->
 
           <!-- ============ 电池 ============ -->
-          <ScrollViewer x:Name="TabBatt" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <StackPanel>
-            <!-- 电池状态：让充电限制的效果就在旁边看得见（系统给的电量/供电状态），
-                 和下面那行的 EC 阈值是同一件事的两头。 -->
+          <ScrollViewer x:Name="TabBatt" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="520"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,12,0">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,4">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -1249,56 +1279,6 @@ $(foreach ($r in $script:DevRows) { New-AboutRowXaml ("Dev_" + $r.Key) $r.Label 
                            FontFamily="Consolas" VerticalAlignment="Center"/>
               </Grid>
             </Border>
-
-            <!-- 电池健康：只读，启动/首次打开本页时读一次（root\wmi BatteryStaticData 有点慢，不进采样循环）。
-                 设计容量与满充容量之比就是损耗；循环次数本机不报（CycleCount 恒 0），这一格改显示制造日期。 -->
-            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10" Margin="0,0,0,12">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal">
-                  <TextBlock Text="健康度 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhHealth" Text="--" Foreground="#FF6FE38A" FontSize="11.5"/>
-                </StackPanel>
-                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
-                  <TextBlock Text="损耗 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhCycles" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,6,0,0">
-                  <TextBlock Text="设计容量 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhDesign" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
-                  <TextBlock Text="满充容量 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhFull" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>
-                <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,6,0,0">
-                  <TextBlock Text="当前容量 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhNow" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>
-                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
-                  <TextBlock Text="电压 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhVolt" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>                <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,6,0,0">
-                  <TextBlock Text="充放功率 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhRate" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>
-                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
-                  <TextBlock Text="电池温度 " Foreground="#FF8A93A6" FontSize="11"/>
-                  <TextBlock x:Name="BhTemp" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
-                </StackPanel>
-              </Grid>
-            </Border>
-            <!-- 电池充电：原厂三选一 + 一条「充电窗口」轨道。
-                 轨道上两排刻度：**上排 = 充电开始**（EC 给的 start 候选），**下排 = 充电停止**（stop 候选）。
-                 两个候选集不相等（本机 6 个 vs 5 个），所以不做"一排到底 + 猜这一点该改哪端"——
-                 位置即角色：点上排只会设开始、点下排只会设停止，既不会点错，也点不出 开始 ≥ 停止
-                 （非法的那一颗直接置灰不可点，规则和原来 11 颗药丸完全一样）。
-                 横坐标按真实百分比线性落位：40→50 是 10、90→95 是 5，等宽列会画出一把撒谎的尺子。 -->
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,4">
               <StackPanel>
             <Grid Margin="0,0,0,4">
@@ -1341,18 +1321,55 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
               </StackPanel>
               </StackPanel>
             </Border>
-
-
-            <!-- 保养建议：按当前电池状态真算出来的几句话（不是固定文案）。
-                 判据写在 panel-paint.ps1 的 batt 分支里，这样文案和判据不会分家。 -->
+              </StackPanel>
+              <StackPanel Grid.Column="1">
+            <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,10,14,10" Margin="0,0,0,12">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal">
+                  <TextBlock Text="健康度 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhHealth" Text="--" Foreground="#FF6FE38A" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                  <TextBlock Text="损耗 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhCycles" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="设计容量 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhDesign" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="满充容量 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhFull" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="当前容量 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhNow" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="电压 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhVolt" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>                <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="充放功率 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhRate" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="电池温度 " Foreground="#FF8A93A6" FontSize="11"/>
+                  <TextBlock x:Name="BhTemp" Text="--" Foreground="#FFD7DCE6" FontSize="11.5"/>
+                </StackPanel>
+              </Grid>
+            </Border>
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,4">
               <StackPanel>
                 <TextBlock Text="保养建议" Foreground="#FF8A93A6" FontSize="10.5" Margin="0,0,0,5"/>
                 <TextBlock x:Name="BattAdvice" Text="--" Foreground="#FF8A93A6" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
               </StackPanel>
             </Border>
-            <!-- 电池信息：来自 root\wmi 的 BatteryStaticData（启动时读一次，运行期不变）。
-                 循环次数本机不报（读回 0），所以不列这一项。 -->
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,4">
               <StackPanel>
                 <TextBlock Text="电池信息" Foreground="#FF8A93A6" FontSize="10.5" Margin="0,0,0,5"/>
@@ -1400,14 +1417,19 @@ $(New-PillXaml 'Chg' $script:ChargerPills 74)
                   </Grid></Grid>
               </StackPanel>
             </Border>
-            </StackPanel>
+              </StackPanel>
+            </Grid>
           </ScrollViewer>
 
 
           <!-- ============ 系统 ============ -->
           <ScrollViewer x:Name="TabSys" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-            <StackPanel>
-            <!-- 管的是程序自己：开机自启 / 托盘 / 更新检查。全在设置文件里，不碰 EC。 -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="470"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,12,0">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
               <StackPanel>
 $(New-SwitchRowXaml 'Auto' '开机自启' $script:AutostartPills '登录后自动启动')
@@ -1416,6 +1438,10 @@ $(New-SwitchRowXaml 'Mini' '监控小窗' $script:OnOffPills '置顶速览·快�
 $(New-SwitchRowXaml 'Idle' '空闲省电' $script:OnOffPills '静默5分钟低负载切省电')
 $(New-SwitchRowXaml 'Theme' '外观' $script:ThemePills '深色 / 浅色')
 $(New-SwitchRowXaml 'Drawer' '托盘速览' $script:OnOffPills '双击托盘只开小窗')
+$(New-SwitchRowXaml 'Osd' '游戏 OSD' $script:OnOffPills '切模式屏显 2 秒')
+$(New-SwitchRowXaml 'Hk' '全局热键' $script:OnOffPills 'Ctrl+Alt+1~4 / F / M')
+$(New-SwitchRowXaml 'Boost' '一键强冷' $script:OnOffPills '临时风扇 100%，关后还原')
+$(New-SwitchRowXaml 'Wt' '自动规则' $script:OnOffPills 'Watcher 规则引擎')
 
             <!-- 检查更新：**必须由用户点**，不做后台自动轮询、不做静默下载（一条明确的红线）。
                  样式沿用本页既有的"Border + Cursor=Hand + MouseLeftButtonUp"，和标签页按钮同一套手感。 -->
@@ -1428,8 +1454,8 @@ $(New-SwitchRowXaml 'Drawer' '托盘速览' $script:OnOffPills '双击托盘只�
             </StackPanel>
               </StackPanel>
             </Border>
-
-            <!-- 本机环境：值全部来自真实来源（EXE 自己的时间戳、本次运行的位置、DCHU 真选中的 DLL）。 -->
+              </StackPanel>
+              <StackPanel Grid.Column="1">
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
               <StackPanel>
             <StackPanel x:Name="AboutInfo">
@@ -1437,9 +1463,6 @@ $(foreach ($r in $script:AboutRows) { New-AboutRowXaml ("About_" + $r.Key) $r.La
             </StackPanel>
               </StackPanel>
             </Border>
-
-            <!-- 运行记录：这一页管的是程序自己，所以"开了多久、日志多大、写在哪"都在这。
-                 四个值全是只读、都在重画时当场算，不占采样通道。 -->
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
               <StackPanel>
 $(New-AboutRowXaml 'RunUp' '已运行')
@@ -1448,9 +1471,6 @@ $(New-AboutRowXaml 'RunLogSize' '日志')
 $(New-AboutRowXaml 'RunLogPath' '日志位置')
               </StackPanel>
             </Border>
-
-            <!-- 操作提示：这几条原来只写在 README 里，装完不看文档的人根本不知道
-                 × 只是收托盘、真退出在托盘右键。放在关于页成本最低。 -->
             <Border Background="#FF1E222A" BorderBrush="#FF2B303B" BorderThickness="1" CornerRadius="10" Padding="14,8,14,8" Margin="0,0,0,2">
               <StackPanel>
                 <TextBlock Text="操作提示" Foreground="#FF8A93A6" FontSize="11" Margin="0,0,0,3"/>
@@ -1458,7 +1478,6 @@ $(New-AboutRowXaml 'RunLogPath' '日志位置')
                            Text="· 托盘图标双击 = 打开面板，右键 = 菜单（电源/风扇/键盘灯都在那）&#10;· 右上 – 和 × 都是收进托盘，不是退出；真退出用 Alt+F4 或托盘右键&#10;· 非 X370SN 机型：加 --force-write 启动可临时放行写入"/>
               </StackPanel>
             </Border>
-
             <TextBlock x:Name="AboutGuardWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
                        Visibility="Collapsed"
                        Text="--"/>
@@ -1466,8 +1485,9 @@ $(New-AboutRowXaml 'RunLogPath' '日志位置')
             <TextBlock x:Name="AboutChannelWarn" Foreground="#FFE38A6F" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
                        Visibility="Collapsed"
                        Text="⚠ EC 通道当前读不到数据：温度/风扇/模式/键盘灯这些按钮都会失效。修复办法（任一）：托盘右键 → 修复 DCHU 驱动…；或运行 ClevoHelper.exe --install-driver（会弹 UAC），完成后重启面板。"/>
-            </StackPanel>
-          </ScrollViewer>
+</StackPanel>
+</Grid>
+</ScrollViewer>
 
           <!-- ============ 关于 ============ -->
           <ScrollViewer x:Name="TabAbout" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
@@ -1586,7 +1606,7 @@ for ($i = 0; $i -lt $script:AutostartPills.Count; $i++) { $names += "Auto$i"; $n
 for ($i = 0; $i -lt $script:ChargerPills.Count; $i++) { $names += "Chg$i"; $names += "Chg${i}T" }
 for ($i = 0; $i -lt $script:ChargerStartPills.Count; $i++) { $names += "ChgS$i"; $names += "ChgS${i}T" }
 for ($i = 0; $i -lt $script:ChargerStopPills.Count; $i++) { $names += "ChgE$i"; $names += "ChgE${i}T" }
-foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl', 'Tray', 'Mini', 'Idle', 'Theme', 'Drawer') {
+foreach ($pre in 'Tp', 'Wk', 'Fl', 'Ws', 'Nl', 'Tray', 'Mini', 'Idle', 'Theme', 'Drawer', 'Osd', 'Hk', 'Boost', 'Wt') {
     for ($i = 0; $i -lt 2; $i++) { $names += "${pre}$i"; $names += "${pre}${i}T" }
 }
 foreach ($r in $script:AboutRows) { $names += ('About_' + $r.Key) }
@@ -2039,6 +2059,24 @@ for ($i = 0; $i -lt $script:OnOffPills.Count; $i++) {
         $script:Settings.MiniDrawer = if ($want) { 1 } else { 0 }
         Save-Settings
         Set-Status ('托盘双击 → ' + $(if ($want) { '速览小窗（OpenRevo MiniDrawer 风格）' } else { '完整面板' }))
+    }.GetNewClosure())
+    $n["Osd$i"].Add_MouseLeftButtonUp({
+        Set-Osd -On:$want
+        Save-Settings
+        Set-Status ('游戏 OSD → ' + $(if ($want) { '开（切模式时屏显）' } else { '关' }))
+    }.GetNewClosure())
+    $n["Hk$i"].Add_MouseLeftButtonUp({
+        Set-GlobalHotkeys -On $want
+        Set-Status ('全局热键 → ' + $(if ($want) { '开（Ctrl+Alt+1~4 切电源，F 强冷，M 小窗）' } else { '关' }))
+    }.GetNewClosure())
+    $n["Boost$i"].Add_MouseLeftButtonUp({
+        Set-Boost -On $want
+        Set-Status ('一键强冷 → ' + $(if ($want) { '开（风扇 100%，关后还原，带超时兜底）' } else { '关（已还原原风扇模式）' }))
+    }.GetNewClosure())
+    $n["Wt$i"].Add_MouseLeftButtonUp({
+        $script:Settings.WatcherEngine = if ($want) { 1 } else { 0 }
+        Save-Settings
+        Set-Status ('Watcher 自动规则 → ' + $(if ($want) { '开（按 settings.json 的 Watchers 规则执行）' } else { '关' }))
     }.GetNewClosure())
 }
 for ($i = 0; $i -lt $script:ThemePills.Count; $i++) {
@@ -3657,6 +3695,7 @@ $script:ShowFlag = Join-Path (Split-Path $PSScriptRoot -Parent) 'show.request'
 
 $script:Win.Add_Closed({
     try { if ($script:Tray) { $script:Tray.Visible = $false; $script:Tray.Dispose() } } catch { }
+    try { Stop-Boost } catch { }
     $script:Sync.Stop = $true
     $script:Timer.Stop()
     try { $script:Ps.Stop() } catch { }
@@ -3665,6 +3704,9 @@ $script:Win.Add_Closed({
     # 所以关窗时要把消息循环也停掉，否则进程会留在后台什么都不干。
     try { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() } catch { }
 })
+
+# v3.0：初始化 OSD 与 WH_KEYBOARD_LL 全局快捷键（幂等，自动挂 Closed 清理）
+try { Initialize-V3OsdHotkeys } catch { Write-Dbg ('V3-INIT-ERR ' + $_.Exception.Message) }
 
 if ($script:StartToTray) {
     # 直接进托盘：窗口**创建但不显示**（必须创建，否则托盘图标和两个定时器没有宿主消息循环）。

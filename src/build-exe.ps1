@@ -46,6 +46,10 @@ $scripts = @(
     'panel-miniwindow.ps1', # 置顶性能监控小窗（借鉴 RevoHelper / OpenRevo 迷你抽屉）
     'panel-idleauto.ps1',   # 空闲自动切省电（借鉴 RevoHelper）
     'panel-theme.ps1',      # 深浅色主题（借鉴 OpenRevo / RevoHelper）
+    'panel-osd.ps1',        # 原生游戏 OSD 浮窗（借鉴 OpenRevo）
+    'panel-hotkeys.ps1',    # WH_KEYBOARD_LL 全局快捷键总线（借鉴 OpenRevo）
+    'panel-boost.ps1',      # 一键强冷 + 看门狗（借鉴 RevoHelper）
+    'panel-watcher.ps1',    # 声明式 Watcher 自动化规则（借鉴 OpenRevo）
     'model-guard.ps1',    # 机型守卫：唯一判定点（dchu.ps1 与 kbled.ps1 都 dot-source 它）
     'dchu.ps1',           # DCHU bridge
     'fancurve.ps1',       # fan curve layer

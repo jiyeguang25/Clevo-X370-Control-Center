@@ -47,6 +47,10 @@ function Get-ExpectedWiring {
     & $many 'Idle' $script:OnOffPills.Count 'Up'
     & $many 'Theme' $script:ThemePills.Count 'Up'
     & $many 'Drawer' $script:OnOffPills.Count 'Up'
+    & $many 'Osd' $script:OnOffPills.Count 'Up'
+    & $many 'Hk' $script:OnOffPills.Count 'Up'
+    & $many 'Boost' $script:OnOffPills.Count 'Up'
+    & $many 'Wt' $script:OnOffPills.Count 'Up'
     foreach ($t in 'State', 'Perf', 'Kb', 'Batt', 'Misc', 'Sys', 'About') { & $one "TabBtn$t" 'Up' }
     & $many 'Fan' $script:FanPills.Count 'Up'
     foreach ($f in 'Ct2T', 'Ct2D', 'Ct3T', 'Ct3D') { & $one "${f}Minus" 'Up'; & $one "${f}Plus" 'Up' }
