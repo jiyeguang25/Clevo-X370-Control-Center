@@ -8,23 +8,21 @@ use crate::ui::main_win::enqueue;
 use crate::core::worker::WriteKind;
 
 
-const LX: f32 = 30.0;
-const LW: f32 = 435.0;
-const RX: f32 = 489.0;
-const RW: f32 = 456.0;
+const LX: f32 = crate::ui::dash::LEFT_X;
+const LW: f32 = crate::ui::dash::LEFT_W;
+const RX: f32 = crate::ui::dash::RIGHT_X;
+const RW: f32 = crate::ui::dash::RIGHT_W;
 
 pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     let p = c.pal;
     let batt = snap.battery_percent.unwrap_or(70.0);
-    // 顶部电池条
-    c.text("sys.batt.label", LX, 110, 36, 24, "电池", 11.5, p.text, false, Align2::LEFT_CENTER);
-    c.bar("sys.batt.bar", LX + 38.0, 118, 140, 7, (batt / 100.0) as f32, p.accent_blue);
-    c.text("sys.batt.pct", LX + 186.0, 110, 40, 24, &format!("{}%", batt.round()), 11.5, p.text, true, Align2::LEFT_CENTER);
+    // 左列主卡（与右列顶边 y=110、底边 y=584 严格对齐）
+    c.panel(LX, 110.0, LW, 474.0, None);
+    c.text("sys.batt.label", LX + 14.0, 118, 36, 24, "电池", 11.5, p.text, false, Align2::LEFT_CENTER);
+    c.bar("sys.batt.bar", LX + 52.0, 126, 140, 7, (batt / 100.0) as f32, p.accent_blue);
+    c.text("sys.batt.pct", LX + 200.0, 118, 40, 24, &format!("{}%", batt.round()), 11.5, p.text, true, Align2::LEFT_CENTER);
     let ac_label = if snap.on_ac { "已接电源" } else { "电池供电" };
-    c.chip("sys.batt.badge", LX + 250.0, 110, 74, 24, ac_label, true, Some(p.accent_soft), Some(p.good));
-
-    // 左列主卡
-    c.panel(LX, 142.0, LW, 442.0, None);
+    c.chip("sys.batt.badge", LX + 264.0, 118, 74, 24, ac_label, true, Some(p.accent_soft), Some(p.good));
     c.text("sys.charge.label", LX + 14.0, 152, 88, 28, "电池充电", 12.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label)) in ["sys.charge.0", "sys.charge.1", "sys.charge.2"].iter().zip(["最大电量", "推荐", "自定义"].iter()).enumerate() {
         let active = st.charge_mode == i as i32;
@@ -93,16 +91,16 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     let right = [("托盘速览", 5), ("全局热键", 6), ("一键强冷", 7), ("自动规则", 8)];
     for (i, (label, idx)) in left.iter().enumerate() {
         let y = 116.0 + i as f32 * 23.0;
-        c.text(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 72, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
-        if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 90.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
+        c.text(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 96, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
+        if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 182.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" })); if *idx == 7 { enqueue(None, WriteKind::Boost, st.sys_toggles[*idx] as i32, vec![], "boost-toggle"); }
         }
     }
     for (i, (label, idx)) in right.iter().enumerate() {
         let y = 116.0 + i as f32 * 23.0;
-        c.text(&format!("sys.tog.{}.label", idx), RX + 232.0, y, 72, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
-        if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 308.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
+        c.text(&format!("sys.tog.{}.label", idx), RX + 270.0, y, 96, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
+        if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 438.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" })); if *idx == 7 { enqueue(None, WriteKind::Boost, st.sys_toggles[*idx] as i32, vec![], "boost-toggle"); }
         }
@@ -165,6 +163,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.about.os", RX + 14.0, 554, RW - 28.0, 16,
         "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
 }
+
 
 
 

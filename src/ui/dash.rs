@@ -14,10 +14,10 @@ pub const LEFT_X: f32 = 16.0;
 pub const LEFT_W: f32 = 435.0;
 pub const RIGHT_X: f32 = 463.0;
 pub const RIGHT_W: f32 = 501.0;
-pub const BOT_LEFT_X: f32 = 16.0;
-pub const BOT_LEFT_W: f32 = 404.0;
-pub const BOT_RIGHT_X: f32 = 432.0;
-pub const BOT_RIGHT_W: f32 = 532.0;
+pub const BOT_LEFT_X: f32 = LEFT_X;
+pub const BOT_LEFT_W: f32 = LEFT_W;
+pub const BOT_RIGHT_X: f32 = RIGHT_X;
+pub const BOT_RIGHT_W: f32 = RIGHT_W;
 pub const TOP_Y: f32 = 104.0;
 pub const BOT_Y: f32 = 324.0;
 pub const BOT_H: f32 = 260.0;
@@ -81,9 +81,8 @@ fn core_card(c: &mut Canvas, _st: &mut MainState, snap: &TelemetrySnapshot, cpu:
     c.bar(&format!("dash.{}.ubar", tag), x + 108.0, by + 5.0, 38.0, 5.0, (util.unwrap_or(0.0) / 100.0) as f32, tcol);
     c.text(&format!("dash.{}.fan", tag), x + 158.0, by, 142.0, 15.0,
         &format!("风扇 {} RPM", rpm.unwrap_or(0.0).round() as i32), 10.5, p.text, true, Align2::LEFT_CENTER);
-    c.text(&format!("dash.{}.duty", tag), x + 310.0, by, 42.0, 15.0,
-        &format!("{}%", duty.unwrap_or(0.0).round() as i32), 10.5, p.muted, true, Align2::RIGHT_CENTER);
-    c.bar(&format!("dash.{}.dbar", tag), x + 358.0, by + 5.0, 65.0, 5.0, (duty.unwrap_or(0.0) / 100.0) as f32, tcol);
+    c.text(&format!("dash.{}.duty", tag), x + 330.0, by, 80.0, 15.0,
+        &format!("占空比 {}%", duty.unwrap_or(0.0).round() as i32), 10.5, p.muted, true, Align2::RIGHT_CENTER);
 }
 
 fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {

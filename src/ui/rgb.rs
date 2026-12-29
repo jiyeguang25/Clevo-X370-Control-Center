@@ -9,10 +9,10 @@ use crate::ui::main_win::enqueue;
 use crate::core::worker::WriteKind;
 
 
-const LX: f32 = 30.0;
-const LW: f32 = 435.0;
-const RX: f32 = 489.0;
-const RW: f32 = 456.0;
+const LX: f32 = crate::ui::dash::LEFT_X;
+const LW: f32 = crate::ui::dash::LEFT_W;
+const RX: f32 = crate::ui::dash::RIGHT_X;
+const RW: f32 = crate::ui::dash::RIGHT_W;
 
 pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> [u8; 3] {
     let c = v * s;
@@ -202,16 +202,16 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
     }
 
     let hx = RX + 190.0;
-    c.text("rgb.hex.swatch", hx, 140, 24, 24, "", 1.0, p.text, false, Align2::LEFT_CENTER);
-    c.ui.painter().rect_filled(c.r(hx, 140, 24, 24), 5.0, Color32::from_rgb(rr, gg, bb));
-    c.ui.painter().rect_stroke(c.r(hx, 140, 24, 24), 5.0, egui::Stroke::new(1.0_f32, p.border), egui::StrokeKind::Inside);
-    c.text("rgb.hex.text", hx + 32.0, 138, 140, 22,
+    c.text("rgb.hex.swatch", hx, 160, 24, 24, "", 1.0, p.text, false, Align2::LEFT_CENTER);
+    c.ui.painter().rect_filled(c.r(hx, 160, 24, 24), 5.0, Color32::from_rgb(rr, gg, bb));
+    c.ui.painter().rect_stroke(c.r(hx, 160, 24, 24), 5.0, egui::Stroke::new(1.0_f32, p.border), egui::StrokeKind::Inside);
+    c.text("rgb.hex.text", hx + 32.0, 158, 140, 24,
         &format!("#{:02X}{:02X}{:02X}", rr, gg, bb), 15.0, p.text, true, Align2::LEFT_CENTER);
-    c.text("rgb.rgb.text", hx + 32.0, 160, 180, 18,
+    c.text("rgb.rgb.text", hx + 32.0, 186, 180, 18,
         &format!("R {:>3}  G {:>3}  B {:>3}", rr, gg, bb), 10.5, p.muted, true, Align2::LEFT_CENTER);
-    c.text_tip("rgb.hsv.hint1", hx, 184, RW - 202.0, 24, "点/拖色盘取任意纯色，立即生效", 10.5, p.text, false,
+    c.text_tip("rgb.hsv.hint1", hx, 212, RW - 202.0, 24, "点/拖色盘取任意纯色，立即生效", 10.5, p.text, false,
         Align2::LEFT_CENTER, "模式/颜色取自原厂逐键模块；灯色无软件读回，用 AppSettings page2 镜像核对。");
-    if c.outlined_chip("rgb.test.blink", hx, 258, 84, 26, "测试闪烁") {
+    if c.outlined_chip("rgb.test.blink", hx, 244, 84, 26, "测试闪烁") {
         st.led_saved = st.led_rgb;
         st.led_rgb = [255, 255, 255];
         st.test_blink_until = Some(Instant::now() + Duration::from_secs(2));
@@ -253,5 +253,7 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
         "灯色无软件读回，请肉眼核对", 9.5, p.muted, false, Align2::LEFT_CENTER,
         "原厂 ITE 829X HID 7 字节帧，亮度上限 10/10；模式可从 AppSettings page2 镜像核对，实际颜色请看一眼键盘。");
 }
+
+
 
 

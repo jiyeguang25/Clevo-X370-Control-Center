@@ -11,8 +11,8 @@ use crate::ui::main_state::MainState;
 use crate::ui::main_win::enqueue;
 use crate::ui::theme::from_hex;
 
-const PX: f32 = 460.0;   // 40°C
-const PW: f32 = 460.0;   // → 100°C 在 x=920（距卡片右 964 为 44px）
+const PX: f32 = 488.0;   // 40°C
+const PW: f32 = 432.0;   // → 100°C 在 x=920（距卡片右 964 为 44px）
 const PY: f32 = 374.0;   // 100%
 const PH: f32 = 54.0;    // → 0% 在 y=428
 
@@ -28,14 +28,13 @@ fn node_row(c: &mut Canvas, st: &mut MainState, row: usize) {
     c.text(&format!("{}.label", idp), x, y, 56.0, 26.0,
         &format!("节点 {}", row + 2), 11.0, p.text, false, Align2::LEFT_CENTER);
     c.text(&format!("{}.tlabel", idp), x + 68.0, y, 32.0, 26.0, "温度", 11.0, p.muted, false, Align2::LEFT_CENTER);
-    let mut dt = 0; let mut dd = 0;
-    if c.chip(&format!("{}.t-", idp), x + 106.0, y + 1.0, 26.0, 24.0, "−", false, None, None) { dt = -5; }
-    c.text(&format!("{}.tval", idp), x + 138.0, y, 52.0, 26.0, &format!("{}°C", t), 12.0, p.text, true, Align2::CENTER_CENTER);
-    if c.chip(&format!("{}.t+", idp), x + 196.0, y + 1.0, 26.0, 24.0, "+", false, None, None) { dt = 5; }
+    let (t_minus, t_plus) = c.stepper(&format!("{}.temp", idp), x + 106.0, y + 1.0, 116.0, 24.0,
+        &format!("{}°C", t), "每次 ±5°C，写后从 block 13 读回校验");
+    let dt = if t_minus { -5 } else if t_plus { 5 } else { 0 };
     c.text(&format!("{}.dlabel", idp), x + 234.0, y, 32.0, 26.0, "转速", 11.0, p.muted, false, Align2::LEFT_CENTER);
-    if c.chip(&format!("{}.d-", idp), x + 272.0, y + 1.0, 26.0, 24.0, "−", false, None, None) { dd = -5; }
-    c.text(&format!("{}.dval", idp), x + 304.0, y, 52.0, 26.0, &format!("{}%", d), 12.0, p.text, true, Align2::CENTER_CENTER);
-    if c.chip(&format!("{}.d+", idp), x + 362.0, y + 1.0, 26.0, 24.0, "+", false, None, None) { dd = 5; }
+    let (d_minus, d_plus) = c.stepper(&format!("{}.duty", idp), x + 272.0, y + 1.0, 116.0, 24.0,
+        &format!("{}%", d), "每次 ±5%，写后从 block 13 读回校验");
+    let dd = if d_minus { -5 } else if d_plus { 5 } else { 0 };
     let (tv, dv) = if row == 0 { (&mut st.t2, &mut st.d2) } else { (&mut st.t3, &mut st.d3) };
     *tv = (*tv + dt).clamp(45, 95);
     *dv = (*dv + dd).clamp(20, 100);
@@ -52,7 +51,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
         let y = y_of_duty(duty as f32);
         c.line(Pos2::new(PX, y), Pos2::new(PX + PW, y), grid, 0.8);
         if duty > 0 {
-            c.text(&format!("curve.y.{}", duty), BOT_RIGHT_X + 4.0, y - 5.0, 22.0, 10.0,
+            c.text(&format!("curve.y.{}", duty), BOT_RIGHT_X + 2.0, y - 5.0, 20.0, 10.0,
                 &format!("{}%", duty), 8.5, p.muted, true, Align2::RIGHT_CENTER);
         }
     }
@@ -127,7 +126,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
     if c.chip("curve.reset", x + 360.0, 555.0, 50.0, 24.0, "重置", false, None, None) {
         st.t2 = 60; st.d2 = 45; st.t3 = 85; st.d3 = 60; st.curve_dirty = false; st.log("曲线重置为均衡");
     }
-    if c.outlined_chip("curve.revert", x + 422.0, 555.0, 86.0, 24.0, "恢复初始") {
+    if c.outlined_chip("curve.revert", x + 422.0, 555.0, 64.0, 24.0, "恢复初始") {
         st.curve_dirty = false; st.curve_preset = 3;
         st.log("恢复初始曲线并交回 EC Auto");
         enqueue(worker, WriteKind::FanDefaults, 0, vec![], "fan-defaults");
@@ -154,5 +153,6 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
     c.text("gpu.mode.hint", x, 466.0, w, 28.0,
         "显卡模式是 pre-boot 暂存值，在线读回不反映暂存结果；本面板不会自动重启。", 10.5, p.muted, false, Align2::LEFT_CENTER);
 }
+
 
 

@@ -33,6 +33,12 @@ impl<'a> Canvas<'a> {
         let r = self.r(x, y, w, h);
         self.ui.painter().rect_filled(r, 8.0, fill.unwrap_or(self.pal.card));
         self.ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
+        if self.pal.dark {
+            self.ui.painter().line_segment(
+                [Pos2::new(r.min.x + 10.0, r.min.y + 0.5), Pos2::new(r.max.x - 10.0, r.min.y + 0.5)],
+                Stroke::new(0.8_f32, Color32::from_white_alpha(16)),
+            );
+        }
         r
     }
 
@@ -52,6 +58,19 @@ impl<'a> Canvas<'a> {
         self.ui.painter().text(pos, align, s, f, color);
         self.audit.push(name, r);
         r
+    }
+
+    /// 统一数值步进器：− 数值 +，按钮与数值等宽对齐
+    pub fn stepper(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num,
+                   value: &str, tip: &str) -> (bool, bool) {
+        let (x, y, w, h) = (x.n(), y.n(), w.n(), h.n());
+        let bw = 26.0_f32;
+        let gap = 6.0_f32;
+        let minus = self.chip(&format!("{}.minus", name), x, y, bw, h, "−", false, None, None);
+        self.text_tip(&format!("{}.value", name), x + bw + gap, y, w - 2.0 * (bw + gap), h,
+            value, 12.0, self.pal.text, true, Align2::CENTER_CENTER, tip);
+        let plus = self.chip(&format!("{}.plus", name), x + w - bw, y, bw, h, "+", false, None, None);
+        (minus, plus)
     }
 
     /// 文本 + hover 详情（长解释/长路径收进 Tooltip）
