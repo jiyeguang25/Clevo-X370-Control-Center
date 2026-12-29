@@ -148,19 +148,4 @@ impl HidLed {
         if ok { Ok(()) } else { Err("HidD_SetFeature 写入失败（灯无软件读回，请肉眼核对）".into()) }
     }
 
-    pub fn clear_color(&self) -> Result<(), String> {
-        self.write_report(&[0xCC, 0x00, 0x0C, 0, 0, 0, 0])
-    }
-
-    pub fn test_blink_white(&self) -> Result<(), String> {
-        self.clear_color()?;
-        self.write_report(&[0xCC, 0x01, 255, 255, 255, 10, 0])
-    }
-
-    pub fn report_from_led_frame(frame: &[u8]) -> Result<[u8; 7], String> {
-        if frame.len() != 7 { return Err("HID 帧长度必须为 7".into()); }
-        let mut r = [0u8; 7];
-        r.copy_from_slice(frame);
-        Ok(r)
-    }
 }

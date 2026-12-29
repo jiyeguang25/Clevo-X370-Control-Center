@@ -2,7 +2,7 @@
 use std::os::windows::process::CommandExt;
 
 use std::ffi::c_void;
-use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::ffi::OsStrExt;
 
 #[repr(C)]
 struct SystemPowerStatus {
@@ -159,13 +159,17 @@ unsafe extern "system" {
     fn SetMonitorBrightness(h: *mut c_void, brightness: u32) -> i32;
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Point { x: i32, y: i32 }
+
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn MonitorFromPoint(pt: (i32, i32), flags: u32) -> *mut c_void;
+    fn MonitorFromPoint(pt: Point, flags: u32) -> *mut c_void;
 }
 
 unsafe fn with_first_monitor<T>(f: impl FnOnce(*mut c_void) -> Option<T>) -> Option<T> {
-    let hm = MonitorFromPoint((0, 0), 1); // MONITOR_DEFAULTTOPRIMARY
+    let hm = MonitorFromPoint(Point { x: 0, y: 0 }, 1); // MONITOR_DEFAULTTOPRIMARY
     if hm.is_null() { return None; }
     let mut count = 4u32;
     let mut arr = [PhysicalMonitor { handle: std::ptr::null_mut(), desc: [0; 128] }; 4];
@@ -278,6 +282,7 @@ pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
 }
+
 
 
 

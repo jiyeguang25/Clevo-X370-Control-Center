@@ -8,10 +8,8 @@ use crate::core::dchu::Dchu;
 
 pub const WMI_CMD: i32 = 121;
 pub const SUB_FAN_MODE: u8 = 1;
-pub const SUB_FAN_OFFSET: u8 = 14;
 pub const SUB_POWER_MODE: u8 = 25;
 pub const SUB_LOAD_FAN_DEFAULTS: u8 = 34;
-pub const SUB_ANTI_DUST: u8 = 41;
 
 pub const CMD4_GPU_READ: u8 = 0x15;
 pub const CMD4_GPU_WRITE: u8 = 0x16;
@@ -174,10 +172,6 @@ pub fn stage_gpu_mode(dchu: &Dchu, vendor_mode: i32) -> Result<(), String> {
 }
 
 /// 读取 AppSettings page 2 的灯效镜像（唯一软件读回）。
-pub fn get_led_mirror(dchu: &Dchu) -> Vec<u8> {
-    dchu.read_app_settings(2, 0, 256)
-}
-
 /// 原厂 page2 模式状态字节表（kbled.ps1 $script:LedModes）
 const LED_STATUS_OFFSETS: &[usize] = &[0x21, 0x30, 0x34, 0x38, 0x3C, 0x40, 0x45, 0x4C];
 
@@ -237,3 +231,4 @@ pub fn patch_led_mirror(p2: &[u8], mode: &str, rgb: [u8; 3], bright: i32, speed:
     }
     p
 }
+

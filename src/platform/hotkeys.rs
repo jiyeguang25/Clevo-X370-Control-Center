@@ -59,7 +59,6 @@ extern "system" fn hook_proc(n_code: i32, w_param: usize, l_param: isize) -> isi
 }
 
 pub struct GlobalHotkeys {
-    tx: Sender<TrayAction>,
     thread_id: u32,
     handle: Option<std::thread::JoinHandle<()>>,
 }
@@ -94,10 +93,9 @@ impl GlobalHotkeys {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         if tid == 0 { return Err("热键线程启动失败".into()); }
-        Ok((Self { tx, thread_id: tid, handle: Some(handle) }, rx))
+        Ok((Self { thread_id: tid, handle: Some(handle) }, rx))
     }
 
-    pub fn sender(&self) -> Sender<TrayAction> { self.tx.clone() }
 }
 
 impl Drop for GlobalHotkeys {
@@ -106,4 +104,5 @@ impl Drop for GlobalHotkeys {
         if let Some(h) = self.handle.take() { let _ = h.join(); }
     }
 }
+
 

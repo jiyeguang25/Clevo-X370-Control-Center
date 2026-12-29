@@ -1,8 +1,8 @@
 //! 子进程统一隐藏（CREATE_NO_WINDOW）与 CLI 控制台输出（GUI 子系统下直写 CONOUT$）。
 
 use std::ffi::c_void;
-use std::os::windows::process::CommandExt;
-use std::process::Command;
+
+
 
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
 const GENERIC_READ: u32 = 0x80000000;
@@ -16,10 +16,6 @@ unsafe extern "system" {
     fn CreateFileW(name: *const u16, desired: u32, share: u32, sec: *mut c_void,
         disp: u32, flags: u32, tmpl: *mut c_void) -> *mut c_void;
     fn WriteFile(h: *mut c_void, buf: *const u8, len: u32, written: *mut u32, overlapped: *mut c_void) -> i32;
-}
-
-pub fn hidden(cmd: &mut Command) -> &mut Command {
-    cmd.creation_flags(CREATE_NO_WINDOW)
 }
 
 static CONOUT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -67,4 +63,5 @@ macro_rules! cli_println {
         $crate::core::process::write_out(&format!("{}\n", format_args!($($t)*)))
     };
 }
+
 

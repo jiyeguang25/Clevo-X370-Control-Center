@@ -17,7 +17,6 @@ pub struct Palette {
     pub accent_orange: Color32,
     pub accent_soft: Color32,
     pub good: Color32,
-    pub warn: Color32,
     pub bad: Color32,
     pub dark: bool,
 }
@@ -38,7 +37,6 @@ impl Palette {
             accent_orange: from_hex(0xF0B252),
             accent_soft: from_hex(0x3A2E5C),
             good: from_hex(0x6EE38C),
-            warn: from_hex(0xF0B252),
             bad: from_hex(0xFF6B7A),
             dark: true,
         }
@@ -59,7 +57,6 @@ impl Palette {
             accent_orange: from_hex(0xC67C10),
             accent_soft: from_hex(0xE3D8FA),
             good: from_hex(0x1B9A58),
-            warn: from_hex(0xC67C10),
             bad: from_hex(0xC9364B),
             dark: false,
         }
@@ -126,4 +123,5 @@ pub fn ellipsis_middle(s: &str, max_chars: usize) -> String {
     out.extend(chars[chars.len() - tail..].iter());
     out
 }
+
 

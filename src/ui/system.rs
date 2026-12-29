@@ -6,7 +6,7 @@ use crate::ui::canvas::Canvas;
 use crate::ui::main_state::MainState;
 use crate::ui::main_win::enqueue;
 use crate::core::worker::WriteKind;
-use crate::ui::theme::ellipsis_middle;
+
 
 const LX: f32 = 30.0;
 const LW: f32 = 435.0;
@@ -20,8 +20,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.batt.label", LX, 110, 36, 24, "电池", 11.5, p.text, false, Align2::LEFT_CENTER);
     c.bar("sys.batt.bar", LX + 38.0, 118, 140, 7, (batt / 100.0) as f32, p.accent_blue);
     c.text("sys.batt.pct", LX + 186.0, 110, 40, 24, &format!("{}%", batt.round()), 11.5, p.text, true, Align2::LEFT_CENTER);
-    c.text("sys.batt.ac", LX + 232.0, 110, 56, 24, "已接电源", 11.0, p.muted, false, Align2::LEFT_CENTER);
-    c.chip("sys.batt.badge", LX + 292.0, 110, 62, 24, "已接电源", true, Some(p.accent_soft), Some(p.good));
+    let ac_label = if snap.on_ac { "已接电源" } else { "电池供电" };
+    c.chip("sys.batt.badge", LX + 250.0, 110, 74, 24, ac_label, true, Some(p.accent_soft), Some(p.good));
 
     // 左列主卡
     c.panel(LX, 142.0, LW, 442.0, None);
@@ -75,10 +75,16 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         9.8, p.muted, false, Align2::LEFT_TOP);
     c.line(egui::Pos2::new(LX + 12.0, 414.0), egui::Pos2::new(LX + LW - 12.0, 414.0), p.border, 1.0);
 
-    c.text("sys.health.title", LX + 14.0, 424, 100, 22, "健康度 86.8%", 11.5, p.good, false, Align2::LEFT_CENTER);
-    c.text("sys.health.cap", LX + LW - 130.0, 424, 116, 22, "当前容量 63.3 Wh", 11.0, p.text, false, Align2::RIGHT_CENTER);
+    let health = if snap.health_pct > 0.0 { snap.health_pct } else { 86.8 };
+    let cap = if snap.battery_wh > 0.0 { snap.battery_wh } else { 63.3 };
+    c.text("sys.health.title", LX + 14.0, 424, 120, 22,
+        &format!("健康度 {:.1}%", health), 11.5, p.good, false, Align2::LEFT_CENTER);
+    c.text("sys.health.cap", LX + LW - 140.0, 424, 126, 22,
+        &format!("当前容量 {:.1} Wh", cap), 11.0, p.text, false, Align2::RIGHT_CENTER);
     c.text_tip("sys.health.adv1", LX + 14.0, 452, LW - 28.0, 18,
-        "· 现在 70%，上限 80%：到这个点就停充，属于正常，不用管", 10.5, p.text, false, Align2::LEFT_CENTER,
+        &format!("· 现在 {}%，上限 {}%：到这个点就停充，属于正常，不用管",
+            snap.battery_percent.unwrap_or(70.0).round(), st.charge_stop),
+        10.5, p.text, false, Align2::LEFT_CENTER,
         "本机不报循环次数，寿命按容量比（满充/设计）判断；设计 103056 mWh，满充 91352 mWh。");
 
     // 右上：9 ToggleSwitch
@@ -159,6 +165,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.about.os", RX + 14.0, 554, RW - 28.0, 16,
         "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
 }
+
 
 
 

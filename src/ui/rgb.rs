@@ -7,7 +7,7 @@ use crate::ui::canvas::Canvas;
 use crate::ui::main_state::MainState;
 use crate::ui::main_win::enqueue;
 use crate::core::worker::WriteKind;
-use crate::ui::theme::ellipsis_middle;
+
 
 const LX: f32 = 30.0;
 const LW: f32 = 435.0;
@@ -105,6 +105,9 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState) {
     if c.chip("rgb.swatch.custom", LX + 368.0, 190, 62, 26, "自定义", st.led_swatch == -2, None, None) {
         st.led_swatch = -2; st.log("自定义取色：用右侧 HSV 色盘选任意纯色");
     }
+    if st.led_swatch == -2 {
+        c.circle(Pos2::new(LX + 376.0, 203.0), 4.0, Color32::from_rgb(st.led_rgb[0], st.led_rgb[1], st.led_rgb[2]), Some(p.text));
+    }
     c.text_tip("rgb.color.hint", LX + 72.0, 222, LW - 86.0, 16,
         "预设色与右侧取色盘实时同步；自定义取色请点右侧 HSV 圆盘", 9.5, p.muted, false, Align2::LEFT_CENTER,
         "彩虹不是颜色值，走固件自己的调色板；自定义色从右侧 HSV 取色盘点/拖获得，立即写入 HID 帧。");
@@ -148,7 +151,7 @@ fn presets_panel(c: &mut Canvas, st: &mut MainState) {
     }
     c.text("rgb.presets.hint", LX + 94.0, 452, 320, 18, "预设直接下发 HID 帧；灯无软件读回，请肉眼核对", 10.0, p.muted, false, Align2::LEFT_CENTER);
     c.text_tip("rgb.proto.line1", LX + 14.0, 486, LW - 28.0, 20,
-        "ITE 829X HID 7 字节帧 · 灯无软件读回，请肉眼核对", 10.0, p.muted, false, Align2::LEFT_CENTER,
+        "ITE 829X HID 7 字节帧 · 亮度上限 10/10", 10.0, p.muted, false, Align2::LEFT_CENTER,
         "原厂 ITE 829X HID（048D:8910 / 0xFF89:0xCC），7 字节 feature report，亮度上限 10/10；写入后可从 AppSettings page2 镜像核对模式，颜色本身无软件读回。");
     if c.outlined_chip("rgb.reinject", LX + 14.0, 526, 108, 26, "重新注入灯效") {
         st.log("键盘灯已重新注入（从 settings.json / EC 镜像恢复）");
@@ -250,4 +253,5 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
         "灯色无软件读回，请肉眼核对", 9.5, p.muted, false, Align2::LEFT_CENTER,
         "原厂 ITE 829X HID 7 字节帧，亮度上限 10/10；模式可从 AppSettings page2 镜像核对，实际颜色请看一眼键盘。");
 }
+
 

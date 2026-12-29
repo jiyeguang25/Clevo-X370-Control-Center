@@ -12,7 +12,7 @@ pub const MINI_TITLE: &str = "ClevoHelper 性能监控";
 pub struct MiniApp {
     shared: SharedSnapshot,
     state: MiniState,
-    settings: Settings,
+
     last_opacity: i32,
     last_topmost: bool,
 }
@@ -26,11 +26,10 @@ impl MiniApp {
             fullscreen_only: settings.mini_fullscreen_only != 0,
             dark: settings.theme == "dark",
             exit: false,
-            drag_requested: false,
         };
         let last_opacity = state.opacity_pct;
         let last_topmost = state.topmost;
-        Self { shared, state, settings, last_opacity, last_topmost }
+        Self { shared, state, last_opacity, last_topmost }
     }
 }
 
@@ -62,4 +61,6 @@ pub fn configure_ctx(ctx: &egui::Context, settings: &Settings) {
     let pal = if settings.theme == "dark" { Palette::dark() } else { Palette::light() };
     pal.apply(ctx);
 }
+
+
 

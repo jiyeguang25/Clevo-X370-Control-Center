@@ -1,21 +1,19 @@
 //! 声明式自动规则引擎（默认关闭；冷却期 30s；所有动作经串行写队列）。
 
 use crossbeam_channel::Sender;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::core::telemetry::TelemetrySnapshot;
-use crate::core::worker::{LastWriteResult, WriteCommand, WriteKind};
+use crate::core::worker::{WriteCommand, WriteKind};
 
 pub struct WatcherEngine {
     tx: Sender<WriteCommand>,
-    last: Arc<Mutex<Option<LastWriteResult>>>,
     last_fired: std::collections::HashMap<String, Instant>,
 }
 
 impl WatcherEngine {
-    pub fn new(tx: Sender<WriteCommand>, last: Arc<Mutex<Option<LastWriteResult>>>) -> Self {
-        Self { tx, last, last_fired: std::collections::HashMap::new() }
+    pub fn new(tx: Sender<WriteCommand>) -> Self {
+        Self { tx, last_fired: std::collections::HashMap::new() }
     }
 
     /// 解析 settings.watchers 中的规则：[{"when":"cpu_temp>","value":90,"action":"boost"}]
@@ -49,4 +47,5 @@ impl WatcherEngine {
         }
     }
 }
+
 

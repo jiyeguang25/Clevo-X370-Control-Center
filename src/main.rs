@@ -133,15 +133,15 @@ fn main() {
         let _writer_lock = platform::instance::SingleInstance::acquire(r"Local\ClevoHelper.FuncTest");
         if _writer_lock.is_none() {
             crate::cli_println!("FAIL 已有 functional-test 正在写硬件，拒绝并发执行");
-            return std::process::exit(1);
+            std::process::exit(1);
         }
         if let Some(dll) = find_dchu_dll() {
             if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
-                return std::process::exit(core::selftest::run(Arc::new(dchu), args.iter().any(|a| a == "--apply")));
+                std::process::exit(core::selftest::run(Arc::new(dchu), args.iter().any(|a| a == "--apply")));
             }
         }
         crate::cli_println!("FAIL 无法加载 DCHU DLL");
-        return std::process::exit(1);
+        std::process::exit(1);
     }
 
     let single = platform::instance::SingleInstance::acquire(r"Local\ClevoHelper.Panel.Rust");
@@ -215,10 +215,9 @@ fn main() {
             fullscreen_only: settings.mini_fullscreen_only != 0,
             dark: settings.theme == "dark",
             exit: false,
-            drag_requested: false,
         };
         let mini_pos = Arc::new(Mutex::new(settings.mini_pos_x.zip(settings.mini_pos_y).map(|(x, y)| [x, y])));
-        let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender(), w.last_write.clone()));
+        let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender()));
         let app = ui::runtime::RuntimeApp {
             shared,
             main_state: Arc::new(Mutex::new(state)),
@@ -226,7 +225,7 @@ fn main() {
             settings,
             tray,
             worker,
-            hotkeys: hk,
+            _hotkeys: hk,
             hotkey_rx: hk_rx,
             watcher,
             mini_open: false,
@@ -259,6 +258,9 @@ fn check(name: &str, ok: bool) -> i32 {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
 }
+
+
+
 
 
 

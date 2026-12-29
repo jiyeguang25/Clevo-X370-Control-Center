@@ -200,6 +200,7 @@ fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot,
     c.text("dash.ram.pct", x + w - 52.0, y + 174.0, 40.0, 22.0,
         &format!("{}%", ram_pct.round() as i32), 11.0, p.accent_blue, true, Align2::RIGHT_CENTER);
 
+
     c.text("dash.disk.label", x + 12.0, y + 200.0, 48.0, 22.0, "存储", 11.0, p.text, false, Align2::LEFT_CENTER);
     c.text("dash.disk.name", x + 64.0, y + 200.0, w - 76.0, 22.0,
         "SAMSUNG MZVL21T0HCLR-00B00 954 GB", 9.5, p.muted, false, Align2::LEFT_CENTER);

@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 use super::dchu::Dchu;
 use super::hid_led::HidLed;
 use super::os;
-use super::protocol::{self, duty_pct_to_raw, SUB_ANTI_DUST, SUB_FAN_MODE, SUB_FAN_OFFSET, SUB_LOAD_FAN_DEFAULTS, SUB_POWER_MODE};
+use super::protocol::{self, duty_pct_to_raw, SUB_FAN_MODE, SUB_LOAD_FAN_DEFAULTS, SUB_POWER_MODE};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteKind {
     Power, Fan, Curve, Gpu, Led, LedMirror, FlexiCharger, Keyboard, PowerPlan,
-    Touchpad, NumLock, Brightness, FanOffset, FanDefaults, AntiDust,
+    Touchpad, NumLock, Brightness, FanDefaults,
     Boost, Restore, Diagnostic, ExportConfig, ImportConfig,
 }
 
@@ -119,24 +119,12 @@ fn execute(
             Ok(false) => mk(false, format!("风扇模式 {} 写回不一致", cmd.mode)),
             Err(e) => mk(false, e),
         },
-        WriteKind::FanOffset => {
-            let raw = duty_pct_to_raw(cmd.mode);
-            match protocol::write_wmi_mode(dchu, SUB_FAN_OFFSET, raw as i32, 4, 7) {
-                Ok(true) => mk(true, format!("风扇偏移 {}%（raw {}）读回一致", cmd.mode, raw)),
-                Ok(false) => mk(false, "风扇偏移写回不一致".into()),
-                Err(e) => mk(false, e),
-            }
-        }
         WriteKind::PowerPlan => match os::set_power_plan(cmd.mode) {
             Ok(()) => mk(true, format!("Windows 电源计划 → {}（powercfg 生效）", cmd.label)),
             Err(e) => mk(false, e),
         },
         WriteKind::FanDefaults => match dchu.set_data(121, &[0, 0, 0, SUB_LOAD_FAN_DEFAULTS]) {
             Ok(_) => mk(true, "已载入 EC 默认风扇表".into()),
-            Err(e) => mk(false, e),
-        },
-        WriteKind::AntiDust => match dchu.set_data(121, &[1, 0, 0, SUB_ANTI_DUST]) {
-            Ok(_) => mk(true, "已触发一键防尘".into()),
             Err(e) => mk(false, e),
         },
         WriteKind::Curve => {
@@ -295,8 +283,16 @@ fn execute(
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        // 进程退出兜底：强冷仍激活时先还原原风扇模式，再停队列线程
+        if *self.boost_active.lock().unwrap() {
+            let _ = self.tx.send(WriteCommand {
+                kind: WriteKind::Restore, mode: 0, frame: Vec::new(), label: "exit-restore".into(),
+            });
+            std::thread::sleep(Duration::from_millis(150));
+        }
         *self.stop.lock().unwrap() = true;
         if let Some(h) = self.handle.take() { let _ = h.join(); }
     }
 }
+
 

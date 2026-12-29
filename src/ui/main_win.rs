@@ -5,7 +5,7 @@ use std::os::windows::process::CommandExt;
 use egui::{Align2, Pos2};
 
 use crate::core::settings::Settings;
-use crate::core::telemetry::{SharedSnapshot, TelemetrySnapshot};
+use crate::core::telemetry::TelemetrySnapshot;
 use crate::core::worker::{WriteCommand, WriteKind, Worker};
 use std::sync::Arc;
 use crate::ui::audit::{Audit, AuditReport};
@@ -32,7 +32,8 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
     }
     // 标题栏
-    c.circle(Pos2::new(32.0, 26.0), 8.0, p.accent_blue, None);
+    let tex = crate::ui::assets::app_icon_texture(c.ui.ctx());
+    egui::Image::new((tex.id(), egui::vec2(16.0, 16.0))).paint_at(c.ui, c.r(24.0, 18.0, 16.0, 16.0));
     c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 18.0, p.text, false, Align2::LEFT_CENTER);
     c.chip("main.version", 160.0, 16, 42, 20, "v2.0", true, Some(p.accent), Some(p.accent_text));
     c.text("main.model", 212.0, 12, 140, 28, "X17 Pro Ma...", 12.0, p.muted, false, Align2::LEFT_CENTER);
@@ -81,30 +82,6 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         for (i, line) in st.status_log.iter().take(5).enumerate() {
             c.text(&format!("main.log.{}", i), 32.0, 476.0 + i as f32 * 22.0, 536.0, 20.0, line, 10.0, p.muted, false, Align2::LEFT_CENTER);
         }
-    }
-}
-
-pub struct MainApp {
-    pub shared: SharedSnapshot,
-    pub state: MainState,
-    pub settings: Settings,
-    pub audit: Option<Audit>,
-}
-
-impl eframe::App for MainApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let pal = if self.state.dark { Palette::dark() } else { Palette::light() };
-        pal.apply(ctx);
-        let snap = self.shared.lock().unwrap().clone();
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(pal.bg))
-            .show(ctx, |ui| {
-                let mut audit = self.audit.take().unwrap_or_else(|| Audit::new("runtime-main", MAIN_SIZE, ctx.pixels_per_point()));
-                let mut canvas = Canvas::new(ui, &pal, &mut audit);
-                paint_main(&mut canvas, &mut self.state, &snap, None);
-                self.audit = Some(audit);
-            });
-        ctx.request_repaint_after(std::time::Duration::from_millis(400));
     }
 }
 
@@ -249,6 +226,8 @@ impl eframe::App for OneMain {
         }
     }
 }
+
+
 
 
 

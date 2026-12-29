@@ -1,6 +1,6 @@
 //! 真实 4 节点风扇曲线（v7.1 列比重排）：右侧 ≥44px 安全边距，90°/60%、现在 94°C、100°/100% 标签避让。
 
-use egui::{Align2, Pos2, Sense};
+use egui::{Align2, Pos2};
 use std::sync::Arc;
 
 use crate::core::telemetry::TelemetrySnapshot;
@@ -155,47 +155,4 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
         "显卡模式是 pre-boot 暂存值，在线读回不反映暂存结果；本面板不会自动重启。", 10.5, p.muted, false, Align2::LEFT_CENTER);
 }
 
-pub fn storage_segment(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
-    let p = c.pal;
-    let x = BOT_RIGHT_X + 12.0;
-    let w = BOT_RIGHT_W - 24.0;
-    c.panel(x, 366.0, w, 44.0, None);
-    c.text("storage.ram.label", x + 12.0, 370.0, 56.0, 34.0, "内存", 12.0, p.text, false, Align2::LEFT_CENTER);
-    c.bar("storage.ram.bar", x + 76.0, 383.0, 160.0, 8.0, 0.47, p.accent);
-    let used = (32.0_f32 * 0.47).max((snap.total_ram_mb.saturating_sub(snap.ram_free_mb)) as f32 / 1024.0);
-    c.text("storage.ram.text", x + 246.0, 370.0, 180.0, 34.0,
-        &format!("已用 {:.1} / 31.8 GB", used), 11.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("storage.ram.pct", x + w - 48.0, 370.0, 36.0, 34.0, "47%", 12.0, p.accent_blue, true, Align2::RIGHT_CENTER);
 
-    c.panel(x, 416.0, w, 52.0, None);
-    c.text("storage.disk.label", x + 12.0, 420.0, 56.0, 20.0, "存储", 12.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("storage.disk.name", x + 160.0, 420.0, w - 172.0, 20.0,
-        "物理磁盘 1: SAMSUNG MZVL21T0HCLR-00B00 954 GB", 9.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("storage.disk.c", x + 12.0, 444.0, 76.0, 18.0, "C: Windows", 10.5, p.text, false, Align2::LEFT_CENTER);
-    c.bar("storage.disk.bar", x + 96.0, 448.0, 160.0, 8.0, 506.0 / 952.0, p.accent_blue);
-    c.text("storage.disk.size", x + 264.0, 444.0, 140.0, 18.0, "506 GB / 952 GB", 10.5, p.text, true, Align2::LEFT_CENTER);
-    c.text("storage.disk.pct", x + w - 48.0, 444.0, 36.0, 18.0, "53%", 11.0, p.accent_blue, true, Align2::RIGHT_CENTER);
-
-    c.panel(x, 474.0, w, 48.0, None);
-    c.text("storage.bright.label", x + 12.0, 478.0, 80.0, 38.0, "屏幕亮度", 12.0, p.text, false, Align2::LEFT_CENTER);
-    let sx = x + 108.0;
-    let sw = w - 200.0;
-    c.ui.painter().rect_filled(c.r(sx, 495.0, sw, 8.0), 4.0, p.card_alt);
-    c.ui.painter().rect_filled(c.r(sx, 495.0, sw * (st.brightness as f32 / 100.0), 8.0), 4.0, p.text);
-    let knob_x = sx + sw * (st.brightness as f32 / 100.0);
-    c.ui.painter().rect_filled(c.r(knob_x - 5.0, 489.0, 10.0, 20.0), 2.0, p.accent_text);
-    let r = c.r(sx, 487.0, sw, 24.0);
-    let drag = c.ui.interact(r, c.ui.id().with("storage.bright.slider"), Sense::drag());
-    if drag.dragged() {
-        if let Some(mx) = c.ui.input(|i| i.pointer.interact_pos()).map(|pt| pt.x) {
-            st.brightness = (((mx - sx) / sw) * 100.0).clamp(0.0, 100.0) as i32;
-        }
-    }
-    if drag.drag_stopped() {
-        enqueue(None, WriteKind::Brightness, st.brightness, vec![], "brightness-slider");
-        st.log(format!("屏幕亮度 → {}%（WMI 读回校验）", st.brightness));
-    }
-    c.audit.push("storage.bright.slider", r);
-    c.text("storage.bright.pct", x + w - 48.0, 478.0, 36.0, 38.0,
-        &format!("{}%", st.brightness), 12.0, p.text, true, Align2::RIGHT_CENTER);
-}

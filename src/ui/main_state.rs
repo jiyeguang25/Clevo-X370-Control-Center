@@ -109,7 +109,7 @@ impl MainState {
         if !self.curve_dirty && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
             let snap5 = |v: u8| -> i32 { ((v as i32 + 2) / 5 * 5).clamp(45, 95) };
             let pct = |v: u8| -> i32 { ((v as f64 / 255.0 * 100.0).round() as i32).clamp(20, 100) };
-            let mut t2 = snap5(snap.runtime_t[1]);
+            let t2 = snap5(snap.runtime_t[1]);
             let mut t3 = snap5(snap.runtime_t[2]);
             let d2 = (pct(snap.runtime_raw[1]) + 2) / 5 * 5;
             let d3 = ((pct(snap.runtime_raw[2]) + 2) / 5 * 5).max(d2);
@@ -206,3 +206,4 @@ pub const LED_KEY_IDS: &[u8] = &[
     0x80,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8D,0x8E,0x8F,0x90,0x91,0x92,0x93,
     0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF,0xB0,0xB1,0xB2,0xB3,
 ];
+

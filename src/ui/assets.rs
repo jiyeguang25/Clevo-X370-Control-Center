@@ -5,6 +5,17 @@ use egui::{Color32, ColorImage, Id, TextureHandle, TextureOptions, vec2};
 const AVATAR_PNG: &[u8] = include_bytes!("../../src/avatar.png");
 const APP_ICO: &[u8] = include_bytes!("../../src/app.ico");
 
+/// 内嵌原始 ClevoHelper 48×48 图标的 egui 纹理（按 Context 缓存）
+pub fn app_icon_texture(ctx: &egui::Context) -> TextureHandle {
+    let id = Id::new("clevo-app-ico-handle");
+    if let Some(tex) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) { return tex; }
+    let (rgba, w, h) = app_icon_rgba();
+    let img = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+    let tex = ctx.load_texture("clevo-app-ico", img, TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+    tex
+}
+
 /// 内嵌原始 ClevoHelper 48×48 图标，供托盘与主窗共用
 pub fn app_icon_rgba() -> (Vec<u8>, u32, u32) {
     let img = image::load_from_memory(APP_ICO)

@@ -25,7 +25,7 @@ pub struct RuntimeApp {
     pub settings: Settings,
     pub tray: Option<TrayHost>,
     pub worker: Option<Arc<Worker>>,
-    pub hotkeys: Option<GlobalHotkeys>,
+    pub _hotkeys: Option<GlobalHotkeys>,
     pub hotkey_rx: Option<crossbeam_channel::Receiver<TrayAction>>,
     pub watcher: Option<WatcherEngine>,
     pub mini_open: bool,
@@ -296,9 +296,6 @@ impl eframe::App for RuntimeApp {
                     let mut st = mini_state.lock().unwrap();
                     let mut audit = Audit::new("runtime-mini", st.layout.size(), vctx.pixels_per_point());
                     let out = paint_mini(vctx, &mut st, &snap, &pal_c, &mut audit);
-                    if out.drag_requested {
-                        vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                    }
                     if out.exit_clicked {
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                     }
@@ -317,3 +314,5 @@ impl eframe::App for RuntimeApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
 }
+
+
