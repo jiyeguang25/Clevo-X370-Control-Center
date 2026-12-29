@@ -107,3 +107,4 @@ impl ModelGuard {
         if self.allowed { Ok(()) } else { Err(format!("机型守卫拒绝写入：{}（只读监控仍可用）", self.reason)) }
     }
 }
+

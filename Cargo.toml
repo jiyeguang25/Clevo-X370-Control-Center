@@ -10,6 +10,7 @@ libloading = "0.8"
 crossbeam-channel = "0.5"
 egui = "0.32"
 eframe = { version = "0.32", default-features = false, features = ["glow", "default_fonts", "__screenshot"] }
+tray-icon = "0.20"
 
 [profile.release]
 opt-level = "z"

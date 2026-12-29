@@ -57,3 +57,4 @@ impl Settings {
         self.boost_watchdog_sec = self.boost_watchdog_sec.clamp(3, 600);
     }
 }
+

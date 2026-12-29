@@ -4,6 +4,8 @@ use egui::Align2;
 use crate::core::telemetry::TelemetrySnapshot;
 use crate::ui::canvas::Canvas;
 use crate::ui::main_state::MainState;
+use crate::ui::main_win::enqueue;
+use crate::core::worker::WriteKind;
 use crate::ui::theme::ellipsis_middle;
 
 const LX: f32 = 30.0;
@@ -30,7 +32,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         let tc = if active && i == 1 { Some(p.accent_text) } else { None };
         if c.chip(id, LX + 104.0 + i as f32 * 92.0, 150, 84, 32, label, active, fill, tc) {
             st.charge_mode = i as i32;
-            st.log(format!("电池充电模式：{}", label));
+            st.log(format!("电池充电模式：{}", label)); enqueue(None, WriteKind::Misc, 100 + i as i32, vec![], "charge-mode");
         }
     }
     c.text("sys.window.range", LX + LW - 130.0, 190, 118, 20,
@@ -42,7 +44,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.chip(&format!("sys.start.{}", v), LX + 108.0 + i as f32 * 42.0, 219, 36, 24,
             &v.to_string(), st.charge_start == *v, None, None) {
             st.charge_start = *v;
-            st.log(format!("充电窗口开始：{}%", v));
+            st.log(format!("充电窗口开始：{}%", v)); enqueue(None, WriteKind::Misc, st.charge_start, vec![], "charge-start");
         }
     }
     c.bar("sys.start.bar", LX + 78.0, 250, 260, 5, st.charge_start as f32 / 100.0, p.accent_blue);
@@ -52,7 +54,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.chip(&format!("sys.stop.{}", v), LX + 156.0 + i as f32 * 42.0, 265, 36, 24,
             &v.to_string(), st.charge_stop == *v, None, None) {
             st.charge_stop = *v;
-            st.log(format!("充电窗口停止：{}%", v));
+            st.log(format!("充电窗口停止：{}%", v)); enqueue(None, WriteKind::Misc, st.charge_stop, vec![], "charge-stop");
         }
     }
     c.text("sys.window.hint", LX + 60.0, 296, LW - 74.0, 22,
@@ -66,7 +68,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         10.5, p.muted, false, Align2::LEFT_CENTER);
     if c.chip("sys.trip.btn", LX + LW - 118.0, 334, 104, 30, "充到 100%", st.trip_charge, None, None) {
         st.trip_charge = !st.trip_charge;
-        st.log(if st.trip_charge { "旅途临时满充：已启用（充满后自动恢复）" } else { "旅途临时满充：已关闭" });
+        st.log(if st.trip_charge { "旅途临时满充：已启用（充满后自动恢复）" } else { "旅途临时满充：已关闭" }); enqueue(None, WriteKind::Misc, if st.trip_charge { 101 } else { 100 }, vec![], "trip-charge");
     }
     c.text("sys.trip.hint", LX + 14.0, 372, LW - 28.0, 34,
         "一次性不限制充电；充满 100%、拔电或重启后自动恢复原充电窗口（推荐 70% → 80%）",
@@ -89,7 +91,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         c.text(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 72, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 90.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
-            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
+            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" })); enqueue(None, WriteKind::Misc, 200 + *idx as i32, vec![], "sys-toggle");
         }
     }
     for (i, (label, idx)) in right.iter().enumerate() {
@@ -97,7 +99,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         c.text(&format!("sys.tog.{}.label", idx), RX + 232.0, y, 72, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 308.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
-            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
+            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" })); enqueue(None, WriteKind::Misc, 200 + *idx as i32, vec![], "sys-toggle");
         }
     }
 
@@ -136,4 +138,6 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.about.line3", RX + 14.0, 462, RW - 28.0, 22,
         "托盘双击=面板/速览 · 右键=电源/显卡/修复驱动/退出 · Alt+F4 真退出", 10.5, p.text, false, Align2::LEFT_CENTER);
 }
+
+
 

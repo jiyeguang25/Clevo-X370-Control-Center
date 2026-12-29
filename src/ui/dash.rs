@@ -1,10 +1,13 @@
 //! 仪表盘：CPU/GPU 核心卡、4 性能释放大卡、场景/自动切换、风扇/电源计划/刷新率、右侧三分段。
 
-use egui::{Align2, Color32, Pos2};
+use egui::{Align2, Pos2};
+use std::sync::Arc;
 
 use crate::core::telemetry::TelemetrySnapshot;
+use crate::core::worker::{WriteKind, Worker};
 use crate::ui::canvas::Canvas;
 use crate::ui::main_state::MainState;
+use crate::ui::main_win::enqueue;
 
 pub const LEFT_X: f32 = 30.0;
 pub const LEFT_W: f32 = 435.0;
@@ -21,17 +24,17 @@ fn fmt1(v: Option<f64>) -> String {
     format!("{:.1}", v.unwrap_or(0.0))
 }
 
-pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
+pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
     core_card(c, st, snap, true);
     core_card(c, st, snap, false);
-    fan_power_panel(c, st, snap);
-    power_profiles(c, st);
-    scenes(c, st);
+    fan_power_panel(c, st, snap, worker);
+    power_profiles(c, st, worker);
+    scenes(c, st, worker);
     c.panel(RIGHT_X, BOT_Y, RIGHT_W, BOT_H, None);
     segment_tabs(c, st);
     match st.dash_seg {
-        0 => super::curve::paint(c, st, snap),
-        1 => super::curve::gpu_segment(c, st),
+        0 => super::curve::paint(c, st, snap, worker),
+        1 => super::curve::gpu_segment(c, st, worker),
         _ => super::curve::storage_segment(c, st, snap),
     }
 }
@@ -75,17 +78,17 @@ fn core_card(c: &mut Canvas, _st: &mut MainState, snap: &TelemetrySnapshot, cpu:
         (duty.unwrap_or(0.0) / 100.0) as f32, p.accent_blue);
 }
 
-fn fan_power_panel(c: &mut Canvas, st: &mut MainState, _snap: &TelemetrySnapshot) {
+fn fan_power_panel(c: &mut Canvas, st: &mut MainState, _snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
     let (x, y, w, h) = (LEFT_X, 324.0, LEFT_W, BOT_H);
     let p = c.pal;
     c.panel(x, y, w, h, None);
     c.text("dash.fan.label", x + 14.0, y + 14.0, 44, 26, "风扇", 12.5, p.text, false, Align2::LEFT_CENTER);
     let mut bx = x + 70.0;
-    if c.chip("dash.fan.auto", bx, y + 10.0, 62, 32, "自动", st.fan_mode == 0, None, None) { st.fan_mode = 0; st.log("风扇：自动"); }
+    if c.chip("dash.fan.auto", bx, y + 10.0, 62, 32, "自动", st.fan_mode == 0, None, None) { st.fan_mode = 0; st.log("风扇：自动"); enqueue(worker, WriteKind::Fan, 0, vec![], "fan-auto"); }
     bx += 70.0;
-    if c.chip("dash.fan.max", bx, y + 10.0, 62, 32, "最大", st.fan_mode == 1, None, None) { st.fan_mode = 1; st.log("风扇：最大"); }
+    if c.chip("dash.fan.max", bx, y + 10.0, 62, 32, "最大", st.fan_mode == 1, None, None) { st.fan_mode = 1; st.log("风扇：最大"); enqueue(worker, WriteKind::Fan, 1, vec![], "fan-max"); }
     bx += 70.0;
-    if c.chip("dash.fan.custom", bx, y + 10.0, 78, 32, "自定义", st.fan_mode == 2, Some(p.accent_green), Some(p.accent_text)) { st.fan_mode = 2; st.log("风扇：自定义曲线"); }
+    if c.chip("dash.fan.custom", bx, y + 10.0, 78, 32, "自定义", st.fan_mode == 2, Some(p.accent_green), Some(p.accent_text)) { st.fan_mode = 2; st.log("风扇：自定义曲线"); enqueue(worker, WriteKind::Fan, 6, vec![], "fan-custom"); }
 
     c.text("dash.fan.health", x + 66.0, y + 50.0, 160, 18, "曲线正常（偏差 2.0%）", 11.0, p.good, false, Align2::LEFT_CENTER);
     // 健康条（绿色阶梯，非占位）
@@ -98,14 +101,14 @@ fn fan_power_panel(c: &mut Canvas, st: &mut MainState, _snap: &TelemetrySnapshot
     c.text("dash.plan.label", x + 14.0, y + 96.0, 80, 22, "电源与显示", 12.0, p.text, false, Align2::LEFT_CENTER);
     let mut px = x + 100.0;
     for (id, label, mode) in [("dash.plan.0", "节能", 0), ("dash.plan.1", "平衡", 1), ("dash.plan.2", "高性能", 2)] {
-        if c.chip(id, px, y + 88.0, 62, 30, label, st.power_plan == mode, None, None) { st.power_plan = mode; st.log(format!("电源计划：{}", label)); }
+        if c.chip(id, px, y + 88.0, 62, 30, label, st.power_plan == mode, None, None) { st.power_plan = mode; st.log(format!("电源计划：{}", label)); enqueue(worker, WriteKind::Misc, mode, vec![], "power-plan"); }
         px += 70.0;
     }
     c.text("dash.refresh", x + 14.0, y + 128.0, 400, 24,
         &format!("刷新率 {} Hz  ·  2560×1440", st.refresh_hz), 11.0, p.text, false, Align2::LEFT_CENTER);
 }
 
-fn power_profiles(c: &mut Canvas, st: &mut MainState) {
+fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {
     let (x, y, w, h) = (RIGHT_X, TOP_Y, RIGHT_W, 112.0);
     let p = c.pal;
     c.panel(x, y, w, h, None);
@@ -122,7 +125,7 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState) {
         let active = st.power_mode == *mode;
         let r = c.r(cx, y + 30.0, cw, 70);
         c.ui.painter().rect_filled(r, 8.0, if active { p.accent } else { p.card_alt });
-        c.ui.painter().rect_stroke(r, 8.0, egui::Stroke::new(1.0, if active { p.accent } else { p.border }), egui::StrokeKind::Inside);
+        c.ui.painter().rect_stroke(r, 8.0, egui::Stroke::new(1.0_f32, if active { p.accent } else { p.border }), egui::StrokeKind::Inside);
         let tc = if active { p.accent_text } else { p.text };
         let sc = if active { p.accent_text } else { p.muted };
         let mut lines = title.split('\n');
@@ -138,16 +141,22 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState) {
         if c.ui.interact(r, c.ui.id().with(id), egui::Sense::click()).clicked() {
             st.power_mode = *mode;
             st.log(format!("性能释放模式：{}", l2));
+            enqueue(worker, WriteKind::Power, *mode, vec![], "power-profile");
         }
     }
 }
 
-fn scenes(c: &mut Canvas, st: &mut MainState) {
+fn scenes(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {
     let p = c.pal;
     c.text("dash.scene.title", RIGHT_X + 2.0, 232, 60, 24, "场景", 12.0, p.text, false, Align2::LEFT_CENTER);
     let mut sx = RIGHT_X + 62.0;
     for (id, label, v) in [("dash.scene.0", "游戏", 0), ("dash.scene.1", "安静", 1), ("dash.scene.2", "省电", 2)] {
-        if c.chip(id, sx, 228, 64, 30, label, st.scene == v, None, None) { st.scene = v; st.log(format!("场景：{}", label)); }
+        if c.chip(id, sx, 228, 64, 30, label, st.scene == v, None, None) {
+            st.scene = v; st.log(format!("场景：{}", label));
+            let mode = match v { 0 => 2, 1 => 0, _ => 1 };
+            st.power_mode = mode;
+            enqueue(worker, WriteKind::Power, mode, vec![], "scene");
+        }
         sx += 72.0;
     }
     c.text("dash.scene.hint", RIGHT_X + 2.0, 264, RIGHT_W - 4.0, 18,

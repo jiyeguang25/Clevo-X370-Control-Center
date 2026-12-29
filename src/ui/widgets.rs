@@ -21,7 +21,7 @@ impl<'a> Painter<'a> {
         let bg = fill.unwrap_or(self.pal.card);
         let (rect, _) = self.ui.allocate_exact_size(vec2(w, h), Sense::hover());
         self.ui.painter().rect_filled(rect, 8.0, bg);
-        self.ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.0, self.pal.border), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
         rect
     }
 
@@ -53,7 +53,7 @@ impl<'a> Painter<'a> {
         let fill = if active { self.pal.accent } else { self.pal.card_alt };
         let stroke = if active { self.pal.accent } else { self.pal.border };
         self.ui.painter().rect_filled(r, 6.0, fill);
-        self.ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0_f32, stroke), egui::StrokeKind::Inside);
         let f = font(11.5, false);
         self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f,
@@ -79,7 +79,7 @@ impl<'a> Painter<'a> {
         let clicked = self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked();
         let bg = if on { self.pal.good } else { self.pal.card_alt };
         self.ui.painter().rect_filled(r, h * 0.5, bg);
-        self.ui.painter().rect_stroke(r, h * 0.5, Stroke::new(1.0, self.pal.border), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(r, h * 0.5, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
         let rad = h * 0.5 - 2.0;
         let cx = if on { r.max.x - h * 0.5 } else { r.min.x + h * 0.5 };
         self.ui.painter().circle_filled(Pos2::new(cx, r.center().y), rad, Color32::from_gray(if self.pal.dark { 245 } else { 255 }));
@@ -105,3 +105,4 @@ impl<'a> Painter<'a> {
         self.audit.push(name, r);
     }
 }
+

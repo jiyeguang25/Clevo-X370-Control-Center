@@ -116,3 +116,4 @@ impl MainState {
         [0xCC, 0x01, rgb[0], rgb[1], rgb[2], (self.led_bright * 5).clamp(0, 10) as u8, 0x00]
     }
 }
+

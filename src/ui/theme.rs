@@ -71,15 +71,15 @@ impl Palette {
         visuals.panel_fill = self.bg;
         visuals.override_text_color = Some(self.text);
         visuals.widgets.noninteractive.bg_fill = self.card;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, self.border);
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, self.border);
         visuals.widgets.inactive.bg_fill = self.card_alt;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, self.border);
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, self.border);
         visuals.widgets.hovered.bg_fill = self.accent_soft;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, self.accent);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, self.accent);
         visuals.widgets.active.bg_fill = self.accent_soft;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.0, self.accent);
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, self.accent);
         visuals.selection.bg_fill = self.accent_soft;
-        visuals.selection.stroke = Stroke::new(1.0, self.accent);
+        visuals.selection.stroke = Stroke::new(1.0_f32, self.accent);
         ctx.set_visuals(visuals);
         ctx.style_mut(|s| {
             s.spacing.button_padding = egui::vec2(6.0, 3.0);
@@ -126,3 +126,4 @@ pub fn ellipsis_middle(s: &str, max_chars: usize) -> String {
     out.extend(chars[chars.len() - tail..].iter());
     out
 }
+

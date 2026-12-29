@@ -1,11 +1,14 @@
 //! 真实 4 节点风扇曲线 Canvas：右侧预留 ≥44px 给 100°/100% 标签，仅 T2.0/D2、T3.0/D3 可调。
 
-use egui::{Align2, Color32, Pos2, Sense};
+use egui::{Align2, Pos2, Sense};
+use std::sync::Arc;
 
 use crate::core::telemetry::TelemetrySnapshot;
+use crate::core::worker::{WriteKind, Worker};
 use crate::ui::canvas::Canvas;
 use crate::ui::dash::{RIGHT_W, RIGHT_X};
 use crate::ui::main_state::MainState;
+use crate::ui::main_win::enqueue;
 use crate::ui::theme::from_hex;
 
 const PX: f32 = 515.0;   // 40°C
@@ -37,7 +40,7 @@ fn node_row(c: &mut Canvas, st: &mut MainState, row: usize) {
     *dv = (*dv + dd).clamp(20, 100);
 }
 
-pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
+pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
     let p = c.pal;
     let grid = if p.dark { from_hex(0x303644) } else { from_hex(0xD4DCEA) };
     for &duty in &[0, 25, 50, 75, 100] {
@@ -106,13 +109,14 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     if c.chip("curve.apply", 700.0, 555.0, 48.0, 24.0, "应用", false, None, None) {
         st.curve_preset = 3;
         st.log(format!("曲线已提交写队列 T2={}°C/{}% T3={}°C/{}%", st.t2, st.d2, st.t3, st.d3));
+        enqueue(worker, WriteKind::Curve, 0, st.curve_frame(), "curve-custom");
     }
     if c.chip("curve.save", 754.0, 555.0, 48.0, 24.0, "另存", false, None, None) { st.log("曲线另存为自定义预设"); }
     if c.chip("curve.reset", 808.0, 555.0, 48.0, 24.0, "重置", false, None, None) { st.t2 = 60; st.d2 = 45; st.t3 = 85; st.d3 = 60; st.log("曲线重置为均衡"); }
     if c.outlined_chip("curve.revert", 862.0, 555.0, 72.0, 24.0, "恢复初始") { st.log("恢复初始曲线并交回 EC Auto"); }
 }
 
-pub fn gpu_segment(c: &mut Canvas, st: &mut MainState) {
+pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {
     let p = c.pal;
     c.panel(RIGHT_X + 12.0, 366.0, RIGHT_W - 24.0, 84.0, None);
     c.text("gpu.mode.label", RIGHT_X + 26.0, 376.0, 50.0, 30.0, "显卡", 12.0, p.text, false, Align2::LEFT_CENTER);
@@ -120,6 +124,7 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState) {
         if c.chip(id, RIGHT_X + 86.0 + i as f32 * 94.0, 376.0, 86.0, 30.0, label, st.gpu_mode == i as i32, None, None) {
             st.gpu_mode = i as i32;
             st.log(format!("显卡模式已暂存：{}（需重启生效，不会自动重启）", label));
+            enqueue(worker, WriteKind::Gpu, st.gpu_mode, vec![], "gpu-mode");
         }
     }
     let cur = ["当前 iGPU 核显", "当前 dGPU 独显", "当前动态切换"][st.gpu_mode.clamp(0, 2) as usize];
@@ -168,5 +173,4 @@ pub fn storage_segment(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnaps
     c.text("storage.bright.pct", x + w - 48.0, 478.0, 36.0, 38.0,
         &format!("{}%", st.brightness), 12.0, p.text, true, Align2::RIGHT_CENTER);
 }
-
 

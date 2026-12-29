@@ -72,3 +72,4 @@ pub fn foreground_is_fullscreen() -> bool {
         (r.right - r.left) >= w - 2 && (r.bottom - r.top) >= h - 2 && r.left <= 2 && r.top <= 2
     }
 }
+

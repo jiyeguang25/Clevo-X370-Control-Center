@@ -5,6 +5,8 @@ use egui::{Align2, Pos2};
 
 use crate::core::settings::Settings;
 use crate::core::telemetry::{SharedSnapshot, TelemetrySnapshot};
+use crate::core::worker::{WriteCommand, WriteKind, Worker};
+use std::sync::Arc;
 use crate::ui::audit::{Audit, AuditReport};
 use crate::ui::canvas::Canvas;
 use crate::ui::main_state::MainState;
@@ -12,7 +14,16 @@ use crate::ui::theme::{configure_fonts, Palette};
 
 pub const MAIN_SIZE: [f32; 2] = [980.0, 640.0];
 
-pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
+pub static UI_WORKER: std::sync::Mutex<Option<Arc<Worker>>> = std::sync::Mutex::new(None);
+
+pub fn enqueue(worker: Option<&Arc<Worker>>, kind: WriteKind, mode: i32, frame: Vec<u8>, label: &str) {
+    let w = worker.cloned().or_else(|| UI_WORKER.lock().unwrap().clone());
+    if let Some(w) = w {
+        let _ = w.enqueue(WriteCommand { kind, mode, frame, label: label.into() });
+    }
+}
+
+pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
     let p = c.pal;
     // 标题栏
     c.circle(Pos2::new(32.0, 26.0), 8.0, p.accent_blue, None);
@@ -40,7 +51,7 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) 
     }
 
     match st.tab {
-        0 => super::dash::paint(c, st, snap),
+        0 => super::dash::paint(c, st, snap, worker),
         1 => super::rgb::paint(c, st),
         _ => super::system::paint(c, st, snap),
     }
@@ -77,7 +88,7 @@ impl eframe::App for MainApp {
             .show(ctx, |ui| {
                 let mut audit = self.audit.take().unwrap_or_else(|| Audit::new("runtime-main", MAIN_SIZE, ctx.pixels_per_point()));
                 let mut canvas = Canvas::new(ui, &pal, &mut audit);
-                paint_main(&mut canvas, &mut self.state, &snap);
+                paint_main(&mut canvas, &mut self.state, &snap, None);
                 self.audit = Some(audit);
             });
         ctx.request_repaint_after(std::time::Duration::from_millis(400));
@@ -207,7 +218,7 @@ impl eframe::App for OneMain {
         audit.viewport = MAIN_SIZE;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.pal.bg)).show(ctx, |ui| {
             let mut canvas = Canvas::new(ui, &self.pal, &mut audit);
-            paint_main(&mut canvas, &mut self.state, &self.snap);
+            paint_main(&mut canvas, &mut self.state, &self.snap, None);
         });
         self.audit = audit;
         if !self.done {

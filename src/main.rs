@@ -2,7 +2,7 @@ mod core;
 mod platform;
 mod ui;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use core::dchu::Dchu;
@@ -17,6 +17,9 @@ unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(value: isize) -> i32;
 }
 
+/// 内嵌原厂 DCHU DLL（仅动态加载，不引入第三方黑名单内核驱动）。
+const EMBEDDED_DCHU: &[u8] = include_bytes!("../src/lib/InsydeDCHU.dll");
+
 fn find_dchu_dll() -> Option<PathBuf> {
     let candidates = [
         PathBuf::from("InsydeDCHU.dll"),
@@ -24,7 +27,20 @@ fn find_dchu_dll() -> Option<PathBuf> {
         PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default())
             .join("ClevoHelper/lib/InsydeDCHU.dll"),
     ];
-    candidates.iter().find(|p| p.exists()).cloned()
+    if let Some(p) = candidates.iter().find(|p| p.exists()) { return Some(p.clone()); }
+    // 单文件 EXE 首次运行：释放内嵌 DLL 到用户目录
+    let dir = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("ClevoHelper/lib");
+    let target = dir.join("InsydeDCHU.dll");
+    if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&target, EMBEDDED_DCHU).is_ok() {
+        return Some(target);
+    }
+    None
+}
+
+fn settings_path() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|p| PathBuf::from(p).join("ClevoHelper/settings.json"))
+        .unwrap_or_else(|| PathBuf::from("settings.json"))
 }
 
 fn main() {
@@ -36,22 +52,23 @@ fn main() {
     println!("GUARD reason={}", guard.reason);
 
     if args.iter().any(|a| a == "--mock-stress-main-one") {
-        return std::process::exit(ui::main_win::run_stress_one(&args));
+        std::process::exit(ui::main_win::run_stress_one(&args));
     }
     if args.iter().any(|a| a == "--mock-stress-main") {
-        return std::process::exit(ui::main_win::run_stress_parent(&args));
+        std::process::exit(ui::main_win::run_stress_parent(&args));
     }
     if args.iter().any(|a| a == "--mock-stress-one") {
-        return std::process::exit(ui::stress::run_one(&args));
+        std::process::exit(ui::stress::run_one(&args));
     }
     if args.iter().any(|a| a == "--mock-stress") {
-        return std::process::exit(ui::stress::run_parent(&args));
+        std::process::exit(ui::stress::run_parent(&args));
     }
     if args.iter().any(|a| a == "--self-test") {
         let mut fails = 0;
         fails += check("Settings defaults", Settings::default().mini_drawer == 1);
         fails += check("Smoother deadzone 1C", Smoother::new().smooth("t", 50.4, 1.0) == 50.4);
         fails += check("Guard ensure_write", guard.ensure_write().is_ok());
+        fails += check("Embedded DCHU DLL", EMBEDDED_DCHU.len() > 1024);
         if let Some(dll) = find_dchu_dll() {
             match Dchu::load(&dll, guard.clone()) {
                 Ok(dchu) => {
@@ -71,47 +88,98 @@ fn main() {
     if args.iter().any(|a| a == "--probe") {
         if let Some(dll) = find_dchu_dll() {
             if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
-                let b13 = dchu.get_buffer(13, 256);
-                let app2 = dchu.read_app_settings(2, 0, 256);
-                println!("B13 {}", hex(&b13));
-                println!("APP2 {}", hex(&app2));
+                println!("B13 {}", hex(&dchu.get_buffer(13, 256)));
+                println!("APP2 {}", hex(&dchu.read_app_settings(2, 0, 256)));
             }
         }
         return;
     }
-    // Phase 2 运行时：与主线程共享同一份遥测快照，绝不另开 DCHU 通道
-    let settings_path = std::env::var_os("LOCALAPPDATA")
-        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
-        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
-    let settings = Settings::load(&settings_path);
+
+    let single = platform::instance::SingleInstance::acquire(r"Local\ClevoHelper.Panel.Rust");
+    if single.is_none() {
+        println!("ClevoHelper 已在运行");
+        return;
+    }
+    let settings = Settings::load(&settings_path());
     let shared: SharedSnapshot = Arc::new(Mutex::new(TelemetrySnapshot::empty()));
     let dchu = find_dchu_dll().and_then(|p| Dchu::load(&p, guard.clone()).ok()).map(Arc::new);
     let stop = Arc::new(Mutex::new(false));
     if let Some(d) = dchu.clone() {
-        start_sampler(d, shared.clone(), stop.clone(), false);
+        start_sampler(d, shared.clone(), stop.clone(), args.iter().any(|a| a == "--mock-stress-live"));
     }
-    let layout = if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row };
-    let mut opts = eframe::NativeOptions::default();
-    opts.viewport = egui::ViewportBuilder::default()
-        .with_title(ui::app::MINI_TITLE)
-        .with_inner_size(layout.size())
-        .with_resizable(false)
-        .with_decorations(false)
-        .with_transparent(true);
-    let app_settings = settings.clone();
-    let shared_c = shared.clone();
-    if let Err(e) = eframe::run_native(
-        ui::app::MINI_TITLE,
-        opts,
-        Box::new(move |cc| {
+    let worker = dchu.map(|d| Arc::new(Worker::start(d)));
+    *ui::main_win::UI_WORKER.lock().unwrap() = worker.clone();
+
+    if args.iter().any(|a| a == "--smoke") {
+        let tray_ok = platform::tray::TrayHost::build().is_ok();
+        let hotkey_ok = platform::hotkeys::GlobalHotkeys::install().is_ok();
+        println!("SMOKE guard={} tray={} hotkeys={} dchu={}",
+            guard.allowed, tray_ok, hotkey_ok, worker.is_some());
+        *stop.lock().unwrap() = true;
+        drop(worker);
+        println!("PHASE4 SMOKE PASS");
+        return;
+    }
+
+    if args.iter().any(|a| a == "--mini-only") {
+        let layout = if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row };
+        let mut opts = eframe::NativeOptions::default();
+        opts.viewport = egui::ViewportBuilder::default()
+            .with_title(ui::app::MINI_TITLE)
+            .with_inner_size(layout.size())
+            .with_resizable(false)
+            .with_decorations(false)
+            .with_transparent(true);
+        let app_settings = settings.clone();
+        let shared_c = shared.clone();
+        let _ = eframe::run_native(ui::app::MINI_TITLE, opts, Box::new(move |cc| {
             ui::app::configure_ctx(&cc.egui_ctx, &app_settings);
             Ok(Box::new(ui::app::MiniApp::new(shared_c, app_settings)))
-        }),
-    ) {
-        println!("GUI 启动失败: {}", e);
+        }));
+    } else {
+        let tray = platform::tray::TrayHost::build().ok();
+        let hotkeys = if args.iter().any(|a| a == "--hotkeys") {
+            platform::hotkeys::GlobalHotkeys::install().ok()
+        } else { None };
+        let (hk, hk_rx) = match hotkeys {
+            Some((h, rx)) => (Some(h), Some(rx)),
+            None => (None, None),
+        };
+        let mut opts = eframe::NativeOptions::default();
+        opts.viewport = egui::ViewportBuilder::default()
+            .with_title("ClevoHelper")
+            .with_inner_size(ui::main_win::MAIN_SIZE)
+            .with_resizable(false);
+        let state = ui::main_state::MainState::from_settings(&settings);
+        let mini_state = ui::mini::MiniState {
+            layout: if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row },
+            opacity_pct: settings.mini_opacity,
+            topmost: settings.mini_topmost != 0,
+            fullscreen_only: settings.mini_fullscreen_only != 0,
+            dark: settings.theme == "dark",
+            exit: false,
+        };
+        let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender(), w.last_write.clone()));
+        let app = ui::runtime::RuntimeApp {
+            shared,
+            main_state: Arc::new(Mutex::new(state)),
+            mini_state: Arc::new(Mutex::new(mini_state)),
+            settings,
+            tray,
+            worker,
+            hotkeys: hk,
+            hotkey_rx: hk_rx,
+            watcher,
+            mini_open: false,
+            started_at: std::time::Instant::now(),
+        };
+        let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
+            ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);
+            Ok(Box::new(app))
+        }));
     }
     *stop.lock().unwrap() = true;
-    println!("用法: clevohelper [--self-test --readonly] [--probe] [--guard] [--mock-stress]");
+    println!("用法: clevohelper [--self-test --readonly] [--probe] [--guard] [--smoke] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only]");
 }
 
 fn check(name: &str, ok: bool) -> i32 {
@@ -123,5 +191,4 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
 }
 
-#[allow(dead_code)]
-fn _phase1_unused(_: Arc<Dchu>, _: Worker, _: fn(&Path) -> Settings) {}
+

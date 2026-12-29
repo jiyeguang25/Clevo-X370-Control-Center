@@ -71,3 +71,4 @@ impl Dchu {
         Ok(unsafe { (self.write_app)(page, offset, data.len() as i32, data.as_ptr()) })
     }
 }
+

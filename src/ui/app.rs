@@ -61,3 +61,4 @@ pub fn configure_ctx(ctx: &egui::Context, settings: &Settings) {
     let pal = if settings.theme == "dark" { Palette::dark() } else { Palette::light() };
     pal.apply(ctx);
 }
+

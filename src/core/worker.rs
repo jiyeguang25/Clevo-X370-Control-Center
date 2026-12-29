@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::dchu::Dchu;
+use super::hid_led::HidLed;
 
 #[derive(Debug, Clone)]
 pub enum WriteKind { Power, Fan, Curve, Gpu, Led, Misc, Boost, Restore }
@@ -74,6 +75,8 @@ impl Worker {
     pub fn enqueue(&self, cmd: WriteCommand) -> Result<(), String> {
         self.tx.send(cmd).map_err(|e| e.to_string())
     }
+
+    pub fn sender(&self) -> Sender<WriteCommand> { self.tx.clone() }
 }
 
 fn execute(
@@ -114,6 +117,12 @@ fn execute(
                 Err(e) => mk(false, e),
             }
         }
+        WriteKind::Led => match HidLed::report_from_led_frame(&cmd.frame)
+            .and_then(|report| HidLed::new(dchu.guard.clone()).write_report(&report))
+        {
+            Ok(()) => mk(true, format!("{} 已下发 HID 帧（灯无软件读回，请肉眼核对）", cmd.label)),
+            Err(e) => mk(false, e),
+        },
         WriteKind::Boost => {
             if cmd.mode == 1 {
                 *saved_fan = dchu.get_buffer(13, 32).get(17).copied().unwrap_or(0) as i32;
@@ -138,7 +147,15 @@ fn execute(
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        // 进程退出/崩溃兜底：强冷激活时立刻还原原风扇模式
+        if *self.boost_active.lock().unwrap() {
+            let _ = self.tx.send(WriteCommand {
+                kind: WriteKind::Restore, mode: 0, frame: Vec::new(), label: "exit-restore".into(),
+            });
+            std::thread::sleep(Duration::from_millis(120));
+        }
         *self.stop.lock().unwrap() = true;
         if let Some(h) = self.handle.take() { let _ = h.join(); }
     }
 }
+

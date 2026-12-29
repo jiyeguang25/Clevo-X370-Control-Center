@@ -72,7 +72,7 @@ fn draw_cell(
     name: &str, r: Rect, title: Option<&str>, lines: &[(String, f32, bool, Color32)],
 ) {
     ui.painter().rect_filled(r, 6.0, pal.card);
-    ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0_f32, pal.border), egui::StrokeKind::Inside);
     audit.push(name, r);
     let mut top = r.min.y;
     if let Some(t) = title {
@@ -105,7 +105,7 @@ fn draw_button(
     let stroke_col = if active { pal.accent } else { pal.border };
     let resp = ui.allocate_rect(r, Sense::click());
     ui.painter().rect_filled(r, 5.0, fill);
-    ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0, stroke_col), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Inside);
     let f = font(11.0, false);
     audit.check_text(name, label, f.clone(), r.width() - 4.0, ui.ctx());
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, if active { pal.accent } else { pal.text });
@@ -266,3 +266,4 @@ fn paint_column(
 pub fn color32_hex(rgb: u32) -> Color32 {
     crate::ui::theme::from_hex(rgb)
 }
+

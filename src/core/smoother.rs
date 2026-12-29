@@ -22,3 +22,4 @@ impl Smoother {
 }
 
 impl Default for Smoother { fn default() -> Self { Self::new() } }
+

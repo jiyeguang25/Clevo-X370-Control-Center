@@ -32,7 +32,7 @@ impl<'a> Canvas<'a> {
     pub fn panel(&mut self, x: impl Num, y: impl Num, w: impl Num, h: impl Num, fill: Option<Color32>) -> Rect {
         let r = self.r(x, y, w, h);
         self.ui.painter().rect_filled(r, 8.0, fill.unwrap_or(self.pal.card));
-        self.ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0, self.pal.border), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
         r
     }
 
@@ -60,7 +60,7 @@ impl<'a> Canvas<'a> {
         let bg = fill.unwrap_or_else(|| if active { self.pal.accent } else { self.pal.card_alt });
         let border = if active { bg } else { self.pal.border };
         self.ui.painter().rect_filled(r, 7.0, bg);
-        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0, border), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
         let f = font(12.0, false);
         self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
         let tc = text_color.unwrap_or_else(|| if active && fill.is_none() { self.pal.accent_text } else { self.pal.text });
@@ -72,7 +72,7 @@ impl<'a> Canvas<'a> {
     pub fn outlined_chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str) -> bool {
         let (r, w) = (self.r(x, y, w, h), w.n());
         self.ui.painter().rect_filled(r, 7.0, self.pal.card);
-        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0, self.pal.accent), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, self.pal.accent), egui::StrokeKind::Inside);
         let f = font(12.0, false);
         self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, self.pal.accent);
@@ -96,7 +96,7 @@ impl<'a> Canvas<'a> {
         let hh = h.n();
         let clicked = self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked();
         self.ui.painter().rect_filled(r, hh * 0.5, if on { self.pal.good } else { self.pal.card_alt });
-        self.ui.painter().rect_stroke(r, hh * 0.5, Stroke::new(1.0, self.pal.border), egui::StrokeKind::Inside);
+        self.ui.painter().rect_stroke(r, hh * 0.5, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
         let cx = if on { r.max.x - hh * 0.5 } else { r.min.x + hh * 0.5 };
         self.ui.painter().circle_filled(Pos2::new(cx, r.center().y), hh * 0.5 - 2.0,
             Color32::from_gray(if self.pal.dark { 248 } else { 255 }));
@@ -111,7 +111,8 @@ impl<'a> Canvas<'a> {
     pub fn circle(&mut self, c: Pos2, radius: f32, fill: Color32, stroke: Option<Color32>) {
         self.ui.painter().circle_filled(c, radius, fill);
         if let Some(s) = stroke {
-            self.ui.painter().circle_stroke(c, radius, Stroke::new(1.5, s));
+            self.ui.painter().circle_stroke(c, radius, Stroke::new(1.5_f32, s));
         }
     }
 }
+
