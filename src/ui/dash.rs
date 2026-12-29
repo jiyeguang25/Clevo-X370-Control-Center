@@ -42,10 +42,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
 fn core_card(c: &mut Canvas, _st: &mut MainState, snap: &TelemetrySnapshot, cpu: bool) {
     let (x, y, h) = (LEFT_X, if cpu { TOP_Y } else { 216.0 }, 98.0);
     let p = c.pal;
+    let tag = if cpu { "cpu" } else { "gpu" };
     c.panel(x, y, LEFT_W, h, None);
-    let title = if cpu { "CPU · i9-13900HX" } else { "GPU · RTX 4080 Laptop  ·  显卡模式 dGPU 独显" };
-    c.text(if cpu { "dash.cpu.title" } else { "dash.gpu.title" }, x + 12.0, y + 4.0, LEFT_W - 24.0, 16,
-        title, 11.5, p.muted, false, Align2::LEFT_CENTER);
 
     let temp = if cpu { snap.cpu_temp } else { snap.gpu_temp };
     let util = if cpu { snap.cpu_util } else { snap.gpu_util };
@@ -54,28 +52,52 @@ fn core_card(c: &mut Canvas, _st: &mut MainState, snap: &TelemetrySnapshot, cpu:
     let rpm = if cpu { snap.cpu_fan_rpm } else { snap.gpu_fan_rpm };
     let duty = if cpu { snap.cpu_fan_duty } else { snap.gpu_fan_duty };
     let tcol = if cpu { p.accent_blue } else { p.accent_green };
+    let dcol = if cpu { p.accent_blue } else { p.accent_green };
 
-    let cols = [x + 12.0, x + 155.0, x + 300.0];
-    let cw = 125.0;
-    c.text(if cpu { "dash.cpu.temp" } else { "dash.gpu.temp" }, cols[0], y + 22.0, cw, 30,
-        &format!("{}°C", fmt(temp, 2)), 26.0, tcol, true, Align2::LEFT_CENTER);
-    c.text(if cpu { "dash.cpu.mhz" } else { "dash.gpu.mhz" }, cols[1], y + 22.0, cw, 30,
-        &format!("{} MHz", fmt(mhz, 4)), 18.0, p.text, true, Align2::LEFT_CENTER);
-    c.text(if cpu { "dash.cpu.w" } else { "dash.gpu.w" }, cols[2], y + 22.0, cw, 30,
-        &format!("{} W", fmt(watts, 2)), 18.0, p.text, true, Align2::LEFT_CENTER);
+    // 顶部：色点 + 型号 + 右侧状态徽标
+    c.circle(Pos2::new(x + 15.0, y + 13.0), 3.5, tcol, None);
+    let title = if cpu { "CPU  ·  i9-13900HX" } else { "GPU  ·  RTX 4080 Laptop" };
+    c.text(&format!("dash.{}.title", tag), x + 24.0, y + 5.0, 250.0, 16.0,
+        title, 11.5, p.text, false, Align2::LEFT_CENTER);
+    let badge = if cpu { "i9 HX" } else { "dGPU 独显" };
+    c.text(&format!("dash.{}.badge", tag), x + LEFT_W - 100.0, y + 5.0, 88.0, 16.0,
+        badge, 10.0, p.muted, false, Align2::RIGHT_CENTER);
+    c.line(Pos2::new(x + 12.0, y + 24.0), Pos2::new(x + LEFT_W - 12.0, y + 24.0), p.border, 0.8);
 
-    c.text(if cpu { "dash.cpu.tlabel" } else { "dash.gpu.tlabel" }, cols[0], y + 54.0, 60, 14, "温度", 10.0, p.muted, false, Align2::LEFT_CENTER);
-    c.text(if cpu { "dash.cpu.mlabel" } else { "dash.gpu.mlabel" }, cols[1], y + 54.0, 80, 14, "核心频率", 10.0, p.muted, false, Align2::LEFT_CENTER);
-    c.text(if cpu { "dash.cpu.wlabel" } else { "dash.gpu.wlabel" }, cols[2], y + 54.0, 80, 14, if cpu { "封装功耗" } else { "功耗" }, 10.0, p.muted, false, Align2::LEFT_CENTER);
+    // 三列核心指标（等宽数字 + 固定宽度 + 左对齐，不跳动）
+    let cols = [x + 12.0, x + 155.0, x + 298.0];
+    c.line(Pos2::new(x + 146.0, y + 30.0), Pos2::new(x + 146.0, y + 68.0), p.border, 0.7);
+    c.line(Pos2::new(x + 289.0, y + 30.0), Pos2::new(x + 289.0, y + 68.0), p.border, 0.7);
 
-    c.text(if cpu { "dash.cpu.load" } else { "dash.gpu.load" }, cols[0], y + 72.0, 110, 16,
-        &format!("负载 {}%", fmt(util, 3)), 11.0, p.text, true, Align2::LEFT_CENTER);
-    c.text(if cpu { "dash.cpu.fan" } else { "dash.gpu.fan" }, cols[1], y + 72.0, 140, 16,
-        &format!("风扇 {} RPM", fmt(rpm, 5)), 11.0, p.text, true, Align2::LEFT_CENTER);
-    c.text(if cpu { "dash.cpu.duty" } else { "dash.gpu.duty" }, cols[2], y + 72.0, 48, 16,
-        &format!("{}%", fmt(duty, 3)), 11.0, p.text, true, Align2::LEFT_CENTER);
-    c.bar(if cpu { "dash.cpu.bar" } else { "dash.gpu.bar" }, cols[2] + 50.0, y + 77.0, 75, 5,
-        (duty.unwrap_or(0.0) / 100.0) as f32, p.accent_blue);
+    c.text(&format!("dash.{}.temp", tag), cols[0], y + 27.0, 125.0, 28.0,
+        &format!("{}°C", temp.unwrap_or(0.0).round() as i32), 24.0, tcol, true, Align2::LEFT_CENTER);
+    c.text(&format!("dash.{}.tlabel", tag), cols[0], y + 55.0, 60.0, 13.0,
+        "温度", 10.0, p.muted, false, Align2::LEFT_CENTER);
+    c.bar(&format!("dash.{}.tbar", tag), cols[0], y + 69.0, 112.0, 3.0,
+        (temp.unwrap_or(0.0) / 100.0) as f32, tcol);
+
+    c.text(&format!("dash.{}.mhz", tag), cols[1], y + 27.0, 125.0, 28.0,
+        &format!("{:.2} GHz", mhz.unwrap_or(0.0) / 1000.0), 19.0, p.text, true, Align2::LEFT_CENTER);
+    c.text(&format!("dash.{}.mlabel", tag), cols[1], y + 55.0, 80.0, 13.0,
+        "有效频率", 10.0, p.muted, false, Align2::LEFT_CENTER);
+
+    c.text(&format!("dash.{}.w", tag), cols[2], y + 27.0, 125.0, 28.0,
+        &format!("{:.1} W", watts.unwrap_or(0.0)), 19.0, p.text, true, Align2::LEFT_CENTER);
+    c.text(&format!("dash.{}.wlabel", tag), cols[2], y + 55.0, 80.0, 13.0,
+        if cpu { "封装功耗" } else { "显卡功耗" }, 10.0, p.muted, false, Align2::LEFT_CENTER);
+
+    // 底部细条：负载 + 风扇 RPM + 占空比
+    let by = y + 77.0;
+    c.text(&format!("dash.{}.load", tag), x + 12.0, by, 92.0, 15.0,
+        &format!("负载 {}%", util.unwrap_or(0.0).round() as i32), 10.5, p.text, true, Align2::LEFT_CENTER);
+    c.bar(&format!("dash.{}.ubar", tag), x + 108.0, by + 5.0, 38.0, 5.0,
+        (util.unwrap_or(0.0) / 100.0) as f32, tcol);
+    c.text(&format!("dash.{}.fan", tag), x + 158.0, by, 142.0, 15.0,
+        &format!("风扇 {} RPM", rpm.unwrap_or(0.0).round() as i32), 10.5, p.text, true, Align2::LEFT_CENTER);
+    c.text(&format!("dash.{}.duty", tag), x + 310.0, by, 42.0, 15.0,
+        &format!("{}%", duty.unwrap_or(0.0).round() as i32), 10.5, p.muted, true, Align2::RIGHT_CENTER);
+    c.bar(&format!("dash.{}.dbar", tag), x + 358.0, by + 5.0, 65.0, 5.0,
+        (duty.unwrap_or(0.0) / 100.0) as f32, dcol);
 }
 
 fn fan_power_panel(c: &mut Canvas, st: &mut MainState, _snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
@@ -115,36 +137,38 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker
     let (x, y, w, h) = (RIGHT_X, TOP_Y, RIGHT_W, 112.0);
     let p = c.pal;
     c.panel(x, y, w, h, None);
-    c.text("dash.profile.title", x + 12.0, y + 8.0, 300, 18, "性能释放模式 · Power Profiles", 12.0, p.text, false, Align2::LEFT_CENTER);
+    c.text("dash.profile.title", x + 12.0, y + 8.0, 180.0, 18.0, "性能释放模式", 12.0, p.text, false, Align2::LEFT_CENTER);
+    c.text("dash.profile.en", x + w - 132.0, y + 8.0, 120.0, 18.0, "Power Profiles", 10.0, p.muted, false, Align2::RIGHT_CENTER);
     let profiles = [
-        ("dash.profile.1", "\n省电", "续航优先", 1),
-        ("dash.profile.0", "\n安静", "低噪音 · ~30W", 0),
-        ("dash.profile.3", "\n均衡", "性能·温度平衡", 3),
-        ("dash.profile.2", "⚡\n性能", "满血释放", 2),
+        ("dash.profile.1", "省电", "续航优先", 1),
+        ("dash.profile.0", "安静", "低噪音 · ~30W", 0),
+        ("dash.profile.3", "均衡", "性能·温度平衡", 3),
+        ("dash.profile.2", "性能", "满血释放", 2),
     ];
     let cw = 102.0;
     for (i, (id, title, sub, mode)) in profiles.iter().enumerate() {
         let cx = x + 12.0 + i as f32 * 110.0;
         let active = st.power_mode == *mode;
-        let r = c.r(cx, y + 30.0, cw, 70);
+        let r = c.r(cx, y + 30.0, cw, 70.0);
         c.ui.painter().rect_filled(r, 8.0, if active { p.accent } else { p.card_alt });
-        c.ui.painter().rect_stroke(r, 8.0, egui::Stroke::new(1.0_f32, if active { p.accent } else { p.border }), egui::StrokeKind::Inside);
+        c.ui.painter().rect_stroke(r, 8.0, egui::Stroke::new(if active { 1.5_f32 } else { 1.0_f32 },
+            if active { p.accent } else { p.border }), egui::StrokeKind::Inside);
+        if active {
+            c.ui.painter().rect_filled(c.r(cx + 14.0, y + 96.0, cw - 28.0, 2.5), 1.0, p.accent_soft);
+        }
         let tc = if active { p.accent_text } else { p.text };
         let sc = if active { p.accent_text } else { p.muted };
-        let mut lines = title.split('\n');
-        let l1 = lines.next().unwrap_or("");
-        let l2 = lines.next().unwrap_or("");
-        c.audit.check_text(id, l2, crate::ui::theme::font(14.0, false), cw - 6.0, c.ui.ctx());
-        c.ui.painter().text(Pos2::new(cx + cw * 0.5, y + 47.0), Align2::CENTER_CENTER,
-            format!("{} {}", l1, l2), crate::ui::theme::font(14.0, false), tc);
-        c.audit.check_text(&format!("{}.sub", id), sub, crate::ui::theme::font(10.5, false), cw - 6.0, c.ui.ctx());
-        c.ui.painter().text(Pos2::new(cx + cw * 0.5, y + 81.0), Align2::CENTER_CENTER,
-            *sub, crate::ui::theme::font(10.5, false), sc);
-        c.audit.push(id, r);
+        // 顶部小圆点：选中实心，未选空心
+        c.ui.painter().circle_filled(Pos2::new(cx + cw * 0.5, y + 41.0), 3.0,
+            if active { p.accent_text } else { p.border });
+        c.text(&format!("{}.title", id), cx + 4.0, y + 48.0, cw - 8.0, 20.0,
+            title, 14.0, tc, false, Align2::CENTER_CENTER);
+        c.text(&format!("{}.sub", id), cx + 4.0, y + 72.0, cw - 8.0, 16.0,
+            *sub, 10.0, sc, false, Align2::CENTER_CENTER);
         if c.ui.interact(r, c.ui.id().with(id), egui::Sense::click()).clicked() {
             st.power_mode = *mode;
-            st.log(format!("性能释放模式：{}", l2));
-            enqueue(worker, WriteKind::Power, *mode, vec![], "power-profile");
+            st.log(format!("性能释放模式：{}", title));
+            enqueue(worker, WriteKind::Power, *mode, vec![], title);
         }
     }
 }

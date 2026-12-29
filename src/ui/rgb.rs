@@ -145,9 +145,16 @@ fn presets_panel(c: &mut Canvas, st: &mut MainState) {
     c.text("rgb.proto.title", LX + 14.0, 478, 100, 18, "协议提示", 11.0, p.text, false, Align2::LEFT_CENTER);
     c.text("rgb.proto.line1", LX + 14.0, 500, LW - 28.0, 18,
         "原厂 ITE 829X HID 7 字节帧，亮度上限 10/10", 10.5, p.muted, false, Align2::LEFT_CENTER);
-    c.text("rgb.proto.line2", LX + 14.0, 522, LW - 28.0, 36,
+    c.text("rgb.proto.line2", LX + 14.0, 522, LW - 28.0, 24,
         &ellipsis_middle("灯本身无软件读回：写入后从 AppSettings 镜像核对，颜色是否正确请看一眼键盘。", 46),
         10.5, p.muted, false, Align2::LEFT_TOP);
+    if c.outlined_chip("rgb.reinject", LX + 14.0, 550, 108, 26, "重新注入灯效") {
+        st.log("键盘灯已重新注入（从 settings.json / EC 镜像恢复）");
+        enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-reinject");
+        enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
+    }
+    c.text("rgb.reinject.hint", LX + 130.0, 550, LW - 144.0, 26,
+        "断电/睡眠会自动熄灭，可点此手动唤醒或等待自动重注入", 9.5, p.muted, false, Align2::LEFT_CENTER);
 }
 
 fn hsv_panel(c: &mut Canvas, st: &mut MainState) {

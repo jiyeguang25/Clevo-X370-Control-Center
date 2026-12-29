@@ -190,11 +190,12 @@ fn execute(
         }
         WriteKind::LedMirror => {
             if cmd.frame.len() != 256 { return mk(false, "AppSettings 镜像必须 256 字节".into()); }
-            // 读-改-写：保留原厂页的其它字段，绝不写整页零
+            // 等 HID 帧触发的 EC 异步镜像更新落定，再读-改-写，避免被覆盖
+            std::thread::sleep(Duration::from_millis(200));
+            // 读-改-写：保留 0x00..0x1F 与 0x50..0xFF，完整覆盖原厂灯效区 0x20..0x4F
+            // （含全部模式状态字节 / Effect / Speed / Brightness / 颜色块）
             let mut page = dchu.read_app_settings(2, 0, 256);
-            for i in [0x20usize, 0x22, 0x23, 0x35, 0x36, 0x37, 0x42, 0x43, 0x44] {
-                page[i] = cmd.frame[i];
-            }
+            for i in 0x20usize..=0x4F { page[i] = cmd.frame[i]; }
             match dchu.write_app_settings(2, 0, &page) {
                 Ok(_) => mk(true, format!("{} 已写入 AppSettings 镜像（灯无软件读回）", cmd.label)),
                 Err(e) => mk(false, e),
@@ -298,3 +299,4 @@ impl Drop for Worker {
         if let Some(h) = self.handle.take() { let _ = h.join(); }
     }
 }
+

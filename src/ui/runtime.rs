@@ -32,9 +32,56 @@ pub struct RuntimeApp {
     pub started_at: std::time::Instant,
     pub last_write_at: Option<Instant>,
     pub last_settings_sig: u64,
+    pub led_injected: bool,
+    pub last_tick: Instant,
+    pub led_sig: u64,
 }
 
 impl RuntimeApp {
+    /// 把当前灯效配置注入真实 HID + 完整 page2 镜像（v1.1 启动/S3 唤醒重注入）
+    pub fn inject_led(&mut self, source: &str) {
+        let st = self.main_state.lock().unwrap();
+        let reports = st.led_reports(st.led_rgb);
+        let mirror = st.led_mirror_frame(&[]);
+        if let Some(w) = &self.worker {
+            let _ = w.enqueue(WriteCommand { kind: WriteKind::Led, mode: 0, frame: reports, label: "led-inject".into() });
+            let _ = w.enqueue(WriteCommand { kind: WriteKind::LedMirror, mode: 0, frame: mirror, label: "led-mirror".into() });
+        }
+        drop(st);
+        self.main_state.lock().unwrap().log(format!("键盘灯已注入（来源={}）· 芯片断电/睡眠唤醒会自动重注入", source));
+    }
+
+    /// 决定启动时注入哪套配置：settings.json → EC page2 镜像（彩虹判据）→ 不动
+    pub fn resolve_led_config(&mut self, snap_mirror: &[u8]) -> bool {
+        if let Some(cfg) = &self.settings.led {
+            if ["off", "static", "wave", "breath", "cycle"].contains(&cfg.mode.as_str()) {
+                self.main_state.lock().unwrap().apply_led_config(cfg);
+                return true;
+            }
+        }
+        if let Some(m) = crate::core::protocol::led_mode_from_mirror(snap_mirror) {
+            if ["off", "static", "wave", "breath", "cycle"].contains(&m.mode.as_str()) {
+                let offered = ["off", "static", "wave", "breath", "cycle"].iter().position(|&x| x == m.mode).unwrap_or(2);
+                let rainbow = matches!(m.mode.as_str(), "static" | "wave" | "breath")
+                    && m.rgb == [0, 0, 0];
+                let cfg = crate::core::settings::LedConfig {
+                    mode: m.mode,
+                    color: if rainbow { 0 } else { -2 },
+                    rainbow,
+                    use_custom: !rainbow,
+                    r: m.rgb[0], g: m.rgb[1], b: m.rgb[2],
+                    bright: ((m.bright / 4).clamp(0, 2)),
+                    speed: ((m.speed / 4).clamp(0, 2)),
+                };
+                self.main_state.lock().unwrap().apply_led_config(&cfg);
+                self.settings.led = Some(cfg);
+                let _ = offered;
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn handle_action(&mut self, action: TrayAction, ctx: &egui::Context) {
         match action {
             TrayAction::ShowMini => { self.mini_open = true; }
@@ -80,6 +127,27 @@ impl eframe::App for RuntimeApp {
         for a in actions { self.handle_action(a, ctx); }
 
         let snap = self.shared.lock().unwrap().clone();
+        let gap = self.last_tick.elapsed();
+        self.last_tick = Instant::now();
+        // S3 睡眠 / 休眠恢复看门狗（v1.1：停摆 ≥45s → 灯控芯片失忆，重新注入）
+        if gap >= std::time::Duration::from_secs(45) {
+            self.led_injected = false;
+            self.main_state.lock().unwrap().log(format!("RESUME: 系统停摆 {} 秒，重新注入键盘灯", gap.as_secs()));
+        }
+        if !self.led_injected && self.worker.is_some() && !snap.led_mirror.is_empty() {
+            let src = if self.settings.led.is_some() {
+                self.resolve_led_config(&snap.led_mirror);
+                "settings.json"
+            } else if self.resolve_led_config(&snap.led_mirror) {
+                "EC 镜像"
+            } else {
+                ""
+            };
+            if !src.is_empty() {
+                self.inject_led(src);
+            }
+            self.led_injected = true;
+        }
         if let Some(w) = &mut self.watcher {
             w.tick(self.settings.watcher_engine != 0, &snap, &self.settings.watchers);
         }
@@ -122,8 +190,15 @@ impl eframe::App for RuntimeApp {
                 | ((ms.topmost as u64) << 22)
                 | ((ms.fullscreen_only as u64) << 23)
                 | (((ms.layout == crate::ui::mini::MiniLayout::Column) as u64) << 24);
-            if sig != self.last_settings_sig {
+            let led_sig = st.led_mode as u64
+                | ((st.led_swatch as i64 + 4) as u64) << 8
+                | ((st.led_rgb[0] as u64) << 16) | ((st.led_rgb[1] as u64) << 24) | ((st.led_rgb[2] as u64) << 32)
+                | ((st.led_bright as u64) << 40) | ((st.led_speed as u64) << 44);
+            let led_changed = led_sig != self.led_sig;
+            if led_changed { self.led_sig = led_sig; }
+            if sig != self.last_settings_sig || led_changed {
                 self.last_settings_sig = sig;
+                if led_changed { self.settings.led = Some(st.led_config()); }
                 self.settings.theme = if st.dark { "dark" } else { "light" }.into();
                 self.settings.mini_opacity = ms.opacity_pct;
                 self.settings.mini_topmost = ms.topmost as i32;

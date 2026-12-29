@@ -204,6 +204,9 @@ fn main() {
             started_at: std::time::Instant::now(),
             last_write_at: None,
             last_settings_sig: 0,
+            led_injected: false,
+            last_tick: std::time::Instant::now(),
+            led_sig: 0,
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);

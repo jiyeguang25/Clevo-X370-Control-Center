@@ -177,3 +177,63 @@ pub fn stage_gpu_mode(dchu: &Dchu, vendor_mode: i32) -> Result<(), String> {
 pub fn get_led_mirror(dchu: &Dchu) -> Vec<u8> {
     dchu.read_app_settings(2, 0, 256)
 }
+
+/// 原厂 page2 模式状态字节表（kbled.ps1 $script:LedModes）
+const LED_STATUS_OFFSETS: &[usize] = &[0x21, 0x30, 0x34, 0x38, 0x3C, 0x40, 0x45, 0x4C];
+
+pub struct LedMirrorState {
+    pub mode: String,
+    pub rgb: [u8; 3],
+    pub speed: i32,
+    pub bright: i32,
+}
+
+/// 从 EC 镜像反推面板五模式（v1.1 规则），返回 mode / rgb / speed。
+pub fn led_mode_from_mirror(p2: &[u8]) -> Option<LedMirrorState> {
+    if p2.len() < 0x50 { return None; }
+    let mut mode = String::new();
+    let mut color_off = None;
+    for (name, off, co) in [
+        ("static", 0x21usize, None), ("wave", 0x40, Some(0x42usize)),
+        ("breath", 0x34, Some(0x35)), ("blink", 0x38, Some(0x39)),
+        ("ripple", 0x30, Some(0x31)), ("snake", 0x3C, Some(0x3D)),
+        ("scan", 0x45, Some(0x46)), ("random", 0x4C, Some(0x4D)),
+    ] {
+        if p2[off] == 1 { mode = name.into(); color_off = co; break; }
+    }
+    if mode.is_empty() && p2[0x20] == 3 { mode = "cycle".into(); }
+    if mode.is_empty() { return None; }
+    let rgb = color_off.map(|o| [p2[o], p2[o + 1], p2[o + 2]]).unwrap_or([0, 0, 0]);
+    Some(LedMirrorState {
+        mode, rgb,
+        speed: p2[0x22] as i32,
+        bright: p2[0x23] as i32,
+    })
+}
+
+/// 读-改-写完整原厂 page2 镜像：清掉所有模式状态字节，只点亮当前模式，
+/// 写 Effect(0x20)/Speed(0x22)/Brightness(0x23)/Color 块（v6.1 Save-LedModeToAppSettings）。
+pub fn patch_led_mirror(p2: &[u8], mode: &str, rgb: [u8; 3], bright: i32, speed: i32) -> Vec<u8> {
+    let mut p = if p2.len() == 256 { p2.to_vec() } else { vec![0u8; 256] };
+    for &o in LED_STATUS_OFFSETS { p[o] = 0; }
+    let (status_off, effect, color_off) = match mode {
+        "off" => (None, 0u8, None),
+        "static" => (Some(0x21usize), 0, None),
+        "wave" => (Some(0x40), 7, Some(0x42usize)),
+        "breath" => (Some(0x34), 1, Some(0x35)),
+        "blink" => (Some(0x38), 2, Some(0x39)),
+        "ripple" => (Some(0x30), 5, Some(0x31)),
+        "snake" => (Some(0x3C), 10, Some(0x3D)),
+        "scan" => (Some(0x45), 8, Some(0x46)),
+        "random" => (Some(0x4C), 9, Some(0x4D)),
+        _ => (None, 3, None), // cycle
+    };
+    if let Some(o) = status_off { p[o] = 1; }
+    p[0x20] = effect;
+    p[0x22] = speed.clamp(0, 10) as u8;
+    p[0x23] = bright.clamp(0, 10) as u8;
+    if let Some(o) = color_off {
+        p[o] = rgb[0]; p[o + 1] = rgb[1]; p[o + 2] = rgb[2];
+    }
+    p
+}

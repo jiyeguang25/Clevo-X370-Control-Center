@@ -55,7 +55,7 @@ impl Default for MainState {
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, refresh_hz: 240, gpu_mode: 1,
             t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, brightness: 63,
-            led_mode: 2, led_rgb: [0, 0, 0], led_saved: [0, 0, 0], led_swatch: 0,
+            led_mode: 2, led_rgb: [255, 255, 255], led_saved: [255, 255, 255], led_swatch: -1,
             led_dir: 0, led_bright: 1, led_speed: 1, test_blink_until: None,
             dev_toggles: [true, true, false, false, true],
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
@@ -69,7 +69,31 @@ impl MainState {
     pub fn from_settings(s: &Settings) -> Self {
         let mut st = Self::default();
         st.dark = s.theme == "dark";
+        if let Some(cfg) = &s.led {
+            st.apply_led_config(cfg);
+        }
         st
+    }
+
+    pub fn apply_led_config(&mut self, cfg: &crate::core::settings::LedConfig) {
+        self.led_mode = match cfg.mode.as_str() {
+            "off" => 0, "static" => 1, "wave" => 2, "breath" => 3, _ => 4,
+        };
+        if cfg.use_custom { self.led_rgb = [cfg.r, cfg.g, cfg.b]; }
+        self.led_swatch = if cfg.rainbow { -1 } else { cfg.color };
+        self.led_bright = cfg.bright.clamp(0, 2);
+        self.led_speed = cfg.speed.clamp(0, 2);
+    }
+
+    pub fn led_config(&self) -> crate::core::settings::LedConfig {
+        crate::core::settings::LedConfig {
+            mode: ["off", "static", "wave", "breath", "cycle"][self.led_mode.clamp(0, 4) as usize].into(),
+            color: self.led_swatch,
+            rainbow: self.led_swatch < 0,
+            use_custom: self.led_swatch == -2,
+            r: self.led_rgb[0], g: self.led_rgb[1], b: self.led_rgb[2],
+            bright: self.led_bright, speed: self.led_speed,
+        }
     }
 
     pub fn sync_from_snapshot(&mut self, snap: &TelemetrySnapshot) {
@@ -148,17 +172,12 @@ impl MainState {
         out
     }
 
-    /// AppSettings page 2 灯效镜像（原厂读回通道）：Effect=0x20, Speed=0x22, Bright=0x23
+    /// 完整原厂 AppSettings page 2 镜像（读-改-写，保留其它字节）
     pub fn led_mirror_frame(&self, base: &[u8]) -> Vec<u8> {
-        let mut p = if base.len() == 256 { base.to_vec() } else { vec![0u8; 256] };
-        let effect = [0u8, 0, 7, 1, 3][self.led_mode.clamp(0, 4) as usize];
-        p[0x20] = effect;
-        p[0x22] = [1u8, 5, 10][self.led_bright.clamp(0, 2) as usize];
-        p[0x23] = [2u8, 6, 10][self.led_bright.clamp(0, 2) as usize];
-        let [r, g, b] = self.led_rgb;
-        p[0x35] = r; p[0x36] = g; p[0x37] = b;
-        p[0x42] = r; p[0x43] = g; p[0x44] = b;
-        p
+        let mode = ["off", "static", "wave", "breath", "cycle"][self.led_mode.clamp(0, 4) as usize];
+        let bright = [2i32, 6, 10][self.led_bright.clamp(0, 2) as usize];
+        let speed = [1i32, 5, 10][self.led_speed.clamp(0, 2) as usize];
+        crate::core::protocol::patch_led_mirror(base, mode, self.led_rgb, bright, speed)
     }
 
     /// 2 秒白亮测试闪烁：ClearColor + 全键白（上层 2 秒后自动还原）
@@ -181,4 +200,3 @@ pub const LED_KEY_IDS: &[u8] = &[
     0x80,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8D,0x8E,0x8F,0x90,0x91,0x92,0x93,
     0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF,0xB0,0xB1,0xB2,0xB3,
 ];
-

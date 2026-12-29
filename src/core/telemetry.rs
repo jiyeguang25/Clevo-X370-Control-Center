@@ -26,7 +26,7 @@ pub struct TelemetrySnapshot {
     pub fan_offset: i32, pub turbo_fan: i32, pub ac_power_mode: i32,
     pub charger_enabled: bool, pub charger_start: i32, pub charger_stop: i32,
     pub charge_start_options: Vec<i32>, pub charge_stop_options: Vec<i32>,
-    pub gpu_supported_mask: i32, pub led_effect: i32,
+    pub gpu_supported_mask: i32, pub led_effect: i32, pub led_mirror: Vec<u8>,
     pub fn_lock: bool, pub win_key: bool, pub win_fn_swap: bool,
     pub touchpad_on: Option<bool>, pub numlock_on: bool,
     pub brightness: Option<i32>, pub health_pct: f64, pub battery_wh: f64,
@@ -45,7 +45,7 @@ impl TelemetrySnapshot {
             fan_offset: 0, turbo_fan: 0, ac_power_mode: 2,
             charger_enabled: true, charger_start: 70, charger_stop: 80,
             charge_start_options: vec![], charge_stop_options: vec![],
-            gpu_supported_mask: 0, led_effect: 0,
+            gpu_supported_mask: 0, led_effect: 0, led_mirror: vec![],
             fn_lock: false, win_key: true, win_fn_swap: false,
             touchpad_on: None, numlock_on: true,
             brightness: None, health_pct: 0.0, battery_wh: 0.0,
@@ -70,7 +70,7 @@ impl TelemetrySnapshot {
             charger_enabled: true, charger_start: 70, charger_stop: 80,
             charge_start_options: vec![40, 50, 60, 70, 80, 95],
             charge_stop_options: vec![60, 70, 80, 90, 100],
-            gpu_supported_mask: 0xF, led_effect: 7,
+            gpu_supported_mask: 0xF, led_effect: 7, led_mirror: vec![0u8; 256],
             fn_lock: false, win_key: true, win_fn_swap: false,
             touchpad_on: Some(true), numlock_on: true,
             brightness: Some(63), health_pct: 86.8, battery_wh: 63.3,
@@ -136,7 +136,7 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
         s.win_key = kb.win_key;
         s.win_fn_swap = kb.win_fn_swap;
     }
-    if p2.len() > 0x20 { s.led_effect = p2[0x20] as i32; }
+    if p2.len() > 0x20 { s.led_effect = p2[0x20] as i32; s.led_mirror = p2; }
 
     // block 13 运行时曲线（验证与显示用）
     let b13 = dchu.get_buffer(13, 256);
@@ -202,6 +202,7 @@ pub fn start_sampler(
         }
     })
 }
+
 
 
 
