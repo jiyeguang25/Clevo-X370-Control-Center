@@ -175,8 +175,10 @@ fn main() {
 
     if args.iter().any(|a| a == "--mini-only") {
         let layout = if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row };
+        let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba();
         let mut opts = eframe::NativeOptions::default();
         opts.viewport = egui::ViewportBuilder::default()
+            .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
             .with_title(ui::app::MINI_TITLE)
             .with_inner_size(layout.size())
             .with_resizable(false)
@@ -197,8 +199,10 @@ fn main() {
             Some((h, rx)) => (Some(h), Some(rx)),
             None => (None, None),
         };
+        let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba();
         let mut opts = eframe::NativeOptions::default();
         opts.viewport = egui::ViewportBuilder::default()
+            .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
             .with_title("ClevoHelper")
             .with_inner_size(ui::main_win::MAIN_SIZE)
             .with_resizable(false)

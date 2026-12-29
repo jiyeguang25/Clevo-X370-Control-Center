@@ -1,0 +1,109 @@
+=== 页内容宽 392 / 页框可用高 454（480-14-12）===
+
+---- TabState  内容总高 449 px / 454  （余 5 px） ----
+   1. V Border           h=   136  m=0,0,0,8      
+   2. V Border           h=   136  m=0,0,0,8      
+   3. V Border           h=  41.3  m=0,0,0,8      
+   4. V Border           h=  57.7  m=0,8,0,0      
+   5. V Border           h=    38  m=0,8,0,0      
+
+---- TabPerf  内容总高 431.3 px / 454  （余 22.7 px） ----
+   1. V Grid             h=  26.7  m=0,0,0,6      场景
+   2. V SceneHint        h=  15.3  m=66,0,0,8     点一下同时改电源、风扇、键盘灯、亮度（自定义曲线不受…
+   3. V Grid             h=  26.7  m=0,0,0,9      自动切换
+   4. V Grid             h=  26.7  m=0,0,0,10     电源
+   5. V GpuRow           h=  26.7  m=0,0,0,3      显卡
+   6. V Grid             h=  15.3  m=66,0,0,8     当前启动模式：dGPU 独显
+   7. V Grid             h=  26.7  m=0,0,0,4      风扇
+   8. V CurveHealth      h=  15.3  m=66,0,0,8     曲线 60℃→45% / 85℃→65%，两段都在安…
+   9. V Grid             h=  22.7  m=0,0,0,10     节点 2
+  10. V Grid             h=  22.7  m=0,0,0,10     节点 3
+  11. V RevertBtn        h=  28.7  m=0,10,0,0     恢复初始（电源·风扇·曲线·显卡·键盘灯）
+  12. V PerfProto        h=    14  m=0,8,0,0      · 电源 / 风扇 / 显卡 / 键盘灯显示的都是硬…
+  13. V PerfScene        h=    28  m=0,6,0,0      · 节点 1（40°C/28%）与节点 4（100°…
+  14. V RevertHint       h=    28  m=2,8,0,0      恢复初始：把电源、风扇、曲线、显卡、键盘灯改回本次开…
+
+---- TabKb  内容总高 441.3 px / 454  （余 12.7 px） ----
+   1. V Grid             h=  26.7  m=0,0,0,10     模式
+   2. V LedColorRow      h=    24  m=0,0,0,3      颜色
+   3. V LedColorHint     h=  15.3  m=66,0,0,8     
+   4. V LedDirRow        h=  26.7  m=0,0,0,9      方向
+   5. V Grid             h=  26.7  m=0,0,0,10     亮度
+   6. V Grid             h=  26.7  m=0,0,0,10     速度
+   7. V ColorWheelBox    h=   132  m=0,2,0,6      
+   8. V KbHint           h=  15.3  m=0,0,0,0      模式/颜色取自原厂逐键模块；灯色无软件读回，用 Ap…
+   9. V LedProto         h=    28  m=0,8,0,0      · 写入帧 CC 01 6C R G B 00（7 …
+  10. V LedScene         h=    28  m=0,6,0,0      · 场景「游戏 / 安静」会把灯色一起切过去；在本页…
+  11. V LedScope         h=    14  m=0,6,0,0      · 颜色只对 静态 / 呼吸 有效；波动与循环按方向…
+
+---- TabBatt  内容总高 452 px / 454  （余 2 px） ----
+   1. V Border           h=  35.3  m=0,0,0,12     
+   2. V Border           h= 101.3  m=0,0,0,12     
+   3. V Grid             h=  26.7  m=0,0,0,4      电池充电
+   4. V ChargerHint      h=  15.3  m=66,0,0,8     当前 70%–80%：插着也只在低于 70% 时充，…
+   5. V ChargerCustom    h=  70.3  m=0,0,0,0      
+   6. V Border           h=    58  m=0,6,0,0      
+   7. V Border           h=    97  m=0,6,0,0      
+
+---- TabMisc  内容总高 435 px / 454  （余 19 px） ----
+   1. V Grid             h=  26.7  m=0,0,0,9      触控板
+   2. V Grid             h=  26.7  m=0,0,0,9      Win 键
+   3. V Grid             h=  26.7  m=0,0,0,9      FnLock
+   4. V Grid             h=  26.7  m=0,0,0,9      Win/Fn
+   5. V Grid             h=  26.7  m=0,0,0,9      数字键盘
+   6. V Border           h=  58.7  m=0,6,0,10     
+   7. V Border           h= 147.3  m=0,0,0,4      
+   8. V MiscHint         h=  30.7  m=0,0,0,0      摄像头切换只有原厂 cc30wk.exe 一条路，本…
+
+---- TabSys  内容总高 446 px / 454  （余 8 px） ----
+   1. V Grid             h=  26.7  m=0,0,0,9      开机自启
+   2. V Grid             h=  26.7  m=0,0,0,9      收进托盘
+   3. V StackPanel       h=  23.3  m=0,8,0,0      
+   4. V AboutInfo        h= 113.3  m=0,0,0,0      
+   5. V Border           h= 112.7  m=0,10,0,0     
+   6. V Border           h=  97.3  m=0,10,0,0     
+   7. H AboutGuardWarn   h=     0  m=0,4,0,0      --
+   8. H AboutChannelWarn h=     0  m=0,8,0,0      ⚠ EC 通道当前读不到数据：温度/风扇/模式/键盘…
+
+---- TabAbout  内容总高 453 px / 454  （余 1 px） ----
+   1. V Border           h= 124.7  m=0,0,0,12     
+   2. V Border           h=   101  m=0,10,0,0     
+   3. V AboutFeatures    h=  61.3  m=0,4,0,0      功能：状态监控 · 电源模式 · 风扇曲线（可自定义…
+   4. V AboutProto       h=    28  m=0,8,0,0      写入一律经 SetDCHU_Data(121, {值…
+   5. V AboutNote        h=  61.3  m=0,8,0,0      原理：温度/风扇/模式/键盘灯都走原厂那条 Insy…
+   6. V AboutDisclaimer  h=  26.7  m=0,8,0,0      个人自用工具，与蓝天（Clevo）及其代工厂无关；所…
+
+=== 行内控件宽度（内容列宽 = 392 - 66 = 326）===
+  ChgStartRow    子项  6 个  行宽    234 px  （超 326 的溢出 -92 px）
+      每颗宽: 32 / 32 / 32 / 32 / 32 / 32
+  ChgStopRow     子项  5 个  行宽    195 px  （超 326 的溢出 -131 px）
+      每颗宽: 32 / 32 / 32 / 32 / 32
+  ChargerRow     子项  3 个  行宽    243 px  （超 326 的溢出 -83 px）
+      每颗宽: 74 / 74 / 74
+  ScenePillRow   子项  3 个  行宽    231 px  （超 326 的溢出 -95 px）
+      每颗宽: 70 / 70 / 70
+  PowerPillRow   子项  4 个  行宽    308 px  （超 326 的溢出 -18 px）
+      每颗宽: 70 / 70 / 70 / 70
+  GpuPillRow     子项  3 个  行宽    231 px  （超 326 的溢出 -95 px）
+      每颗宽: 70 / 70 / 70
+  FanPillRow     子项  3 个  行宽    231 px  （超 326 的溢出 -95 px）
+      每颗宽: 70 / 70 / 70
+  LedModeRow     子项  5 个  行宽    315 px  （超 326 的溢出 -11 px）
+      每颗宽: 56 / 56 / 56 / 56 / 56
+  LedDirPillRow  子项  4 个  行宽    252 px  （超 326 的溢出 -74 px）
+      每颗宽: 56 / 56 / 56 / 56
+  RgbBrightRow   子项  3 个  行宽    189 px  （超 326 的溢出 -137 px）
+      每颗宽: 56 / 56 / 56
+  LedSpeedRow    子项  3 个  行宽    189 px  （超 326 的溢出 -137 px）
+      每颗宽: 56 / 56 / 56
+
+=== 开关行（设备页）逐行高 ===
+  TpRow      h=  26.7 px
+  WkRow      h=  26.7 px
+  FlRow      h=  26.7 px
+  WsRow      h=  26.7 px
+  NlRow      h=  26.7 px
+  ScnARow    h=  26.7 px
+  AutoRow    h=  26.7 px
+  TrayRow    h=  26.7 px
+MEASURE-UX DONE

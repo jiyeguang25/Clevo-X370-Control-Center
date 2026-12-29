@@ -18,22 +18,19 @@ pub struct TrayHost {
 }
 
 fn make_icon() -> Icon {
-    let w = 32u32;
-    let mut rgba = Vec::with_capacity((w * w * 4) as usize);
-    for y in 0..w {
-        for x in 0..w {
-            let dx = x as f32 - 15.5;
-            let dy = y as f32 - 15.5;
-            let d = (dx * dx + dy * dy).sqrt();
-            let (r, g, b, a) = if d <= 14.0 {
-                if d <= 4.0 { (177, 139, 255, 255) }
-                else if d <= 8.0 { (14, 24, 40, 255) }
-                else { (56, 189, 248, 255) }
-            } else { (0, 0, 0, 0) };
-            rgba.extend_from_slice(&[r, g, b, a]);
+    let (rgba, w, h) = crate::ui::assets::app_icon_rgba();
+    Icon::from_rgba(rgba, w, h).unwrap_or_else(|_| {
+        // 极端情况回退到 32×32 蓝紫圆点
+        let mut rgba = Vec::with_capacity(32 * 32 * 4);
+        for y in 0..32u32 {
+            for x in 0..32u32 {
+                let d = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt();
+                let (r, g, b, a) = if d <= 14.0 { (56, 189, 248, 255) } else { (0, 0, 0, 0) };
+                rgba.extend_from_slice(&[r, g, b, a]);
+            }
         }
-    }
-    Icon::from_rgba(rgba, w, w).expect("托盘图标构造失败")
+        Icon::from_rgba(rgba, 32, 32).expect("托盘图标构造失败")
+    })
 }
 
 impl TrayHost {

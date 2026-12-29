@@ -1,0 +1,22 @@
+---- TabState: 可见 TextBlock 51 / 带字 18 / 可点 0 / 截断 15 / 换行 0
+      字号分布: 10px×6 11px×9 11.5px×1 12px×2
+      不截断也不换行的长文本 9 处: 无名(118px), 无名(118px), 无名(118px), 无名(118px), 无名(118px), 无名(118px), 无名(76px), 无名(354px), 无名(76px)
+---- TabPerf: 可见 TextBlock 54 / 带字 46 / 可点 26 / 截断 0 / 换行 4
+      字号分布: 10.5px×3 11px×10 12px×33
+      不截断也不换行的长文本 22 处: 无名(66px), Scn0T(70px), Scn1T(70px), Scn2T(70px), 无名(66px), 无名(107px), 无名(66px), Pwr0T(70px), Pwr1T(70px), Pwr2T(70px), Pwr3T(70px), 无名(66px), Gpu0T(70px), Gpu1T(70px), Gpu2T(70px), 无名(66px), Fan0T(70px), Fan1T(70px), Fan2T(70px), Ct2RowLabel(66px), Ct3RowLabel(66px), RevertBtnT(392px)
+---- TabKb: 可见 TextBlock 29 / 带字 26 / 可点 26 / 截断 0 / 换行 5
+      字号分布: 10px×1 10.5px×3 11px×2 12px×20
+      不截断也不换行的长文本 6 处: 无名(66px), LedColorLabel(66px), 无名(66px), LedDirHint(68px), 无名(66px), 无名(66px)
+---- TabBatt: 可见 TextBlock 52 / 带字 35 / 可点 16 / 截断 2 / 换行 1
+      字号分布: 10.5px×2 11px×16 12px×17
+      不截断也不换行的长文本 8 处: 无名(66px), Chg0T(74px), Chg1T(74px), Chg2T(74px), ChgStartLabel(66px), ChgStopLabel(66px), 无名(362px), 无名(362px)
+---- TabMisc: 可见 TextBlock 37 / 带字 29 / 可点 10 / 截断 8 / 换行 1
+      字号分布: 11px×10 12px×19
+      不截断也不换行的长文本 16 处: 无名(66px), 无名(94px), 无名(66px), 无名(91px), 无名(66px), 无名(75px), 无名(66px), 无名(113px), 无名(66px), 无名(74px), 无名(76px), 无名(76px), 无名(66px), 无名(66px), 无名(66px), 无名(66px)
+---- TabSys: 可见 TextBlock 30 / 带字 20 / 可点 5 / 截断 9 / 换行 2
+      字号分布: 11px×5 12px×15
+      不截断也不换行的长文本 14 处: 无名(66px), 无名(79px), 无名(66px), 无名(125px), 无名(66px), 无名(66px), 无名(66px), 无名(66px), 无名(66px), 无名(66px), 无名(66px), 无名(66px), 无名(66px), 无名(362px)
+---- TabAbout: 可见 TextBlock 12 / 带字 8 / 可点 0 / 截断 0 / 换行 8
+      字号分布: 10px×1 10.5px×5 11px×2
+      不截断也不换行的长文本 1 处: 无名(363px)
+MEASURE-UX3 DONE

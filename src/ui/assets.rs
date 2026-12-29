@@ -3,6 +3,16 @@
 use egui::{Color32, ColorImage, Id, TextureHandle, TextureOptions, vec2};
 
 const AVATAR_PNG: &[u8] = include_bytes!("../../src/avatar.png");
+const APP_ICO: &[u8] = include_bytes!("../../src/app.ico");
+
+/// 内嵌原始 ClevoHelper 48×48 图标，供托盘与主窗共用
+pub fn app_icon_rgba() -> (Vec<u8>, u32, u32) {
+    let img = image::load_from_memory(APP_ICO)
+        .map(|im| im.to_rgba8())
+        .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+    let (w, h) = img.dimensions();
+    (img.into_raw(), w, h)
+}
 
 /// 内嵌 128×128 极夜光头像（来自工作区 src/avatar.png），按 Context 缓存一次。
 pub fn avatar_texture(ctx: &egui::Context) -> TextureHandle {

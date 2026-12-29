@@ -93,3 +93,4 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 - [docs/RUST-RELEASE-CHECKLIST.md](docs/RUST-RELEASE-CHECKLIST.md) — 发布产物、SHA-256、回归命令、回滚
 - [docs/RUST-V7-REVIEW.md](docs/RUST-V7-REVIEW.md) — 硬件协议逐条与架构说明
 - [开发笔记.md](开发笔记.md) — PowerShell 时代协议权威与历史记录
+- [archive/README.md](archive/README.md) — 旧版截图、探针与规划文档归档（不参与 v2.0 构建）

@@ -272,7 +272,9 @@ impl eframe::App for RuntimeApp {
             let mini_pos = self.mini_pos.clone();
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
+            let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
             let mut builder = egui::ViewportBuilder::default()
+                .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
                 .with_title(crate::ui::app::MINI_TITLE)
                 .with_inner_size(layout.size())
                 .with_resizable(false)
