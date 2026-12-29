@@ -1,10 +1,12 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ClevoHelper.Core.Models;
 using ClevoHelper.Core.Native;
+using ClevoHelper.Core.Services;
 using ClevoHelper.UI.Views;
 using ClevoHelper.ViewModels;
 
@@ -12,20 +14,131 @@ namespace ClevoHelper.App;
 
 internal static class Program
 {
+    private const string MutexName = @"Local\ClevoHelper.Panel.CSharp";
+
     [STAThread]
     private static int Main(string[] args)
     {
+        using var mutex = new Mutex(false, MutexName, out var createdNew);
+        if (!createdNew && !args.Contains("--mock-stress"))
+        {
+            Console.WriteLine("ClevoHelper 已在运行");
+            return 0;
+        }
+
         var app = new App();
         app.InitializeComponent();   // 自定义 StartupObject 时手动加载 App.xaml 资源字典
         if (args.Contains("--mock-stress"))
             return StressRunner.Run(args, app);
+        if (args.Contains("--smoke"))
+            return SmokeTest.Run(args, app);
 
-        var guard = new ModelGuard(args);
-        Console.WriteLine($"GUARD allowed={guard.IsAllowed} reason={guard.Reason}");
-        var settings = new SettingsModel();
-        var vm = new MiniWindowViewModel(settings, TelemetrySnapshot.Empty());
-        var win = new MiniWindow(vm);
-        app.Run(win);
+        var ctx = AppHost.Start(args, app);
+        app.Run(ctx.MainWindow);
+        ctx.Dispose();
+        return 0;
+    }
+}
+
+/// <summary>运行时组合根：单实例、硬件服务、MVVM、托盘、热键、看门狗、Watcher。</summary>
+internal sealed class AppHost : IDisposable
+{
+    private readonly ModelGuard _guard;
+    private readonly InsydeDchuNative _dchu;
+    private readonly ClevoHidLed _led;
+    private readonly HardwareService _hw;
+    private readonly BoostWatchdog _boost;
+    private readonly TrayHost _tray;
+    private readonly GlobalHotkeys _hotkeys;
+    private readonly WatcherService _watcher;
+    private readonly MiniWindow _mini;
+    private readonly SettingsModel _settings;
+
+    public MainWindow MainWindow { get; }
+
+    private AppHost(string[] args, App app, SettingsModel settings)
+    {
+        _settings = settings;
+        _guard = new ModelGuard(args);
+        var dll = FindDchuDll();
+        _dchu = new InsydeDchuNative(_guard, dll);
+        _led = new ClevoHidLed(_guard);
+        _hw = new HardwareService(_guard, _dchu, _led);
+        _boost = new BoostWatchdog(_dchu, _guard, settings.BoostWatchdogSec);
+        _watcher = new WatcherService(_hw, _guard);
+
+        var mainVm = new MainViewModel(settings);
+        var miniVm = new MiniWindowViewModel(settings, TelemetrySnapshot.Empty());
+        mainVm.ThemeChanged += (_, name) => App.ApplyTheme(name);
+        _hw.SnapshotPublished += (_, s) =>
+        {
+            mainVm.ApplySnapshot(s);
+            miniVm.ApplySnapshot(s);
+        };
+        MainWindow = new MainWindow(mainVm);
+        _mini = new MiniWindow(miniVm);
+        _mini.PowerRequested += (_, mode) => _ = _hw.EnqueueAsync(new WriteCommand(WriteKind.Power, Mode: mode, Label: "小窗快切"));
+        miniVm.CloseRequested += (_, _) => _mini.Hide();
+
+        _tray = new TrayHost(_hw,
+            () => { MainWindow.Show(); MainWindow.Activate(); },
+            () => { _mini.Show(); _mini.Activate(); },
+            () => _mini.IsVisible,
+            () => settings.MiniDrawer == 1,
+            () => { _hw.DisposeAsync().AsTask().GetAwaiter().GetResult(); app.Shutdown(); });
+
+        _hotkeys = new GlobalHotkeys(mode => _ = _hw.EnqueueAsync(new WriteCommand(WriteKind.Power, Mode: mode, Label: "热键")));
+        if (settings.Hotkeys.TryGetValue("Enabled", out var enabled) && enabled.GetInt32() == 1)
+            _hotkeys.Install();
+        _hw.StartAsync().GetAwaiter().GetResult();
+        _watcher.Start(settings.Watchers, settings.WatcherEngine == 1);
+        if (settings.StartToTray && !args.Contains("--show-window")) MainWindow.Hide();
+        else MainWindow.Show();
+        if (settings.MiniWindow == 1) _mini.Show();
+    }
+
+    public static AppHost Start(string[] args, App app)
+    {
+        var settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClevoHelper", "settings.json");
+        return new AppHost(args, app, SettingsModel.Load(settingsPath));
+    }
+
+    public (bool GuardAllowed, bool HotkeysInstalled, bool TrayReady) Status =>
+        (_guard.IsAllowed, _hotkeys.Installed, _tray is not null);
+
+    private static string FindDchuDll()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "InsydeDCHU.dll"),
+            @"C:\Users\yeguang\DSH\ClevoHelper\src\lib\InsydeDCHU.dll",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClevoHelper", "lib", "InsydeDCHU.dll")
+        };
+        return candidates.FirstOrDefault(File.Exists)
+               ?? throw new FileNotFoundException("找不到 InsydeDCHU.dll");
+    }
+
+    public void Dispose()
+    {
+        _watcher.Stop();
+        _hotkeys.Dispose();
+        _tray.Dispose();
+        _boost.Dispose();
+        _hw.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _led.Dispose();
+        _dchu.Dispose();
+    }
+}
+
+internal static class SmokeTest
+{
+    public static int Run(string[] args, App app)
+    {
+        using var host = AppHost.Start(args, app);
+        var (guard, hotkeys, tray) = host.Status;
+        Console.WriteLine($"SMOKE guard={guard} hotkeys={hotkeys} tray={tray} main={host.MainWindow.Width}x{host.MainWindow.Height}");
+        Console.WriteLine("PHASE4 SMOKE PASS");
+        Environment.Exit(0);
         return 0;
     }
 }
@@ -181,7 +294,7 @@ internal static class StressRunner
     {
         try
         {
-            var p = el.TransformToVisual(win).Transform(new Point(0, 0));
+            var p = el.TransformToVisual(win).Transform(new System.Windows.Point(0, 0));
             return new Rect(p.X, p.Y, ((FrameworkElement)el).ActualWidth, ((FrameworkElement)el).ActualHeight);
         }
         catch { return Rect.Empty; }

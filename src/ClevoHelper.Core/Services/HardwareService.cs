@@ -111,8 +111,10 @@ public sealed class HardwareService : IAsyncDisposable
     private async Task SampleLoopAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        while (await timer.WaitForNextTickAsync(ct))
+        while (true)
         {
+            try { if (!await timer.WaitForNextTickAsync(ct)) break; }
+            catch (OperationCanceledException) { break; }
             var raw = SampleRaw();
             var smooth = raw with
             {
