@@ -124,10 +124,10 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     // 右下：极夜光名片
     c.panel(RX, 340.0, RW, 244.0, None);
     let av = c.r(RX + 14.0, 352, 44, 44);
-    c.ui.painter().rect_filled(av, 22.0, p.accent_soft);
-    c.circle(egui::Pos2::new(av.center().x, av.center().y - 5.0), 8.0, p.accent, None);
-    c.ui.painter().rect_filled(c.r(av.center().x - 13.0, av.center().y + 5.0, 26, 16), 8.0, p.accent);
-    c.text("sys.about.avatar", av.min.x, av.min.y, av.width(), av.height(), "", 1.0, p.text, false, Align2::CENTER_CENTER);
+    let tex = crate::ui::assets::avatar_texture(c.ui.ctx());
+    egui::Image::new((tex.id(), egui::vec2(44.0, 44.0)))
+        .corner_radius(22.0)
+        .paint_at(c.ui, av);
     c.text("sys.about.title", RX + 68.0, 350, 90, 22, "极夜光", 14.0, p.text, false, Align2::LEFT_CENTER);
     c.text("sys.about.ver", RX + 68.0, 372, 160, 18, "ClevoHelper v7.0", 11.0, p.accent, false, Align2::LEFT_CENTER);
     c.text("sys.about.mail", RX + 68.0, 390, 220, 18, "yeguang225@outlook.com", 10.5, p.muted, false, Align2::LEFT_CENTER);

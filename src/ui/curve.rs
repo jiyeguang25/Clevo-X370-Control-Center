@@ -38,6 +38,7 @@ fn node_row(c: &mut Canvas, st: &mut MainState, row: usize) {
     let (tv, dv) = if row == 0 { (&mut st.t2, &mut st.d2) } else { (&mut st.t3, &mut st.d3) };
     *tv = (*tv + dt).clamp(45, 95);
     *dv = (*dv + dd).clamp(20, 100);
+    if dt != 0 || dd != 0 { st.curve_dirty = true; st.curve_preset = 3; }
 }
 
 pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
@@ -98,6 +99,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
     ].iter().enumerate() {
         if c.chip(id, 570.0 + i as f32 * 72.0, 523.0, 64.0, 26.0, label, st.curve_preset == i as i32, None, None) {
             st.t2 = *t2; st.d2 = *d2; st.t3 = *t3; st.d3 = *d3; st.curve_preset = i as i32;
+            st.curve_dirty = true;
             st.log(format!("曲线预设：{}（点应用写入 EC）", label));
         }
     }
@@ -113,7 +115,12 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
     }
     if c.chip("curve.save", 754.0, 555.0, 48.0, 24.0, "另存", false, None, None) { st.log("曲线另存为自定义预设"); }
     if c.chip("curve.reset", 808.0, 555.0, 48.0, 24.0, "重置", false, None, None) { st.t2 = 60; st.d2 = 45; st.t3 = 85; st.d3 = 60; st.log("曲线重置为均衡"); }
-    if c.outlined_chip("curve.revert", 862.0, 555.0, 72.0, 24.0, "恢复初始") { st.log("恢复初始曲线并交回 EC Auto"); }
+    if c.outlined_chip("curve.revert", 862.0, 555.0, 72.0, 24.0, "恢复初始") {
+        st.curve_dirty = false; st.curve_preset = 3;
+        st.log("恢复初始曲线并交回 EC Auto");
+        enqueue(worker, WriteKind::FanDefaults, 0, vec![], "fan-defaults");
+        enqueue(worker, WriteKind::Fan, 0, vec![], "fan-auto");
+    }
 }
 
 pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {

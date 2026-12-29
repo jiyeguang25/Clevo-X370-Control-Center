@@ -1,14 +1,14 @@
-//! 托盘监控小窗：横排 520×176 / 竖排 300×290（顶部强制两行），
-//! 复用 Arc<Mutex<TelemetrySnapshot>>，所有控件按显式矩形排布以保证 0 重叠/0 裁切。
+//! 托盘监控小窗（对齐 v6.1 06/07 截图）：横排 520×176 / 竖排 300×320。
+//! 复用 Arc<Mutex<TelemetrySnapshot>>；竖排顶部强制两行；支持拖动位置、横竖切换、透明度、仅全屏隐藏。
 
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, vec2};
 
 use crate::core::telemetry::TelemetrySnapshot;
 use crate::ui::audit::Audit;
-use crate::ui::theme::{ellipsis_middle, font, Palette};
+use crate::ui::theme::{font, Palette};
 
 pub const ROW_SIZE: [f32; 2] = [520.0, 176.0];
-pub const COLUMN_SIZE: [f32; 2] = [300.0, 290.0];
+pub const COLUMN_SIZE: [f32; 2] = [300.0, 320.0];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MiniLayout { Row, Column }
@@ -25,22 +25,19 @@ impl MiniLayout {
 #[derive(Debug, Clone)]
 pub struct MiniState {
     pub layout: MiniLayout,
-    pub opacity_pct: i32,      // 100 / 75 / 50 / 30
+    pub opacity_pct: i32,       // 100 / 75 / 50 / 30
     pub topmost: bool,
     pub fullscreen_only: bool,
     pub dark: bool,
     pub exit: bool,
+    pub drag_requested: bool,
 }
 
 impl Default for MiniState {
     fn default() -> Self {
         Self {
-            layout: MiniLayout::Row,
-            opacity_pct: 100,
-            topmost: true,
-            fullscreen_only: false,
-            dark: true,
-            exit: false,
+            layout: MiniLayout::Row, opacity_pct: 100, topmost: true,
+            fullscreen_only: false, dark: true, exit: false, drag_requested: false,
         }
     }
 }
@@ -61,6 +58,7 @@ impl MiniState {
 
 pub struct MiniUiOutcome {
     pub exit_clicked: bool,
+    pub drag_requested: bool,
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -78,9 +76,7 @@ fn draw_cell(
     if let Some(t) = title {
         let f = font(10.5, false);
         audit.check_text(&format!("{name}.title"), t, f.clone(), r.width() - 10.0, ui.ctx());
-        ui.painter().text(
-            Pos2::new(r.min.x + 6.0, top + 3.0), Align2::LEFT_TOP, t, f, pal.muted,
-        );
+        ui.painter().text(Pos2::new(r.min.x + 6.0, top + 3.0), Align2::LEFT_TOP, t, f, pal.muted);
         top += 16.0;
     }
     let avail = r.max.y - top;
@@ -104,6 +100,7 @@ fn draw_button(
     let fill = if active { pal.accent_soft } else { pal.card_alt };
     let stroke_col = if active { pal.accent } else { pal.border };
     let resp = ui.allocate_rect(r, Sense::click());
+    resp.clone().on_hover_text(label);
     ui.painter().rect_filled(r, 5.0, fill);
     ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Inside);
     let f = font(11.0, false);
@@ -113,38 +110,58 @@ fn draw_button(
     resp.clicked()
 }
 
-fn fmt_temp(v: Option<f64>) -> String {
-    format!("{:>6.1}°C", v.unwrap_or(0.0))
-}
-fn fmt_pct(v: Option<f64>) -> String {
-    format!("{:>5.1}%", v.unwrap_or(0.0))
-}
-fn fmt_watt(v: Option<f64>) -> String {
-    format!("{:>6.1} W", v.unwrap_or(0.0))
-}
-fn fmt_rpm(v: Option<f64>) -> String {
-    format!("{:>6.0} RPM", v.unwrap_or(0.0))
-}
+fn fmt_temp(v: Option<f64>) -> String { format!("{:>4.0} °C", v.unwrap_or(0.0)) }
+fn fmt_pct(v: Option<f64>) -> String { format!("{:>3.0}%", v.unwrap_or(0.0)) }
+fn fmt_watt(v: Option<f64>) -> String { format!("{}W", v.unwrap_or(0.0).round() as i32) }
+fn fmt_rpm(v: Option<f64>) -> String { format!("{}RPM", v.unwrap_or(0.0).round() as i32) }
 
 fn power_name(mode: i32) -> &'static str {
-    match mode { 1 => "☾ 省电", 0 => "◐ 安静", 3 => "✦ 均衡", _ => "⚡ 性能" }
+    match mode { 1 => "省电", 0 => "安静", 3 => "均衡", _ => "性能" }
+}
+fn fan_name(mode: i32) -> &'static str {
+    match mode { 0 => "自动", 1 => "最大", 6 => "自定义", _ => "自动" }
 }
 
-/// 绘制小窗；返回是否有按钮请求退出。
+fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect, out: &mut MiniUiOutcome) {
+    let resp = ui.allocate_rect(r, Sense::click() | Sense::drag());
+    resp.clone().on_hover_text("拖动调整小窗位置");
+    if resp.drag_started() { out.drag_requested = true; }
+    ui.painter().circle_filled(Pos2::new(r.min.x + 12.0, r.center().y), 4.0, pal.accent_blue);
+    let f = font(12.0, false);
+    audit.check_text("mini.title", "ClevoHelper · 性能监控", f.clone(), r.width() - 24.0, ui.ctx());
+    ui.painter().text(Pos2::new(r.min.x + 22.0, r.center().y), Align2::LEFT_CENTER,
+        "ClevoHelper · 性能监控", f, pal.text);
+    audit.push("mini.title", r);
+}
+
+fn power_pills(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, snap: &TelemetrySnapshot, y: f32, x0: f32, w: f32, gap: f32) {
+    let bw = (w - gap * 3.0) / 4.0;
+    for (i, (mode, label)) in [(1, "省电"), (0, "安静"), (3, "均衡"), (2, "性能")].iter().enumerate() {
+        let active = snap.power_mode == *mode;
+        let fill = if active { Some(pal.accent_orange) } else { None };
+        let tc = if active { Some(pal.accent_text) } else { None };
+        let _ = ui;
+        // 通过独立绘制保持与 chip 一致的审计
+        let r = rect(x0 + i as f32 * (bw + gap), y, bw, 24.0);
+        let f = font(11.0, false);
+        audit.check_text(&format!("mini.p{}", mode), label, f.clone(), bw - 4.0, ui.ctx());
+        ui.painter().rect_filled(r, 5.0, fill.unwrap_or(pal.card_alt));
+        ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0_f32, fill.unwrap_or(pal.border)), egui::StrokeKind::Inside);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc.unwrap_or(pal.text));
+        audit.push(&format!("mini.p{}", mode), r);
+    }
+}
+
 pub fn paint(
     ctx: &egui::Context, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit,
 ) -> MiniUiOutcome {
-    let mut outcome = MiniUiOutcome { exit_clicked: false };
-
+    let mut outcome = MiniUiOutcome { exit_clicked: false, drag_requested: false };
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(pal.bg))
         .show(ctx, |ui| {
-            let Rect { min: _, max: _ } = ui.available_rect_before_wrap();
-            match state.layout {
-                MiniLayout::Row => paint_row(ui, state, snap, pal, audit, &mut outcome),
-                MiniLayout::Column => paint_column(ui, state, snap, pal, audit, &mut outcome),
-            }
+            if state.layout == MiniLayout::Row { paint_row(ui, state, snap, pal, audit, &mut outcome); }
+            else { paint_column(ui, state, snap, pal, audit, &mut outcome); }
         });
     outcome
 }
@@ -153,117 +170,85 @@ fn paint_row(
     ui: &mut egui::Ui, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
-    // 顶栏：标题 / 电池 / 关闭
-    draw_cell(ui, audit, pal, "row.title", rect(4.0, 4.0, 300.0, 24.0), None,
-        &[("ClevoHelper · 性能监控".into(), 13.0, false, pal.text)]);
-    draw_cell(ui, audit, pal, "row.battery", rect(308.0, 4.0, 142.0, 24.0), None,
-        &[(format!("电池 {:>5.1}%", snap.battery_percent.unwrap_or(0.0)), 12.0, true, pal.good)]);
-    if draw_button(ui, audit, pal, "row.close", rect(454.0, 4.0, 62.0, 24.0), "关闭", false) {
-        out.exit_clicked = true;
-    }
+    title_bar(ui, audit, pal, rect(4.0, 4.0, 250.0, 24.0), out);
+    if draw_button(ui, audit, pal, "mini.vert", rect(274.0, 4.0, 44.0, 24.0), "竖排", false) { state.toggle_layout(); }
+    if draw_button(ui, audit, pal, "mini.top", rect(322.0, 4.0, 44.0, 24.0), "置顶", state.topmost) { state.topmost = !state.topmost; }
+    if draw_button(ui, audit, pal, "mini.fs", rect(370.0, 4.0, 44.0, 24.0), "全屏", state.fullscreen_only) { state.fullscreen_only = !state.fullscreen_only; }
+    if draw_button(ui, audit, pal, "mini.op", rect(418.0, 4.0, 48.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100) { state.cycle_opacity(); }
+    if draw_button(ui, audit, pal, "mini.close", rect(470.0, 4.0, 46.0, 24.0), "关闭", false) { out.exit_clicked = true; }
 
-    // 4 张指标卡（y=32..124），等宽右对齐固定宽度
-    let xs = [4.0_f32, 132.0, 260.0, 388.0];
-    let cards: [(&str, Vec<(String, f32, bool, Color32)>); 4] = [
-        ("row.cpu", vec![
-            (fmt_temp(snap.cpu_temp), 18.0, true, pal.accent),
-            (format!("负载 {}", fmt_pct(snap.cpu_util)), 10.5, true, pal.muted),
-        ]),
-        ("row.gpu", vec![
-            (fmt_temp(snap.gpu_temp), 18.0, true, pal.accent),
-            (format!("负载 {}", fmt_pct(snap.gpu_util)), 10.5, true, pal.muted),
-        ]),
-        ("row.power", vec![
-            (fmt_watt(snap.cpu_watts), 18.0, true, pal.warn),
-            (format!("GPU {}", fmt_watt(snap.gpu_watts)), 10.5, true, pal.muted),
-        ]),
-        ("row.fan", vec![
-            (fmt_rpm(snap.cpu_fan_rpm), 16.0, true, pal.good),
-            (format!("GPU {}", fmt_rpm(snap.gpu_fan_rpm)), 10.5, true, pal.muted),
-        ]),
-    ];
-    for (i, (name, lines)) in cards.iter().enumerate() {
-        let titles = ["CPU 核心", "GPU 核心", "功耗释放", "散热风扇"];
-        draw_cell(ui, audit, pal, name, rect(xs[i], 32.0, 124.0, 92.0), Some(titles[i]), lines);
+    for (cpu, x) in [(true, 4.0_f32), (false, 264.0_f32)] {
+        let tag = if cpu { "cpu" } else { "gpu" };
+        let name = if cpu { "CPU" } else { "GPU" };
+        let col = if cpu { pal.accent_blue } else { pal.accent_green };
+        let temp = if cpu { snap.cpu_temp } else { snap.gpu_temp };
+        let util = if cpu { snap.cpu_util } else { snap.gpu_util };
+        let mhz = if cpu { snap.cpu_mhz } else { snap.gpu_mhz };
+        let watts = if cpu { snap.cpu_watts } else { snap.gpu_watts };
+        let rpm = if cpu { snap.cpu_fan_rpm } else { snap.gpu_fan_rpm };
+        draw_cell(ui, audit, pal, &format!("mini.{}.card", tag), rect(x, 32.0, 252.0, 92.0), Some(name), &[
+            (format!("{}  {}", fmt_temp(temp), fmt_pct(util)), 20.0, true, col),
+            (format!("{} · {} · {}", (mhz.unwrap_or(0.0) as i32), fmt_watt(watts), fmt_rpm(rpm)), 10.5, true, pal.muted),
+        ]);
+        ui.painter().rect_filled(rect(x + 10.0, 112.0, 232.0, 4.0), 2.0, pal.card_alt);
+        ui.painter().rect_filled(rect(x + 10.0, 112.0, 232.0 * (temp.unwrap_or(0.0) / 100.0) as f32, 4.0), 2.0, col);
     }
-
-    // 底部操作条（y=132..170）
-    let mut x = 4.0_f32;
-    for (id, label, w, active) in [
-        ("row.p1", "省电".to_string(), 54.0, snap.power_mode == 1),
-        ("row.p2", "安静".to_string(), 54.0, snap.power_mode == 0),
-        ("row.p3", "均衡".to_string(), 54.0, snap.power_mode == 3),
-        ("row.p4", "性能".to_string(), 54.0, snap.power_mode == 2),
-        ("row.top", "置顶".to_string(), 56.0, state.topmost),
-        ("row.fs", "全屏隐藏".to_string(), 64.0, state.fullscreen_only),
-        ("row.op", format!("透明度{}%", state.opacity_pct), 72.0, state.opacity_pct != 100),
-        ("row.layout", "切换竖排".to_string(), 76.0, false),
-    ] {
-        if draw_button(ui, audit, pal, id, rect(x, 132.0, w, 38.0), &label, active) {
-            match id {
-                "row.top" => state.topmost = !state.topmost,
-                "row.fs" => state.fullscreen_only = !state.fullscreen_only,
-                "row.op" => state.cycle_opacity(),
-                "row.layout" => state.toggle_layout(),
-                _ => {}
-            }
-        }
-        x += w + 4.0;
-    }
+    let used = (snap.total_ram_mb as f64 - snap.ram_free_mb as f64).max(0.0);
+    let ram_pct = if snap.total_ram_mb > 0 { used / snap.total_ram_mb as f64 * 100.0 } else { 0.0 };
+    c_text(ui, audit, "mini.ram", rect(4.0, 128.0, 264.0, 16.0),
+        &format!("内存 {}% · 已用 {:.1}/{:.1} GB", ram_pct.round(), used / 1024.0, snap.total_ram_mb as f64 / 1024.0),
+        10.0, pal.text, true, Align2::LEFT_CENTER);
+    ui.painter().rect_filled(rect(272.0, 134.0, 80.0, 4.0), 2.0, pal.card_alt);
+    ui.painter().rect_filled(rect(272.0, 134.0, 80.0 * (ram_pct / 100.0) as f32, 4.0), 2.0, pal.accent);
+    c_text(ui, audit, "mini.status", rect(358.0, 128.0, 158.0, 16.0),
+        &format!("电源 {} · 风扇 {} · 电量 {}%", power_name(snap.power_mode), fan_name(snap.fan_mode), snap.battery_percent.unwrap_or(0.0).round()),
+        9.0, pal.muted, false, Align2::RIGHT_CENTER);
+    power_pills(ui, audit, pal, snap, 148.0, 4.0, 512.0, 4.0);
 }
 
 fn paint_column(
     ui: &mut egui::Ui, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
-    // 第 1 行：仅标题（严禁叠字）
-    draw_cell(ui, audit, pal, "col.title", rect(4.0, 4.0, 292.0, 24.0), None,
-        &[("ClevoHelper · 性能监控".into(), 13.0, false, pal.text)]);
+    title_bar(ui, audit, pal, rect(4.0, 4.0, 246.0, 24.0), out);
+    if draw_button(ui, audit, pal, "mini.close", rect(254.0, 4.0, 42.0, 24.0), "×", false) { out.exit_clicked = true; }
+    if draw_button(ui, audit, pal, "mini.horiz", rect(4.0, 30.0, 68.0, 24.0), "横排", false) { state.toggle_layout(); }
+    if draw_button(ui, audit, pal, "mini.top", rect(76.0, 30.0, 68.0, 24.0), "置顶", state.topmost) { state.topmost = !state.topmost; }
+    if draw_button(ui, audit, pal, "mini.fs", rect(148.0, 30.0, 68.0, 24.0), "仅全屏", state.fullscreen_only) { state.fullscreen_only = !state.fullscreen_only; }
+    if draw_button(ui, audit, pal, "mini.op", rect(220.0, 30.0, 76.0, 24.0), &format!("透明度{}%", state.opacity_pct), state.opacity_pct != 100) { state.cycle_opacity(); }
 
-    // 第 2 行：模式 / 置顶 / 仅全屏 / 透明度 / 关闭
-    let buttons: [(&str, String, f32, bool); 5] = [
-        ("col.mode", power_name(snap.power_mode).to_string(), 56.0, false),
-        ("col.top", "置顶".to_string(), 44.0, state.topmost),
-        ("col.fs", "仅全屏".to_string(), 52.0, state.fullscreen_only),
-        ("col.op", format!("{}%", state.opacity_pct), 60.0, state.opacity_pct != 100),
-        ("col.close", "关闭".to_string(), 64.0, false),
-    ];
-    let mut x = 4.0_f32;
-    for (id, label, w, active) in buttons {
-        if draw_button(ui, audit, pal, id, rect(x, 30.0, w, 30.0), &label, active) {
-            match id {
-                "col.top" => state.topmost = !state.topmost,
-                "col.fs" => state.fullscreen_only = !state.fullscreen_only,
-                "col.op" => state.cycle_opacity(),
-                "col.close" => out.exit_clicked = true,
-                _ => {}
-            }
-        }
-        x += w + 4.0;
+    for (cpu, y) in [(true, 58.0_f32), (false, 150.0_f32)] {
+        let tag = if cpu { "cpu" } else { "gpu" };
+        let name = if cpu { "CPU" } else { "GPU" };
+        let col = if cpu { pal.accent_blue } else { pal.accent_green };
+        let temp = if cpu { snap.cpu_temp } else { snap.gpu_temp };
+        let util = if cpu { snap.cpu_util } else { snap.gpu_util };
+        let mhz = if cpu { snap.cpu_mhz } else { snap.gpu_mhz };
+        let watts = if cpu { snap.cpu_watts } else { snap.gpu_watts };
+        let rpm = if cpu { snap.cpu_fan_rpm } else { snap.gpu_fan_rpm };
+        draw_cell(ui, audit, pal, &format!("mini.c.{}.card", tag), rect(4.0, y, 292.0, 86.0), Some(name), &[
+            (format!("{}  {}", fmt_temp(temp), fmt_pct(util)), 22.0, true, col),
+            (format!("{}MHz · {} · {}", (mhz.unwrap_or(0.0) as i32), fmt_watt(watts), fmt_rpm(rpm)), 10.0, true, pal.muted),
+        ]);
+        ui.painter().rect_filled(rect(14.0, y + 76.0, 272.0, 4.0), 2.0, pal.card_alt);
+        ui.painter().rect_filled(rect(14.0, y + 76.0, 272.0 * (temp.unwrap_or(0.0) / 100.0) as f32, 4.0), 2.0, col);
     }
-
-    // 指标区：4 行 × 2 列，显式矩形
-    let xs = [4.0_f32, 154.0];
-    let ys = [66.0_f32, 122.0, 178.0, 234.0];
-    let cells: [(&str, &str, Vec<(String, f32, bool, Color32)>); 8] = [
-        ("col.cpu", "CPU", vec![(fmt_temp(snap.cpu_temp), 16.0, true, pal.accent), (format!("负载 {}", fmt_pct(snap.cpu_util)), 10.0, true, pal.muted)]),
-        ("col.gpu", "GPU", vec![(fmt_temp(snap.gpu_temp), 16.0, true, pal.accent), (format!("负载 {}", fmt_pct(snap.gpu_util)), 10.0, true, pal.muted)]),
-        ("col.cpuw", "CPU 功耗", vec![(fmt_watt(snap.cpu_watts), 16.0, true, pal.warn)]),
-        ("col.gpuw", "GPU 功耗", vec![(fmt_watt(snap.gpu_watts), 16.0, true, pal.warn)]),
-        ("col.cpufan", "CPU 风扇", vec![(fmt_rpm(snap.cpu_fan_rpm), 15.0, true, pal.good), (format!("占空比 {}", fmt_pct(snap.cpu_fan_duty)), 10.0, true, pal.muted)]),
-        ("col.gpufan", "GPU 风扇", vec![(fmt_rpm(snap.gpu_fan_rpm), 15.0, true, pal.good), (format!("占空比 {}", fmt_pct(snap.gpu_fan_duty)), 10.0, true, pal.muted)]),
-        ("col.batt", "电池 / 充电", vec![(format!("{:>5.1}%", snap.battery_percent.unwrap_or(0.0)), 15.0, true, pal.good), (format!("充到 {}%", snap.charger_stop), 10.0, true, pal.muted)]),
-        ("col.path", "状态 / 路径", vec![(power_name(snap.power_mode).into(), 14.0, false, pal.text),
-            (ellipsis_middle(&snap.err.clone().unwrap_or_else(|| r"C:\Users\yeguang\AppData\Local\ClevoHelper\logs\InsydeDCHU-AcpiBridge-diagnostics-2026.log".into()), 18), 9.5, false, pal.muted)]),
-    ];
-    for (i, (name, title, lines)) in cells.iter().enumerate() {
-        let col = i % 2;
-        let row = i / 2;
-        draw_cell(ui, audit, pal, name, rect(xs[col], ys[row], 142.0, 50.0), Some(title), lines);
-    }
+    let used = (snap.total_ram_mb as f64 - snap.ram_free_mb as f64).max(0.0);
+    let ram_pct = if snap.total_ram_mb > 0 { used / snap.total_ram_mb as f64 * 100.0 } else { 0.0 };
+    c_text(ui, audit, "mini.c.ram", rect(4.0, 240.0, 292.0, 16.0),
+        &format!("内存 {}% · 已用 {:.1}/{:.1} GB", ram_pct.round(), used / 1024.0, snap.total_ram_mb as f64 / 1024.0),
+        10.0, pal.text, true, Align2::LEFT_CENTER);
+    c_text(ui, audit, "mini.c.status", rect(4.0, 258.0, 292.0, 16.0),
+        &format!("电源 {} · 风扇 {} · 电量 {}%", power_name(snap.power_mode), fan_name(snap.fan_mode), snap.battery_percent.unwrap_or(0.0).round()),
+        10.0, pal.muted, false, Align2::LEFT_CENTER);
+    power_pills(ui, audit, pal, snap, 280.0, 4.0, 292.0, 6.0);
 }
 
-pub fn color32_hex(rgb: u32) -> Color32 {
-    crate::ui::theme::from_hex(rgb)
+fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, size: f32,
+          color: Color32, mono: bool, align: Align2) {
+    let f = font(size, mono);
+    audit.check_text(name, s, f.clone(), r.width(), ui.ctx());
+    ui.painter().text(Pos2::new(if align == Align2::RIGHT_CENTER { r.max.x } else { r.min.x }, r.center().y),
+        align, s, f, color);
+    audit.push(name, r);
 }
-

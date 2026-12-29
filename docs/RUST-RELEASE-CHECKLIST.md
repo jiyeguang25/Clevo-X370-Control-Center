@@ -6,7 +6,7 @@
 ## 1. 发布产物
 | 文件 | 大小 | SHA-256 | 用途 |
 |---|---|---|---|
-| `dist\ClevoHelper.exe` | 5,868,032 B | `CB8A1FFAADF5861D71107FCD8F1DAF35B458BE7617E33EE6F5A27C9208DBF984` | **单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`；5–15 MB 目标内） |
+| `dist\ClevoHelper.exe` | 6,004,224 B | `B4963625044C2B3C483E8F50C0BB70B3CA6BC25822E0924BAC4915EC36CE0B77` | **单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`；5–15 MB 目标内） |
 | `dist\ClevoHelper-v6.1-backup.exe` | 9,969,664 B | `53AD6D6310A2CA8661BE2151C6CADA11095EDB6FCDDE18A23FB089B3E2EA7ADF` | **应急回滚**：PowerShell v6.1 |
 | `dist\SHA256SUMS.txt` | — | — | 上述两文件校验和 |
 
@@ -34,4 +34,5 @@ powershell -File "$root\tools\publish-rust.ps1"         # 发布 + SHA-256 + 回
 
 ## 4. 回滚
 将 `dist\ClevoHelper-v6.1-backup.exe` 复制为 `dist\ClevoHelper.exe` 即回到 PowerShell v6.1（SHA-256 见上表）。
+
 

@@ -305,6 +305,7 @@ dependencies = [
  "crossbeam-channel",
  "eframe",
  "egui",
+ "image",
  "libloading 0.8.9",
  "serde",
  "serde_json",

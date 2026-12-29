@@ -37,6 +37,8 @@ pub struct Settings {
     pub mini_opacity: i32,
     pub mini_topmost: i32,
     pub mini_fullscreen_only: i32,
+    pub mini_pos_x: Option<f32>,
+    pub mini_pos_y: Option<f32>,
     pub theme: String,
     pub scene_auto: bool,
     pub idle_auto: i32,
@@ -54,6 +56,7 @@ impl Default for Settings {
         Self {
             start_to_tray: true, mini_window: 0, mini_layout: "row".into(),
             mini_opacity: 100, mini_topmost: 1, mini_fullscreen_only: 0,
+            mini_pos_x: None, mini_pos_y: None,
             theme: "dark".into(), scene_auto: false, idle_auto: 0, mini_drawer: 1,
             boost_watchdog_sec: 15, watcher_engine: 0, status_compact: 1,
             led: None,

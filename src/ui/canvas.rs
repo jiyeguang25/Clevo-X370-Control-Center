@@ -66,7 +66,9 @@ impl<'a> Canvas<'a> {
         let tc = text_color.unwrap_or_else(|| if active && fill.is_none() { self.pal.accent_text } else { self.pal.text });
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc);
         self.audit.push(name, r);
-        self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked()
+        let resp = self.ui.interact(r, self.ui.id().with(name), Sense::click());
+        resp.clone().on_hover_text(label);
+        resp.clicked()
     }
 
     pub fn outlined_chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str) -> bool {
@@ -77,7 +79,9 @@ impl<'a> Canvas<'a> {
         self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, self.pal.accent);
         self.audit.push(name, r);
-        self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked()
+        let resp = self.ui.interact(r, self.ui.id().with(name), Sense::click());
+        resp.clone().on_hover_text(label);
+        resp.clicked()
     }
 
     pub fn bar(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, ratio: f32, color: Color32) -> Rect {
@@ -94,7 +98,9 @@ impl<'a> Canvas<'a> {
     pub fn toggle(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, on: bool) -> bool {
         let r = self.r(x, y, w, h);
         let hh = h.n();
-        let clicked = self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked();
+        let resp = self.ui.interact(r, self.ui.id().with(name), Sense::click());
+        resp.clone().on_hover_text(if on { "点击关闭" } else { "点击开启" });
+        let clicked = resp.clicked();
         self.ui.painter().rect_filled(r, hh * 0.5, if on { self.pal.good } else { self.pal.card_alt });
         self.ui.painter().rect_stroke(r, hh * 0.5, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
         let cx = if on { r.max.x - hh * 0.5 } else { r.min.x + hh * 0.5 };
@@ -109,10 +115,13 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn circle(&mut self, c: Pos2, radius: f32, fill: Color32, stroke: Option<Color32>) {
-        self.ui.painter().circle_filled(c, radius, fill);
+        let r = radius.max(1.0) as usize;
         if let Some(s) = stroke {
-            self.ui.painter().circle_stroke(c, radius, Stroke::new(1.5_f32, s));
+            let ro = radius + 1.0;
+            let ro_rect = self.r(c.x - ro, c.y - ro, ro * 2.0, ro * 2.0);
+            super::assets::paint_disc(self.ui, ro_rect, ro as usize, s);
         }
+        let rect = self.r(c.x - radius, c.y - radius, radius * 2.0, radius * 2.0);
+        super::assets::paint_disc(self.ui, rect, r, fill);
     }
 }
-

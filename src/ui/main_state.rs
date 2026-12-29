@@ -12,6 +12,7 @@ pub struct MainState {
     pub status_expanded: bool,
     pub status_text: String,
     pub status_log: Vec<String>,
+    pub last_write_ok: Option<bool>,
 
     // 仪表盘
     pub power_mode: i32,
@@ -23,6 +24,7 @@ pub struct MainState {
     pub gpu_mode: i32,    // 0 核显 / 1 独显 / 2 动态
     pub t2: i32, pub d2: i32, pub t3: i32, pub d3: i32,
     pub curve_preset: i32,
+    pub curve_dirty: bool,
     pub brightness: i32,
 
     // 灯效与外设
@@ -52,9 +54,10 @@ impl Default for MainState {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
             status_text: "键盘灯 · 波动 色彩虹（多色）".into(),
             status_log: vec!["ClevoHelper Rust v7.0 已就绪 · X370SN 守卫通过".into()],
+            last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, refresh_hz: 240, gpu_mode: 1,
-            t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, brightness: 63,
+            t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false, brightness: 63,
             led_mode: 2, led_rgb: [255, 255, 255], led_saved: [255, 255, 255], led_swatch: -1,
             led_dir: 0, led_bright: 1, led_speed: 1, test_blink_until: None,
             dev_toggles: [true, true, false, false, true],
@@ -99,16 +102,15 @@ impl MainState {
     pub fn sync_from_snapshot(&mut self, snap: &TelemetrySnapshot) {
         self.power_mode = snap.power_mode;
         self.gpu_mode = match snap.gpu_mode { 0 => 0, 1 => 2, _ => 1 };
-        if snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
+        if !self.curve_dirty && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
             let snap5 = |v: u8| -> i32 { ((v as i32 + 2) / 5 * 5).clamp(45, 95) };
             let pct = |v: u8| -> i32 { ((v as f64 / 255.0 * 100.0).round() as i32).clamp(20, 100) };
             let mut t2 = snap5(snap.runtime_t[1]);
             let mut t3 = snap5(snap.runtime_t[2]);
-            let d2 = pct(snap.runtime_raw[1]);
-            let d3 = pct(snap.runtime_raw[2]).max(d2);
+            let d2 = (pct(snap.runtime_raw[1]) + 2) / 5 * 5;
+            let d3 = ((pct(snap.runtime_raw[2]) + 2) / 5 * 5).max(d2);
             if t3 <= t2 { t3 = (t2 + 5).min(95); }
             self.t2 = t2; self.d2 = d2; self.t3 = t3; self.d3 = d3;
-            let _ = &mut t2;
         }
         self.fan_mode = match snap.fan_mode { 0 => 0, 1 => 1, 6 => 2, _ => 2 };
         self.brightness = snap.brightness.unwrap_or(self.brightness);

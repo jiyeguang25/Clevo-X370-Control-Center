@@ -34,11 +34,12 @@ fn hsv_disc_texture(ctx: &egui::Context, radius: usize) -> egui::TextureHandle {
             let dx = x as f32 + 0.5 - r;
             let dy = y as f32 + 0.5 - r;
             let dist = (dx * dx + dy * dy).sqrt();
-            if dist <= r {
-                // 0° 在正右，逆时针色相环
+            if dist <= r + 0.5 {
+                // 0° 在正右，逆时针色相环；边缘 1px alpha 羽化消除锯齿
                 let deg = (-dy).atan2(dx).to_degrees().rem_euclid(360.0);
                 let [rr, gg, bb] = hsv_to_rgb(deg, (dist / r).min(1.0), 1.0);
-                img.pixels[y * size + x] = Color32::from_rgb(rr, gg, bb);
+                let alpha = ((r + 0.5 - dist).clamp(0.0, 1.0) * 255.0) as u8;
+                img.pixels[y * size + x] = Color32::from_rgba_unmultiplied(rr, gg, bb, alpha);
             }
         }
     }
@@ -241,16 +242,9 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
 fn summary_panel(c: &mut Canvas, st: &mut MainState) {
     let p = c.pal;
     c.panel(RX, 480.0, RW, 110.0, None);
-    // 极夜光头像占位艺术（自绘圆角块）
-    let av = c.r(RX + 12.0, 492, 44, 44);
-    c.ui.painter().rect_filled(av, 22.0, p.accent_soft);
-    c.circle(Pos2::new(av.center().x, av.center().y - 5.0), 8.0, p.accent, None);
-    c.ui.painter().rect_filled(c.r(av.center().x - 13.0, av.center().y + 5.0, 26, 16), 8.0, p.accent);
-    c.text("rgb.sum.avatar", av.min.x, av.min.y, av.width(), av.height(), "", 1.0, p.text, false, Align2::CENTER_CENTER);
-
-    c.text("rgb.sum.title", RX + 66.0, 488, 80, 18, "极夜光", 13.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.ver", RX + 66.0, 506, 120, 16, "ClevoHelper v7.0", 10.5, p.accent, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.mail", RX + 66.0, 522, 200, 14, "yeguang225@outlook.com", 10.5, p.muted, false, Align2::LEFT_CENTER);
+    // 本卡仅展示硬件摘要（与 v6.1 一致）；「极夜光」头像名片只在「电池与系统」页出现一次
+    c.text("rgb.sum.title", RX + 14.0, 490, 120, 18, "硬件摘要", 12.0, p.text, false, Align2::LEFT_CENTER);
+    c.text("rgb.sum.ver", RX + 14.0, 510, 200, 14, "ClevoHelper Rust v7.0  ·  X370SN", 10.0, p.accent, false, Align2::LEFT_CENTER);
     c.text("rgb.sum.cpu", RX + 14.0, 540, 280, 14,
         "CPU 13th Gen Intel(R) Core(TM) i9-13900HX  内存 32 GB", 9.5, p.text, false, Align2::LEFT_CENTER);
     c.text("rgb.sum.bios", RX + 330.0, 540, 112, 14, "BIOS 1.07.10TCOLO", 9.5, p.muted, false, Align2::RIGHT_CENTER);

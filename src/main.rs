@@ -16,6 +16,10 @@ use core::worker::Worker;
 unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(value: isize) -> i32;
 }
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn FreeConsole() -> i32;
+}
 
 /// 内嵌原厂 DCHU DLL（仅动态加载，不引入第三方黑名单内核驱动）。
 const EMBEDDED_DCHU: &[u8] = include_bytes!("../src/lib/InsydeDCHU.dll");
@@ -151,6 +155,9 @@ fn main() {
         return;
     }
 
+    // 双击启动 GUI 时立刻释放 Windows 分配的控制台：关闭终端不会连带关闭面板
+    unsafe { FreeConsole(); }
+
     if args.iter().any(|a| a == "--mini-only") {
         let layout = if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row };
         let mut opts = eframe::NativeOptions::default();
@@ -188,7 +195,9 @@ fn main() {
             fullscreen_only: settings.mini_fullscreen_only != 0,
             dark: settings.theme == "dark",
             exit: false,
+            drag_requested: false,
         };
+        let mini_pos = Arc::new(Mutex::new(settings.mini_pos_x.zip(settings.mini_pos_y).map(|(x, y)| [x, y])));
         let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender(), w.last_write.clone()));
         let app = ui::runtime::RuntimeApp {
             shared,
@@ -207,6 +216,7 @@ fn main() {
             led_injected: false,
             last_tick: std::time::Instant::now(),
             led_sig: 0,
+            mini_pos,
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);

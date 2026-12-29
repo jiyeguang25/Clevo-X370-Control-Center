@@ -35,6 +35,7 @@ pub struct RuntimeApp {
     pub led_injected: bool,
     pub last_tick: Instant,
     pub led_sig: u64,
+    pub mini_pos: Arc<Mutex<Option<[f32; 2]>>>,
 }
 
 impl RuntimeApp {
@@ -154,6 +155,19 @@ impl eframe::App for RuntimeApp {
         {
             let mut st = self.main_state.lock().unwrap();
             st.sync_from_snapshot(&snap);
+            // 曲线写入并读回一致后解除编辑锁，恢复实时同步
+            if st.curve_dirty && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
+                let t2 = snap.runtime_t[1] as i32;
+                let t3 = snap.runtime_t[2] as i32;
+                let d2 = (snap.runtime_raw[1] as f64 / 255.0 * 100.0).round() as i32;
+                let d3 = (snap.runtime_raw[2] as f64 / 255.0 * 100.0).round() as i32;
+                if t2 == st.t2 && t3 == st.t3 && (d2 - st.d2).abs() <= 3 && (d3 - st.d3).abs() <= 3 {
+                    st.curve_dirty = false;
+                }
+            }
+            if st.scene >= 0 && st.power_mode != [2, 0, 1][st.scene.clamp(0, 2) as usize] {
+                st.scene = -1; // 电源模式被别处改动时，清除过期的场景高亮
+            }
             st.runtime_sec = self.started_at.elapsed().as_secs();
             // 2 秒白亮测试闪烁结束后自动还原原灯效（发真实 HID 帧 + 镜像）
             let mut restore_led = None;
@@ -174,6 +188,7 @@ impl eframe::App for RuntimeApp {
                 if let Some(last) = w.last_write.lock().unwrap().as_ref() {
                     if self.last_write_at.map(|t| last.at > t).unwrap_or(true) {
                         self.last_write_at = Some(last.at);
+                        st.last_write_ok = Some(last.ok);
                         st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
                     }
                 }
@@ -196,9 +211,15 @@ impl eframe::App for RuntimeApp {
                 | ((st.led_bright as u64) << 40) | ((st.led_speed as u64) << 44);
             let led_changed = led_sig != self.led_sig;
             if led_changed { self.led_sig = led_sig; }
-            if sig != self.last_settings_sig || led_changed {
+            let cur_pos = *self.mini_pos.lock().unwrap();
+            let pos_changed = cur_pos.map(|p| {
+                self.settings.mini_pos_x.map(|x| (x - p[0]).abs() > 1.0).unwrap_or(true)
+                    || self.settings.mini_pos_y.map(|y| (y - p[1]).abs() > 1.0).unwrap_or(true)
+            }).unwrap_or(false);
+            if sig != self.last_settings_sig || led_changed || pos_changed {
                 self.last_settings_sig = sig;
                 if led_changed { self.settings.led = Some(st.led_config()); }
+                if let Some(p) = cur_pos { self.settings.mini_pos_x = Some(p[0]); self.settings.mini_pos_y = Some(p[1]); }
                 self.settings.theme = if st.dark { "dark" } else { "light" }.into();
                 self.settings.mini_opacity = ms.opacity_pct;
                 self.settings.mini_topmost = ms.topmost as i32;
@@ -225,6 +246,7 @@ impl eframe::App for RuntimeApp {
         if self.mini_open {
             let shared = self.shared.clone();
             let mini_state = self.mini_state.clone();
+            let mini_pos = self.mini_pos.clone();
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
             let mut builder = egui::ViewportBuilder::default()
@@ -233,16 +255,25 @@ impl eframe::App for RuntimeApp {
                 .with_resizable(false)
                 .with_decorations(false)
                 .with_transparent(true);
+            if let Some(pos) = *mini_pos.lock().unwrap() {
+                builder = builder.with_position(pos);
+            }
             if self.mini_state.lock().unwrap().topmost {
                 builder = builder.with_always_on_top();
             }
             ctx.show_viewport_deferred(ViewportId::from_hash_of("clevo-mini"), builder,
                 move |vctx, _class| {
                     pal_c.apply(vctx);
+                    if let Some(r) = vctx.input(|i| i.viewport().inner_rect) {
+                        *mini_pos.lock().unwrap() = Some([r.min.x, r.min.y]);
+                    }
                     let snap = shared.lock().unwrap().clone();
                     let mut st = mini_state.lock().unwrap();
                     let mut audit = Audit::new("runtime-mini", st.layout.size(), vctx.pixels_per_point());
                     let out = paint_mini(vctx, &mut st, &snap, &pal_c, &mut audit);
+                    if out.drag_requested {
+                        vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
                     if out.exit_clicked {
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                     }

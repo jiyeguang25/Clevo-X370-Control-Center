@@ -26,6 +26,7 @@ impl MiniApp {
             fullscreen_only: settings.mini_fullscreen_only != 0,
             dark: settings.theme == "dark",
             exit: false,
+            drag_requested: false,
         };
         let last_opacity = state.opacity_pct;
         let last_topmost = state.topmost;

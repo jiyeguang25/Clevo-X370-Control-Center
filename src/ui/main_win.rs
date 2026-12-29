@@ -58,8 +58,12 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
 
     // 底部状态胶囊（无 OSD）
     c.panel(20.0, 602.0, 560.0, 26.0, Some(p.card_alt));
-    c.circle(Pos2::new(34.0, 615.0), 4.0, p.good, None);
-    c.text("main.status.text", 44.0, 603, 340, 24, &st.status_text, 10.5, p.text, false, Align2::LEFT_CENTER);
+    let dot = match st.last_write_ok { Some(false) => p.bad, Some(true) => p.good, None => p.accent_blue };
+    c.circle(Pos2::new(34.0, 615.0), 4.0, dot, None);
+    let prefix = match st.last_write_ok { Some(false) => "✕ ", Some(true) => "✓ ", None => "" };
+    let msg = st.status_text.strip_prefix("✓ ").or_else(|| st.status_text.strip_prefix("✕ ")).unwrap_or(&st.status_text);
+    c.text("main.status.text", 44.0, 603, 340, 24, &format!("{}{}", prefix, msg), 10.5,
+        if st.last_write_ok == Some(false) { p.bad } else { p.text }, false, Align2::LEFT_CENTER);
     if c.chip("main.status.expand", 392.0, 605, 44, 20, if st.status_expanded { "收起" } else { "展开" }, false, None, None) {
         st.status_expanded = !st.status_expanded;
     }
@@ -234,4 +238,3 @@ impl eframe::App for OneMain {
         }
     }
 }
-
