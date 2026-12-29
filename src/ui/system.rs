@@ -77,10 +77,9 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
 
     c.text("sys.health.title", LX + 14.0, 424, 100, 22, "健康度 86.8%", 11.5, p.good, false, Align2::LEFT_CENTER);
     c.text("sys.health.cap", LX + LW - 130.0, 424, 116, 22, "当前容量 63.3 Wh", 11.0, p.text, false, Align2::RIGHT_CENTER);
-    c.text("sys.health.adv1", LX + 14.0, 452, LW - 28.0, 18,
-        "· 现在 70%，上限 80%：到这个点就停充，属于正常，不用管", 10.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("sys.health.adv2", LX + 14.0, 474, LW - 28.0, 18,
-        "· 本机不报循环次数，寿命只能按容量比（满充/设计）判断", 10.5, p.text, false, Align2::LEFT_CENTER);
+    c.text_tip("sys.health.adv1", LX + 14.0, 452, LW - 28.0, 18,
+        "· 现在 70%，上限 80%：到这个点就停充，属于正常，不用管", 10.5, p.text, false, Align2::LEFT_CENTER,
+        "本机不报循环次数，寿命按容量比（满充/设计）判断；设计 103056 mWh，满充 91352 mWh。");
 
     // 右上：9 ToggleSwitch
     c.panel(RX, 110.0, RW, 122.0, None);
@@ -103,12 +102,23 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         }
     }
 
-    // 右中：运维工具与指标
+    // 右中：紧凑运行指标 + 低频运维收进次级抽屉
     c.panel(RX, 240.0, RW, 92.0, None);
-    for (i, (id, label)) in ["sys.tool.diag", "sys.tool.export", "sys.tool.import", "sys.tool.update"]
-        .iter().zip(["导出诊断包", "导出配置", "导入配置", "检查更新"].iter()).enumerate() {
-        if c.chip(id, RX + 12.0 + i as f32 * 108.0, 248, 100, 26, label, i == 3, None, None) {
-            match i { 0 => { enqueue(None, WriteKind::Diagnostic, 0, vec![], "diag-pack"); st.log("诊断包导出已提交（序列号/邮箱/路径脱敏）"); }, 1 => { enqueue(None, WriteKind::ExportConfig, 0, vec![], "export-config"); st.log("配置导出已提交"); }, 2 => { enqueue(None, WriteKind::ImportConfig, 0, vec![], "import-config"); st.log("配置导入已提交"); }, _ => st.log("已是最新版本 ClevoHelper Rust v7.0"), };
+    if c.chip("sys.tool.toggle", RX + RW - 108.0, 248, 96, 26,
+        if st.ops_open { "收起运维" } else { "运维工具" }, st.ops_open, None, None) {
+        st.ops_open = !st.ops_open;
+    }
+    if st.ops_open {
+        for (i, (id, label)) in ["sys.tool.diag", "sys.tool.export", "sys.tool.import", "sys.tool.update"]
+            .iter().zip(["导出诊断包", "导出配置", "导入配置", "检查更新"].iter()).enumerate() {
+            if c.chip(id, RX + 12.0 + i as f32 * 92.0, 248, 84, 26, label, i == 3, None, None) {
+                match i {
+                    0 => { enqueue(None, WriteKind::Diagnostic, 0, vec![], "diag-pack"); st.log("诊断包导出已提交（脱敏）"); },
+                    1 => { enqueue(None, WriteKind::ExportConfig, 0, vec![], "export-config"); st.log("配置导出已提交"); },
+                    2 => { enqueue(None, WriteKind::ImportConfig, 0, vec![], "import-config"); st.log("配置导入已提交"); },
+                    _ => st.log("已是最新版本 ClevoHelper Rust v7.0"),
+                }
+            }
         }
     }
     c.text("sys.metric.left", RX + 14.0, 284, 200, 20,
@@ -117,9 +127,9 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         "采样 每 1 秒 · 重画每 400 毫秒", 10.5, p.muted, false, Align2::RIGHT_CENTER);
     c.text("sys.metric.log", RX + 14.0, 306, 200, 20,
         &format!("日志 {} KB", st.log_kb), 10.5, p.muted, false, Align2::LEFT_CENTER);
-    c.text("sys.metric.path", RX + 220.0, 306, RW - 234.0, 20,
-        &ellipsis_middle(r"C:\Users\yeguang\AppData\Local\ClevoHelper\artifacts\monitor-debug.log", 36),
-        10.5, p.muted, false, Align2::RIGHT_CENTER);
+    c.text_tip("sys.metric.path", RX + 220.0, 306, RW - 234.0, 20,
+        "日志路径 …\\artifacts\\monitor-debug.log", 10.0, p.muted, false, Align2::RIGHT_CENTER,
+        r"C:\Users\yeguang\AppData\Local\ClevoHelper\artifacts\monitor-debug.log");
 
     // 右下：极夜光名片
     c.panel(RX, 340.0, RW, 244.0, None);

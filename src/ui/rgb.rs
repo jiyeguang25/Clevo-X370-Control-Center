@@ -143,28 +143,26 @@ fn presets_panel(c: &mut Canvas, st: &mut MainState) {
         }
     }
     c.text("rgb.presets.hint", LX + 94.0, 452, 320, 18, "预设直接下发 HID 帧；灯无软件读回，请肉眼核对", 10.0, p.muted, false, Align2::LEFT_CENTER);
-    c.text("rgb.proto.title", LX + 14.0, 478, 100, 18, "协议提示", 11.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.proto.line1", LX + 14.0, 500, LW - 28.0, 18,
-        "原厂 ITE 829X HID 7 字节帧，亮度上限 10/10", 10.5, p.muted, false, Align2::LEFT_CENTER);
-    c.text("rgb.proto.line2", LX + 14.0, 522, LW - 28.0, 24,
-        &ellipsis_middle("灯本身无软件读回：写入后从 AppSettings 镜像核对，颜色是否正确请看一眼键盘。", 46),
-        10.5, p.muted, false, Align2::LEFT_TOP);
-    if c.outlined_chip("rgb.reinject", LX + 14.0, 550, 108, 26, "重新注入灯效") {
+    c.text_tip("rgb.proto.line1", LX + 14.0, 486, LW - 28.0, 20,
+        "ITE 829X HID 7 字节帧 · 灯无软件读回，请肉眼核对", 10.0, p.muted, false, Align2::LEFT_CENTER,
+        "原厂 ITE 829X HID（048D:8910 / 0xFF89:0xCC），7 字节 feature report，亮度上限 10/10；写入后可从 AppSettings page2 镜像核对模式，颜色本身无软件读回。");
+    if c.outlined_chip("rgb.reinject", LX + 14.0, 526, 108, 26, "重新注入灯效") {
         st.log("键盘灯已重新注入（从 settings.json / EC 镜像恢复）");
         enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-reinject");
         enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
     }
-    c.text("rgb.reinject.hint", LX + 130.0, 550, LW - 144.0, 26,
-        "断电/睡眠会自动熄灭，可点此手动唤醒或等待自动重注入", 9.5, p.muted, false, Align2::LEFT_CENTER);
+    c.text_tip("rgb.reinject.hint", LX + 130.0, 526, LW - 144.0, 26,
+        "断电/睡眠后自动熄灭，可手动唤醒", 9.5, p.muted, false, Align2::LEFT_CENTER,
+        "灯控芯片断电或 S3 唤醒会失忆；程序启动时按 settings.json→EC 镜像注入，停摆 ≥45s 自动重注入，也可点左侧按钮立即重新注入。");
 }
 
 fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
     let p = c.pal;
     c.panel(RX, 110.0, RW, 182.0, None);
     c.text("rgb.hsv.title", RX + 12.0, 116, 220, 20, "HSV 取色工坊 · BetterRGB", 12.0, p.text, false, Align2::LEFT_CENTER);
-    let center = Pos2::new(RX + 96.0, 206.0);
-    let radius = 68.0;
-    let tex = hsv_disc_texture(c.ui.ctx(), 68);
+    let center = Pos2::new(RX + 96.0, 212.0);
+    let radius = 76.0;
+    let tex = hsv_disc_texture(c.ui.ctx(), 76);
     c.ui.painter().image(tex.id(), c.r(center.x - radius, center.y - radius, radius * 2.0, radius * 2.0),
         Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)), Color32::WHITE);
     let disc_rect = c.r(center.x - radius, center.y - radius, radius * 2.0, radius * 2.0);
@@ -204,11 +202,8 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
         &format!("#{:02X}{:02X}{:02X}", rr, gg, bb), 15.0, p.text, true, Align2::LEFT_CENTER);
     c.text("rgb.rgb.text", hx + 32.0, 160, 180, 18,
         &format!("R {:>3}  G {:>3}  B {:>3}", rr, gg, bb), 10.5, p.muted, true, Align2::LEFT_CENTER);
-    c.text("rgb.hsv.hint1", hx, 184, RW - 202.0, 24, "点/拖色盘取任意纯色，立即生效", 10.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.hsv.hint2", hx, 212, RW - 202.0, 18,
-        "模式/颜色取自原厂逐键模块", 9.5, p.muted, false, Align2::LEFT_CENTER);
-    c.text("rgb.hsv.hint3", hx, 232, RW - 202.0, 18,
-        "灯色无软件读回，用 AppSettings 核对", 9.5, p.muted, false, Align2::LEFT_CENTER);
+    c.text_tip("rgb.hsv.hint1", hx, 184, RW - 202.0, 24, "点/拖色盘取任意纯色，立即生效", 10.5, p.text, false,
+        Align2::LEFT_CENTER, "模式/颜色取自原厂逐键模块；灯色无软件读回，用 AppSettings page2 镜像核对。");
     if c.outlined_chip("rgb.test.blink", hx, 258, 84, 26, "测试闪烁") {
         st.led_saved = st.led_rgb;
         st.led_rgb = [255, 255, 255];
@@ -245,13 +240,16 @@ fn summary_panel(c: &mut Canvas, st: &mut MainState) {
     // 本卡仅展示硬件摘要（与 v6.1 一致）；「极夜光」头像名片只在「电池与系统」页出现一次
     c.text("rgb.sum.title", RX + 14.0, 490, 120, 18, "硬件摘要", 12.0, p.text, false, Align2::LEFT_CENTER);
     c.text("rgb.sum.ver", RX + 14.0, 510, 200, 14, "ClevoHelper Rust v7.0  ·  X370SN", 10.0, p.accent, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.cpu", RX + 14.0, 540, 280, 14,
-        "CPU 13th Gen Intel(R) Core(TM) i9-13900HX  内存 32 GB", 9.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.bios", RX + 330.0, 540, 112, 14, "BIOS 1.07.10TCOLO", 9.5, p.muted, false, Align2::RIGHT_CENTER);
-    c.text("rgb.sum.sn", RX + 14.0, 556, 300, 14,
-        "机型 X17 Pro Max    SN NKX370SNVG0000003C00530", 10.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.os", RX + 14.0, 572, RW - 28.0, 12,
-        "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 10.0, p.muted, false, Align2::LEFT_CENTER);
+    c.text("rgb.sum.cpu", RX + 14.0, 538, 316, 14,
+        "CPU 13th Gen Intel(R) Core(TM) i9-13900HX", 9.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("rgb.sum.bios", RX + 336.0, 538, 151, 14,
+        "BIOS 1.07.10TCOLO", 9.5, p.muted, false, Align2::RIGHT_CENTER);
+    c.text("rgb.sum.sn", RX + 14.0, 554, 316, 14,
+        "机型 X17 Pro Max  ·  SN NKX370SNVG0000003C00530", 9.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("rgb.sum.ram", RX + 336.0, 554, 151, 14,
+        "内存 32 GB", 9.5, p.muted, false, Align2::RIGHT_CENTER);
+    c.text("rgb.sum.os", RX + 14.0, 570, RW - 28.0, 12,
+        "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
     if c.outlined_chip("rgb.sum.copy", RX + 344.0, 494, 100, 26, "一键复制配置") {
         st.log("硬件摘要与配置已复制到剪贴板（脱敏）");
     }

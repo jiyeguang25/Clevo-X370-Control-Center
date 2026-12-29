@@ -201,7 +201,7 @@ fn paint_row(
     ui.painter().rect_filled(rect(272.0, 134.0, 80.0, 4.0), 2.0, pal.card_alt);
     ui.painter().rect_filled(rect(272.0, 134.0, 80.0 * (ram_pct / 100.0) as f32, 4.0), 2.0, pal.accent);
     c_text(ui, audit, "mini.status", rect(358.0, 128.0, 158.0, 16.0),
-        &format!("电源 {} · 风扇 {} · 电量 {}%", power_name(snap.power_mode), fan_name(snap.fan_mode), snap.battery_percent.unwrap_or(0.0).round()),
+        &format!("{} · {} · {}%", power_name(snap.power_mode), fan_name(snap.fan_mode), snap.battery_percent.unwrap_or(0.0).round()),
         9.0, pal.muted, false, Align2::RIGHT_CENTER);
     power_pills(ui, audit, pal, snap, 148.0, 4.0, 512.0, 4.0);
 }
@@ -239,7 +239,7 @@ fn paint_column(
         &format!("内存 {}% · 已用 {:.1}/{:.1} GB", ram_pct.round(), used / 1024.0, snap.total_ram_mb as f64 / 1024.0),
         10.0, pal.text, true, Align2::LEFT_CENTER);
     c_text(ui, audit, "mini.c.status", rect(4.0, 258.0, 292.0, 16.0),
-        &format!("电源 {} · 风扇 {} · 电量 {}%", power_name(snap.power_mode), fan_name(snap.fan_mode), snap.battery_percent.unwrap_or(0.0).round()),
+        &format!("{} · {} · {}%", power_name(snap.power_mode), fan_name(snap.fan_mode), snap.battery_percent.unwrap_or(0.0).round()),
         10.0, pal.muted, false, Align2::LEFT_CENTER);
     power_pills(ui, audit, pal, snap, 280.0, 4.0, 292.0, 6.0);
 }

@@ -54,6 +54,15 @@ impl<'a> Canvas<'a> {
         r
     }
 
+    /// 文本 + hover 详情（长解释/长路径收进 Tooltip）
+    pub fn text_tip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num,
+                    s: &str, size: f32, color: Color32, mono: bool, align: Align2, tip: &str) -> Rect {
+        let r = self.text(name, x, y, w, h, s, size, color, mono, align);
+        self.ui.interact(r, self.ui.id().with(format!("{}.tip", name)), Sense::hover())
+            .on_hover_text(tip);
+        r
+    }
+
     pub fn chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str,
                 active: bool, fill: Option<Color32>, text_color: Option<Color32>) -> bool {
         let (r, w) = (self.r(x, y, w, h), w.n());

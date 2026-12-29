@@ -186,7 +186,8 @@ fn main() {
         opts.viewport = egui::ViewportBuilder::default()
             .with_title("ClevoHelper")
             .with_inner_size(ui::main_win::MAIN_SIZE)
-            .with_resizable(false);
+            .with_resizable(false)
+            .with_decorations(false);  // 单层自绘顶栏，消除双标题栏
         let state = ui::main_state::MainState::from_settings(&settings);
         let mini_state = ui::mini::MiniState {
             layout: if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row },
@@ -217,6 +218,7 @@ fn main() {
             last_tick: std::time::Instant::now(),
             led_sig: 0,
             mini_pos,
+            last_led_inject_at: None,
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);
@@ -235,5 +237,4 @@ fn check(name: &str, ok: bool) -> i32 {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
 }
-
 

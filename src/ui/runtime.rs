@@ -36,11 +36,13 @@ pub struct RuntimeApp {
     pub last_tick: Instant,
     pub led_sig: u64,
     pub mini_pos: Arc<Mutex<Option<[f32; 2]>>>,
+    pub last_led_inject_at: Option<Instant>,
 }
 
 impl RuntimeApp {
     /// 把当前灯效配置注入真实 HID + 完整 page2 镜像（v1.1 启动/S3 唤醒重注入）
     pub fn inject_led(&mut self, source: &str) {
+        self.last_led_inject_at = Some(Instant::now());
         let st = self.main_state.lock().unwrap();
         let reports = st.led_reports(st.led_rgb);
         let mirror = st.led_mirror_frame(&[]);
@@ -133,7 +135,9 @@ impl eframe::App for RuntimeApp {
         // S3 睡眠 / 休眠恢复看门狗（v1.1：停摆 ≥45s → 灯控芯片失忆，重新注入）
         if gap >= std::time::Duration::from_secs(45) {
             self.led_injected = false;
-            self.main_state.lock().unwrap().log(format!("RESUME: 系统停摆 {} 秒，重新注入键盘灯", gap.as_secs()));
+            if self.last_led_inject_at.map(|t| t.elapsed() >= std::time::Duration::from_secs(5)).unwrap_or(true) {
+                self.main_state.lock().unwrap().log(format!("RESUME: 系统停摆 {} 秒，重新注入键盘灯", gap.as_secs()));
+            }
         }
         if !self.led_injected && self.worker.is_some() && !snap.led_mirror.is_empty() {
             let src = if self.settings.led.is_some() {
@@ -155,8 +159,16 @@ impl eframe::App for RuntimeApp {
         {
             let mut st = self.main_state.lock().unwrap();
             st.sync_from_snapshot(&snap);
-            // 曲线写入并读回一致后解除编辑锁，恢复实时同步
-            if st.curve_dirty && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
+            // 曲线写入并读回一致后解除编辑锁（仅认「最后一次编辑」之后的 Curve 成功结果，防队列中间态误判）
+            let last_write = self.worker.as_ref().and_then(|w| w.last_write.lock().unwrap().clone());
+            let curve_confirmed = last_write.as_ref().map(|r| {
+                r.kind == WriteKind::Curve && r.ok
+                    && st.curve_last_edit_at.map(|t| r.at >= t).unwrap_or(true)
+            }).unwrap_or(false);
+            if last_write.as_ref().map(|r| r.kind == WriteKind::Boost && !r.ok).unwrap_or(false) {
+                st.curve_dirty = false; // 强冷超时已还原风扇，解除编辑锁
+            }
+            if st.curve_dirty && curve_confirmed && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
                 let t2 = snap.runtime_t[1] as i32;
                 let t3 = snap.runtime_t[2] as i32;
                 let d2 = (snap.runtime_raw[1] as f64 / 255.0 * 100.0).round() as i32;
@@ -184,13 +196,11 @@ impl eframe::App for RuntimeApp {
                     let _ = w.enqueue(WriteCommand { kind: WriteKind::LedMirror, mode: 0, frame: mirror, label: "led-mirror".into() });
                 }
             }
-            if let Some(w) = &self.worker {
-                if let Some(last) = w.last_write.lock().unwrap().as_ref() {
-                    if self.last_write_at.map(|t| last.at > t).unwrap_or(true) {
-                        self.last_write_at = Some(last.at);
-                        st.last_write_ok = Some(last.ok);
-                        st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
-                    }
+            if let Some(last) = last_write.as_ref() {
+                if self.last_write_at.map(|t| last.at > t).unwrap_or(true) {
+                    self.last_write_at = Some(last.at);
+                    st.last_write_ok = Some(last.ok);
+                    st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
                 }
             }
         }

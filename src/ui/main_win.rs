@@ -25,6 +25,11 @@ pub fn enqueue(worker: Option<&Arc<Worker>>, kind: WriteKind, mode: i32, frame: 
 
 pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
     let p = c.pal;
+    // 自绘顶栏拖动（原生标题栏已关闭）
+    let drag = c.ui.allocate_rect(c.r(0.0, 0.0, 900.0, 44.0), egui::Sense::drag());
+    if drag.drag_started() {
+        c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
     // 标题栏
     c.circle(Pos2::new(32.0, 26.0), 8.0, p.accent_blue, None);
     c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 18.0, p.text, false, Align2::LEFT_CENTER);
@@ -61,9 +66,11 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     let dot = match st.last_write_ok { Some(false) => p.bad, Some(true) => p.good, None => p.accent_blue };
     c.circle(Pos2::new(34.0, 615.0), 4.0, dot, None);
     let prefix = match st.last_write_ok { Some(false) => "✕ ", Some(true) => "✓ ", None => "" };
-    let msg = st.status_text.strip_prefix("✓ ").or_else(|| st.status_text.strip_prefix("✕ ")).unwrap_or(&st.status_text);
-    c.text("main.status.text", 44.0, 603, 340, 24, &format!("{}{}", prefix, msg), 10.5,
-        if st.last_write_ok == Some(false) { p.bad } else { p.text }, false, Align2::LEFT_CENTER);
+    let raw = st.status_text.strip_prefix("✓ ").or_else(|| st.status_text.strip_prefix("✕ ")).unwrap_or(&st.status_text);
+    // 默认仅状态点 + 极短结果词；长段 AppSettings 回读/历史日志收进「展开」区
+    let short = crate::ui::theme::ellipsis_middle(raw, 18);
+    c.text_tip("main.status.text", 44.0, 603, 340, 24, &format!("{}{}", prefix, short), 10.5,
+        if st.last_write_ok == Some(false) { p.bad } else { p.text }, false, Align2::LEFT_CENTER, raw);
     if c.chip("main.status.expand", 392.0, 605, 44, 20, if st.status_expanded { "收起" } else { "展开" }, false, None, None) {
         st.status_expanded = !st.status_expanded;
     }

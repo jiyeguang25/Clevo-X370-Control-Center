@@ -25,6 +25,7 @@ pub struct MainState {
     pub t2: i32, pub d2: i32, pub t3: i32, pub d3: i32,
     pub curve_preset: i32,
     pub curve_dirty: bool,
+    pub curve_last_edit_at: Option<std::time::Instant>,
     pub brightness: i32,
 
     // 灯效与外设
@@ -46,6 +47,7 @@ pub struct MainState {
     pub sys_toggles: [bool; 9],
     pub runtime_sec: u64,
     pub log_kb: u64,
+    pub ops_open: bool,
 }
 
 impl Default for MainState {
@@ -57,13 +59,14 @@ impl Default for MainState {
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, refresh_hz: 240, gpu_mode: 1,
-            t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false, brightness: 63,
+            t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false,
+            curve_last_edit_at: None, brightness: 63,
             led_mode: 2, led_rgb: [255, 255, 255], led_saved: [255, 255, 255], led_swatch: -1,
             led_dir: 0, led_bright: 1, led_speed: 1, test_blink_until: None,
             dev_toggles: [true, true, false, false, true],
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
-            runtime_sec: 15, log_kb: 820,
+            runtime_sec: 15, log_kb: 820, ops_open: false,
         }
     }
 }

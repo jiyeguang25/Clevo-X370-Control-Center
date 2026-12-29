@@ -15,6 +15,7 @@ unsafe extern "system" {
     ) -> i32;
     fn GetForegroundWindow() -> *mut std::ffi::c_void;
     fn GetWindowRect(hWnd: *mut std::ffi::c_void, lpRect: *mut RECT) -> i32;
+    fn GetClassNameW(hWnd: *mut std::ffi::c_void, lpClassName: *mut u16, nMaxCount: i32) -> i32;
     fn GetSystemMetrics(nIndex: i32) -> i32;
 }
 
@@ -65,6 +66,13 @@ pub fn foreground_is_fullscreen() -> bool {
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.is_null() { return false; }
+        // 排除桌面/任务栏/资源管理器等常驻全屏窗口，避免误判
+        let mut cls = [0u16; 128];
+        let n = GetClassNameW(hwnd, cls.as_mut_ptr(), cls.len() as i32);
+        let name = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
+        if matches!(name.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "CabinetWClass" | "ConsoleWindowClass") {
+            return false;
+        }
         let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         if GetWindowRect(hwnd, &mut r) == 0 { return false; }
         let w = GetSystemMetrics(SM_CXSCREEN);
