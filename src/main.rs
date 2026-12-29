@@ -35,9 +35,11 @@ fn main() {
     println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, guard.serial);
     println!("GUARD reason={}", guard.reason);
 
+    if args.iter().any(|a| a == "--mock-stress-one") {
+        return std::process::exit(ui::stress::run_one(&args));
+    }
     if args.iter().any(|a| a == "--mock-stress") {
-        println!("STRESS {:?}", TelemetrySnapshot::stress());
-        return;
+        return std::process::exit(ui::stress::run_parent(&args));
     }
     if args.iter().any(|a| a == "--self-test") {
         let mut fails = 0;
@@ -71,6 +73,38 @@ fn main() {
         }
         return;
     }
+    // Phase 2 运行时：与主线程共享同一份遥测快照，绝不另开 DCHU 通道
+    let settings_path = std::env::var_os("LOCALAPPDATA")
+        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
+        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+    let settings = Settings::load(&settings_path);
+    let shared: SharedSnapshot = Arc::new(Mutex::new(TelemetrySnapshot::empty()));
+    let dchu = find_dchu_dll().and_then(|p| Dchu::load(&p, guard.clone()).ok()).map(Arc::new);
+    let stop = Arc::new(Mutex::new(false));
+    if let Some(d) = dchu.clone() {
+        start_sampler(d, shared.clone(), stop.clone(), false);
+    }
+    let layout = if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row };
+    let mut opts = eframe::NativeOptions::default();
+    opts.viewport = egui::ViewportBuilder::default()
+        .with_title(ui::app::MINI_TITLE)
+        .with_inner_size(layout.size())
+        .with_resizable(false)
+        .with_decorations(false)
+        .with_transparent(true);
+    let app_settings = settings.clone();
+    let shared_c = shared.clone();
+    if let Err(e) = eframe::run_native(
+        ui::app::MINI_TITLE,
+        opts,
+        Box::new(move |cc| {
+            ui::app::configure_ctx(&cc.egui_ctx, &app_settings);
+            Ok(Box::new(ui::app::MiniApp::new(shared_c, app_settings)))
+        }),
+    ) {
+        println!("GUI 启动失败: {}", e);
+    }
+    *stop.lock().unwrap() = true;
     println!("用法: clevohelper [--self-test --readonly] [--probe] [--guard] [--mock-stress]");
 }
 
@@ -84,6 +118,4 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 #[allow(dead_code)]
-fn _phase1_unused(_: Arc<Dchu>, _: SharedSnapshot, _: Arc<Mutex<bool>>, _: Worker, _: fn(&Path) -> Settings, _: fn(Arc<Dchu>, SharedSnapshot, Arc<Mutex<bool>>, bool)) {
-    let _ = start_sampler;
-}
+fn _phase1_unused(_: Arc<Dchu>, _: Worker, _: fn(&Path) -> Settings) {}
