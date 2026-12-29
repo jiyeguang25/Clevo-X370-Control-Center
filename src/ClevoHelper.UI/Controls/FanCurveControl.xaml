@@ -1,0 +1,70 @@
+<UserControl x:Class="ClevoHelper.UI.Controls.FanCurveControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>  <!-- 曲线 Canvas -->
+      <RowDefinition Height="Auto"/>  <!-- 节点 2/3 微调 -->
+      <RowDefinition Height="Auto"/>  <!-- 预设 -->
+      <RowDefinition Height="Auto"/>  <!-- 应用/另存/重置/恢复初始 -->
+    </Grid.RowDefinitions>
+
+    <Border Grid.Row="0" Background="{DynamicResource Surface.Status}" BorderBrush="{DynamicResource Border.Subtle}"
+            BorderThickness="1" CornerRadius="8" Height="92" Margin="0,0,0,6">
+      <Canvas x:Name="CurveCanvas" SizeChanged="CurveCanvas_SizeChanged"/>
+    </Border>
+
+    <StackPanel Grid.Row="1" Margin="0,0,0,6">
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="节点 2" FontSize="12" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <TextBlock Text="温度" FontSize="11" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button Content="−" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node2TMinus_Click"/>
+          <TextBlock x:Name="T2Val" Text="60°C" Width="46" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center"/>
+          <Button Content="+" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node2TPlus_Click"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="18,0,0,0">
+          <TextBlock Text="转速" FontSize="11" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button Content="−" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node2DMinus_Click"/>
+          <TextBlock x:Name="D2Val" Text="45%" Width="46" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center"/>
+          <Button Content="+" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node2DPlus_Click"/>
+        </StackPanel>
+      </Grid>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="节点 3" FontSize="12" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <TextBlock Text="温度" FontSize="11" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button Content="−" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node3TMinus_Click"/>
+          <TextBlock x:Name="T3Val" Text="85°C" Width="46" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center"/>
+          <Button Content="+" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node3TPlus_Click"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="18,0,0,0">
+          <TextBlock Text="转速" FontSize="11" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button Content="−" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node3DMinus_Click"/>
+          <TextBlock x:Name="D3Val" Text="60%" Width="46" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center"/>
+          <Button Content="+" Width="26" Height="26" Style="{StaticResource OutlineButton}" Click="Node3DPlus_Click"/>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+
+    <Border Height="1" Background="{DynamicResource Border.Subtle}" Margin="0,4,0,6" Grid.Row="1" VerticalAlignment="Bottom"/>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
+      <TextBlock Text="曲线预设" FontSize="12" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <Button Content="静音" Style="{StaticResource OutlineButton}" Margin="0,0,4,0" Click="PresetQuiet_Click"/>
+      <Button Content="均衡" Style="{StaticResource OutlineButton}" Margin="0,0,4,0" Click="PresetBalanced_Click"/>
+      <Button Content="满载" Style="{StaticResource OutlineButton}" Margin="0,0,4,0" Click="PresetFull_Click"/>
+      <Button Content="自定义" Style="{StaticResource OutlineButton}" Background="{DynamicResource Accent.Strong}" Foreground="White" Click="PresetCustom_Click"/>
+    </StackPanel>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Content="应用" Style="{StaticResource OutlineButton}" Background="{DynamicResource Accent.Strong}" Foreground="White" BorderBrush="{DynamicResource Accent.Strong}" Margin="0,0,4,0" Click="Apply_Click"/>
+      <Button Content="另存" Style="{StaticResource OutlineButton}" Margin="0,0,4,0" Click="Save_Click"/>
+      <Button Content="重置" Style="{StaticResource OutlineButton}" Margin="0,0,4,0" Click="Reset_Click"/>
+      <Button Content="恢复初始" Style="{StaticResource OutlineButton}" Click="Revert_Click"/>
+    </StackPanel>
+  </Grid>
+</UserControl>

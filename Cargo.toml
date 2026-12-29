@@ -1,0 +1,22 @@
+[package]
+name = "clevohelper"
+version = "7.0.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+libloading = "0.8"
+crossbeam-channel = "0.5"
+
+# Phase 2/3/4 按需启用（GUI / 托盘 / 热键）
+# eframe = { version = "0.32", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts", "persistence"] }
+# tray-icon = "0.20"
+# windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_Devices_HumanInterfaceDevice", "Win32_System_Com"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
