@@ -1,5 +1,6 @@
 //! --mock-stress 极值验证：注入 100°C / 9999 RPM / 100% / 120.5 W / 超长路径，
 //! 在 100/125/150% DPI × 深浅主题 × 横竖排下做真实窗口截图与几何断言（0 重叠 / 0 裁切）。
+use std::os::windows::process::CommandExt;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -44,7 +45,9 @@ pub fn run_parent(args: &[String]) -> i32 {
                         "--report", report.to_str().unwrap_or(""),
                     ])
                     .env("EFRAME_SCREENSHOT_TO", &png)
-                    .status()
+                    .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+                .env_remove("CLEVOHELPER_CLI_OUT")
+                .status()
                     .expect("启动 stress 子进程失败");
                 let rep = std::fs::read_to_string(&report).ok()
                     .and_then(|t| serde_json::from_str::<AuditReport>(&t).ok());
@@ -52,14 +55,14 @@ pub fn run_parent(args: &[String]) -> i32 {
                 if !ok {
                     failures += 1;
                     let errs = rep.map(|r| r.errors.join("; ")).unwrap_or_else(|| "无审计报告/截图".into());
-                    println!("FAIL [{}] exit={:?} png={} {}", name, status.code(), png.exists(), errs);
+                    crate::cli_println!("FAIL [{}] exit={:?} png={} {}", name, status.code(), png.exists(), errs);
                 } else {
-                    println!("RENDER {}.png  issues=0", name);
+                    crate::cli_println!("RENDER {}.png  issues=0", name);
                 }
             }
         }
     }
-    if failures == 0 { println!("STRESS PASS ({} cases)", total); 0 } else { println!("STRESS FAIL {} / {}", failures, total); 1 }
+    if failures == 0 { crate::cli_println!("STRESS PASS ({} cases)", total); 0 } else { crate::cli_println!("STRESS FAIL {} / {}", failures, total); 1 }
 }
 
 fn arg_value(args: &[String], key: &str) -> Option<String> {
@@ -109,7 +112,7 @@ pub fn run_one(args: &[String]) -> i32 {
         }),
     );
     if let Err(e) = res {
-        println!("FAIL [{}] eframe: {}", name, e);
+        crate::cli_println!("FAIL [{}] eframe: {}", name, e);
         return 1;
     }
     0
@@ -136,12 +139,18 @@ impl eframe::App for OneCase {
                 let _ = std::fs::write(p, serde_json::to_string_pretty(&report).unwrap_or_default());
             }
             for err in &report.errors {
-                println!("FAIL [{}] {}", report.case, err);
+                crate::cli_println!("FAIL [{}] {}", report.case, err);
             }
             if report.errors.is_empty() {
-                println!("AUDIT [{}] items={} 0 overlap 0 clip", report.case, report.items.len());
+                crate::cli_println!("AUDIT [{}] items={} 0 overlap 0 clip", report.case, report.items.len());
             }
         }
     }
 }
+
+
+
+
+
+
 

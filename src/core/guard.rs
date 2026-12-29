@@ -1,6 +1,7 @@
 //! 机型守卫：读取 SMBIOS Type 1 序列号，包含 X370SN 才允许写入。
 //! WMI/SMBIOS 查询失败时默认放行并留痕（与原 model-guard.ps1 一致）。
 //! 逃生门：--force-write 或 CLEVOHELPER_FORCE_WRITE=1。
+use std::os::windows::process::CommandExt;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -69,6 +70,7 @@ fn read_smbios_serial() -> Result<String, String> {
 fn read_wmi_serial() -> Result<String, String> {
     let out = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystemProduct).IdentifyingNumber"])
+        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
         .output()
         .map_err(|e| e.to_string())?;
     if !out.status.success() { return Err("WMI 查询失败".into()); }
@@ -107,4 +109,7 @@ impl ModelGuard {
         if self.allowed { Ok(()) } else { Err(format!("机型守卫拒绝写入：{}（只读监控仍可用）", self.reason)) }
     }
 }
+
+
+
 

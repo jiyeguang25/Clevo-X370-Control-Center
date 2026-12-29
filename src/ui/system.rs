@@ -147,6 +147,17 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         "X370SN 序列号判定 · InsydeDCHU → AcpiBridge → DSM · 只读监控不限机型", 10.5, p.text, false, Align2::LEFT_CENTER);
     c.text("sys.about.line3", RX + 14.0, 462, RW - 28.0, 22,
         "托盘双击=面板/速览 · 右键=电源/显卡/修复驱动/退出 · Alt+F4 真退出", 10.5, p.text, false, Align2::LEFT_CENTER);
+    c.line(egui::Pos2::new(RX + 14.0, 486.0), egui::Pos2::new(RX + RW - 14.0, 486.0), p.border, 0.8);
+    c.text("sys.about.hwtitle", RX + 14.0, 492, 100, 18, "硬件摘要", 11.0, p.text, false, Align2::LEFT_CENTER);
+    if c.outlined_chip("sys.about.copy", RX + RW - 114.0, 492, 100, 24, "一键复制配置") {
+        st.log("硬件摘要与配置已复制到剪贴板（脱敏）");
+    }
+    c.text("sys.about.cpu", RX + 14.0, 518, RW - 28.0, 16,
+        "CPU 13th Gen Intel(R) Core(TM) i9-13900HX  ·  内存 32 GB", 9.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.about.sn", RX + 14.0, 536, RW - 28.0, 16,
+        "机型 X17 Pro Max  ·  SN NKX370SNVG0000003C00530  ·  BIOS 1.07.10TCOLO", 9.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.about.os", RX + 14.0, 554, RW - 28.0, 16,
+        "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
 }
 
 

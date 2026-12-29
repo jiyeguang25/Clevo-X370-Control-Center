@@ -60,7 +60,6 @@ pub fn paint(c: &mut Canvas, st: &mut MainState) {
     presets_panel(c, st);
     hsv_panel(c, st);
     device_panel(c, st);
-    summary_panel(c, st);
 }
 
 fn mode_panel(c: &mut Canvas, st: &mut MainState) {
@@ -78,32 +77,37 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState) {
         "当前生效 · 波动（颜色下方选择立即写入）", 10.5, p.accent, false, Align2::LEFT_CENTER);
 
     c.text("rgb.color.label", LX + 14.0, 194, 50, 28, "颜色", 12.0, p.text, false, Align2::LEFT_CENTER);
-    let swatches: [[u8; 3]; 9] = [
-        [70, 74, 84], [232, 60, 60], [255, 128, 40], [255, 205, 40], [60, 210, 110],
-        [50, 205, 220], [55, 130, 245], [160, 90, 245], [245, 247, 250],
+    // 6 种精致预设色（抗锯齿圆盘，与右侧 HEX/RGB 双向关联）
+    let swatches: [[u8; 3]; 6] = [
+        [232, 60, 60], [255, 140, 40], [255, 210, 50], [60, 215, 110], [55, 140, 245], [245, 247, 250],
     ];
-    // 彩虹圆（色相环）
-    let rainbow = c.r(LX + 72.0, 190, 24, 24);
-    for i in 0..8 {
-        let a = (i as f32) * std::f32::consts::TAU / 8.0;
-        let rgb = hsv_to_rgb(i as f32 * 45.0, 1.0, 1.0);
-        c.circle(Pos2::new(rainbow.center().x + 6.0 * a.cos(), rainbow.center().y + 6.0 * a.sin()),
-            4.5, Color32::from_rgb(rgb[0], rgb[1], rgb[2]), None);
-    }
-    c.audit.push("rgb.swatch.rainbow", rainbow);
-    if c.ui.interact(rainbow, c.ui.id().with("rgb.swatch.rainbow"), Sense::click()).clicked() {
-        st.led_swatch = -1; st.log("键盘灯：彩虹（交给固件自己配色）"); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports([255, 0, 255]), "led-rainbow"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
-    }
     for (i, rgb) in swatches.iter().enumerate() {
-        let r = c.r(LX + 100.0 + i as f32 * 26.0, 190, 24, 24);
-        c.circle(r.center(), 11.0, Color32::from_rgb(rgb[0], rgb[1], rgb[2]), Some(p.border));
+        let r = c.r(LX + 72.0 + i as f32 * 38.0, 188, 30, 30);
+        let active = st.led_swatch == i as i32;
+        if active { c.circle(r.center(), 15.0, p.accent, None); }
+        c.circle(r.center(), 12.0, Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+            if active { Some(p.accent_text) } else { Some(p.border) });
         c.audit.push(&format!("rgb.swatch.{}", i), r);
-        if c.ui.interact(r, c.ui.id().with(format!("rgb.swatch.{}", i)), Sense::click()).clicked() {
+        let resp = c.ui.interact(r, c.ui.id().with(format!("rgb.swatch.{}", i)), Sense::click());
+        resp.clone().on_hover_text(format!("预设色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
+        if resp.clicked() {
             st.led_rgb = *rgb; st.led_swatch = i as i32;
-            st.log(format!("键盘灯颜色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-color"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
+            st.log(format!("键盘灯颜色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
+            enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-color");
+            enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
-    c.text("rgb.color.hint", LX + 70.0, 218, 300, 16, "彩虹：交给固件自己配色", 10.0, p.muted, false, Align2::LEFT_CENTER);
+    if c.chip("rgb.swatch.rainbow", LX + 306.0, 190, 54, 26, "彩虹", st.led_swatch == -1, None, None) {
+        st.led_swatch = -1; st.log("键盘灯：彩虹（交给固件自己配色）");
+        enqueue(None, WriteKind::Led, st.led_mode, st.led_reports([255, 0, 255]), "led-rainbow");
+        enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
+    }
+    if c.chip("rgb.swatch.custom", LX + 368.0, 190, 62, 26, "自定义", st.led_swatch == -2, None, None) {
+        st.led_swatch = -2; st.log("自定义取色：用右侧 HSV 色盘选任意纯色");
+    }
+    c.text_tip("rgb.color.hint", LX + 72.0, 222, LW - 86.0, 16,
+        "预设色与右侧取色盘实时同步；自定义取色请点右侧 HSV 圆盘", 9.5, p.muted, false, Align2::LEFT_CENTER,
+        "彩虹不是颜色值，走固件自己的调色板；自定义色从右侧 HSV 取色盘点/拖获得，立即写入 HID 帧。");
 
     c.text("rgb.dir.label", LX + 14.0, 246, 50, 28, "方向", 12.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label)) in ["rgb.dir.0", "rgb.dir.1", "rgb.dir.2", "rgb.dir.3"]
@@ -214,8 +218,8 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
 
 fn device_panel(c: &mut Canvas, st: &mut MainState) {
     let p = c.pal;
-    c.panel(RX, 300.0, RW, 172.0, None);
-    c.text("rgb.dev.title", RX + 14.0, 308, 160, 20, "快捷设备开关", 12.0, p.text, false, Align2::LEFT_CENTER);
+    c.panel(RX, 300.0, RW, 284.0, None);
+    c.text("rgb.dev.title", RX + 14.0, 310, 160, 20, "快捷设备开关", 12.0, p.text, false, Align2::LEFT_CENTER);
     let items = [
         ("触控板", "注册表 + 原厂通知"),
         ("Win 键", "误触不会切走游戏"),
@@ -224,42 +228,26 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
         ("数字键盘", "系统 NumLock"),
     ];
     for (i, (label, hint)) in items.iter().enumerate() {
-        let y = 334.0 + i as f32 * 26.0;
-        c.text(&format!("rgb.dev.{}.label", i), RX + 14.0, y, 90, 24, label, 11.0, p.text, false, Align2::LEFT_CENTER);
-        if c.toggle(&format!("rgb.dev.{}.tog", i), RX + 106.0, y + 3.0, 38, 18, st.dev_toggles[i]) {
+        let y = 342.0 + i as f32 * 34.0;
+        c.text(&format!("rgb.dev.{}.label", i), RX + 14.0, y, 90, 26, label, 11.0, p.text, false, Align2::LEFT_CENTER);
+        if c.toggle(&format!("rgb.dev.{}.tog", i), RX + 106.0, y + 4.0, 38, 18, st.dev_toggles[i]) {
             st.dev_toggles[i] = !st.dev_toggles[i];
-            st.log(format!("{}：{}", label, if st.dev_toggles[i] { "开" } else { "关" })); match i { 0 => enqueue(None, WriteKind::Touchpad, st.dev_toggles[0] as i32, vec![], "touchpad"), 4 => enqueue(None, WriteKind::NumLock, st.dev_toggles[4] as i32, vec![], "numlock"), 1..=3 => enqueue(None, WriteKind::Keyboard, 0, vec![st.dev_toggles[2] as u8, st.dev_toggles[1] as u8, st.dev_toggles[3] as u8], "keyboard-setting"), _ => {} }
+            st.log(format!("{}：{}", label, if st.dev_toggles[i] { "开" } else { "关" }));
+            match i {
+                0 => enqueue(None, WriteKind::Touchpad, st.dev_toggles[0] as i32, vec![], "touchpad"),
+                4 => enqueue(None, WriteKind::NumLock, st.dev_toggles[4] as i32, vec![], "numlock"),
+                1..=3 => enqueue(None, WriteKind::Keyboard, 0, vec![st.dev_toggles[2] as u8, st.dev_toggles[1] as u8, st.dev_toggles[3] as u8], "keyboard-setting"),
+                _ => {}
+            }
         }
-        c.text(&format!("rgb.dev.{}.hint", i), RX + 200.0, y, RW - 214.0, 24, hint, 10.5, p.muted, false, Align2::RIGHT_CENTER);
+        c.text(&format!("rgb.dev.{}.hint", i), RX + 200.0, y, RW - 214.0, 26, hint, 10.5, p.muted, false, Align2::RIGHT_CENTER);
     }
+    c.line(Pos2::new(RX + 14.0, 522.0), Pos2::new(RX + RW - 14.0, 522.0), p.border, 0.8);
+    c.text_tip("rgb.dev.status", RX + 14.0, 534, RW - 28.0, 22,
+        "灯控已就绪 · 断电/睡眠自动重注入（电脑信息见「电池与系统」页）", 10.0, p.muted, false, Align2::LEFT_CENTER,
+        "灯效配置保存在 settings.json；灯控芯片断电或 S3 唤醒会失忆，程序自动按 settings.json→EC 镜像重新注入。");
+    c.text_tip("rgb.dev.notice", RX + 14.0, 556, RW - 28.0, 20,
+        "灯色无软件读回，请肉眼核对", 9.5, p.muted, false, Align2::LEFT_CENTER,
+        "原厂 ITE 829X HID 7 字节帧，亮度上限 10/10；模式可从 AppSettings page2 镜像核对，实际颜色请看一眼键盘。");
 }
-
-fn summary_panel(c: &mut Canvas, st: &mut MainState) {
-    let p = c.pal;
-    c.panel(RX, 480.0, RW, 110.0, None);
-    // 本卡仅展示硬件摘要（与 v6.1 一致）；「极夜光」头像名片只在「电池与系统」页出现一次
-    c.text("rgb.sum.title", RX + 14.0, 490, 120, 18, "硬件摘要", 12.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.ver", RX + 14.0, 510, 200, 14, "ClevoHelper v2.0  ·  X370SN", 10.0, p.accent, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.cpu", RX + 14.0, 538, 316, 14,
-        "CPU 13th Gen Intel(R) Core(TM) i9-13900HX", 9.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.bios", RX + 336.0, 538, 151, 14,
-        "BIOS 1.07.10TCOLO", 9.5, p.muted, false, Align2::RIGHT_CENTER);
-    c.text("rgb.sum.sn", RX + 14.0, 554, 316, 14,
-        "机型 X17 Pro Max  ·  SN NKX370SNVG0000003C00530", 9.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.ram", RX + 336.0, 554, 151, 14,
-        "内存 32 GB", 9.5, p.muted, false, Align2::RIGHT_CENTER);
-    c.text("rgb.sum.os", RX + 14.0, 570, RW - 28.0, 12,
-        "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
-    if c.outlined_chip("rgb.sum.copy", RX + 344.0, 494, 100, 26, "一键复制配置") {
-        st.log("硬件摘要与配置已复制到剪贴板（脱敏）");
-    }
-}
-
-
-
-
-
-
-
-
 

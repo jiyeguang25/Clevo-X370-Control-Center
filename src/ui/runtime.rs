@@ -38,6 +38,8 @@ pub struct RuntimeApp {
     pub mini_pos: Arc<Mutex<Option<[f32; 2]>>>,
     pub last_led_inject_at: Option<Instant>,
     pub start_hidden: bool,
+    pub stop: Arc<Mutex<bool>>,
+    pub resume_inject_at: Option<Instant>,
 }
 
 impl RuntimeApp {
@@ -140,11 +142,17 @@ impl eframe::App for RuntimeApp {
         // S3 睡眠 / 休眠恢复看门狗（v1.1：停摆 ≥45s → 灯控芯片失忆，重新注入）
         if gap >= std::time::Duration::from_secs(45) {
             self.led_injected = false;
+            // S3 唤醒后等 10 秒让 EC/USB 稳定，避开唤醒瞬间的 HID 写入
+            self.resume_inject_at = Some(Instant::now() + std::time::Duration::from_secs(10));
             if self.last_led_inject_at.map(|t| t.elapsed() >= std::time::Duration::from_secs(5)).unwrap_or(true) {
-                self.main_state.lock().unwrap().log(format!("RESUME: 系统停摆 {} 秒，重新注入键盘灯", gap.as_secs()));
+                self.main_state.lock().unwrap().log(format!("RESUME: 系统停摆 {} 秒，10 秒后重注入键盘灯", gap.as_secs()));
             }
         }
-        if !self.led_injected && self.worker.is_some() && !snap.led_mirror.is_empty() {
+        if self.resume_inject_at.map(|t| Instant::now() >= t).unwrap_or(false) {
+            self.resume_inject_at = None;
+        }
+        let resume_ready = self.resume_inject_at.is_none();
+        if !self.led_injected && resume_ready && self.worker.is_some() && !snap.led_mirror.is_empty() {
             let src = if self.settings.led.is_some() {
                 self.resolve_led_config(&snap.led_mirror);
                 "settings.json"
@@ -297,6 +305,12 @@ impl eframe::App for RuntimeApp {
                     apply_window_style(crate::ui::app::MINI_TITLE, op, top);
                     vctx.request_repaint_after(std::time::Duration::from_millis(250));
                 });
+        }
+        // 关闭按钮：立即停采样、还原强冷风扇、退出（不等 eframe 下一次重绘周期）
+        if self.main_state.lock().unwrap().exit_requested {
+            *self.stop.lock().unwrap() = true;
+            drop(self.worker.take());
+            std::process::exit(0);
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }

@@ -18,9 +18,15 @@ if($backupHash){ $lines += "$backupHash  ClevoHelper-v1.5-backup.exe" }
 $lines | Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ASCII
 Write-Host ("EXE {0:N0} bytes" -f (Get-Item $main).Length)
 Write-Host ("SHA256 {0}" -f $hash)
-& $main --smoke
-if($LASTEXITCODE -ne 0){ throw '发布 EXE 冒烟失败' }
-& $main --mock-stress-main --out (Join-Path $root 'artifacts\rust-phase4') | Where-Object { $_ -match '^(STRESS|FAIL)' -and $_ -notmatch 'exit=Some' } | ForEach-Object { Write-Host $_ }
-if($LASTEXITCODE -ne 0){ throw '发布 EXE 极值审计失败' }
+$log=Join-Path $env:TEMP 'clevo-publish.log'
+$env:CLEVOHELPER_CLI_OUT=$log
+$p=Start-Process -FilePath $main -ArgumentList '--smoke' -Wait -PassThru
+if($p.ExitCode -ne 0){ throw '发布 EXE 冒烟失败' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(SMOKE|PHASE4|GUARD)' } | ForEach-Object { Write-Host $_ }
+$p=Start-Process -FilePath $main -ArgumentList ('--mock-stress-main','--out',(Join-Path $root 'artifacts\rust-phase4')) -Wait -PassThru
+if($p.ExitCode -ne 0){ throw '发布 EXE 极值审计失败' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(STRESS|FAIL)' -and $_ -notmatch 'exit=Some' } | ForEach-Object { Write-Host $_ }
 Write-Host 'RUST PHASE4 RELEASE PASS'
+
+
 

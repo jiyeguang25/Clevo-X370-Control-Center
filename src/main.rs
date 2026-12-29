@@ -1,3 +1,9 @@
+//! ClevoHelper v2.0 入口：PE 头声明为 GUI 子系统，Windows 不再创建控制台窗口。
+//! CLI 验收模式按需 AttachConsole 恢复 stdout/stderr。
+
+#![windows_subsystem = "windows"]
+
+#[macro_use]
 mod core;
 mod platform;
 mod ui;
@@ -50,10 +56,13 @@ fn settings_path() -> PathBuf {
 fn main() {
     unsafe { SetProcessDpiAwarenessContext(-4); } // PerMonitorV2
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let is_cli = args.iter().any(|a| a.starts_with("--"))
+        && !args.iter().any(|a| matches!(a.as_str(), "--tray" | "--hotkeys" | "--mini-only" | "--mock-stress-live"));
+    if is_cli { core::process::attach_cli(); }
     let guard = ModelGuard::new(&args);
-    println!("ClevoHelper Rust v{}", env!("CARGO_PKG_VERSION"));
-    println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, guard.serial);
-    println!("GUARD reason={}", guard.reason);
+    crate::cli_println!("ClevoHelper Rust v{}", env!("CARGO_PKG_VERSION"));
+    crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, guard.serial);
+    crate::cli_println!("GUARD reason={}", guard.reason);
 
     if args.iter().any(|a| a == "--mock-stress-main-one") {
         std::process::exit(ui::main_win::run_stress_one(&args));
@@ -80,20 +89,20 @@ fn main() {
                     let app2 = dchu.read_app_settings(2, 0, 256);
                     fails += check("block13 len=256", b13.len() == 256);
                     fails += check("AppSettings page2 len=256", app2.len() == 256);
-                    println!("B13 {}", hex(&b13));
-                    println!("APP2 {}", hex(&app2));
+                    crate::cli_println!("B13 {}", hex(&b13));
+                    crate::cli_println!("APP2 {}", hex(&app2));
                 }
-                Err(e) => { println!("FAIL Dchu load: {}", e); fails += 1; }
+                Err(e) => { crate::cli_println!("FAIL Dchu load: {}", e); fails += 1; }
             }
         }
-        println!("{}", if fails == 0 { "SELFTEST PASS".into() } else { format!("SELFTEST FAIL {}", fails) });
+        crate::cli_println!("{}", if fails == 0 { "SELFTEST PASS".into() } else { format!("SELFTEST FAIL {}", fails) });
         std::process::exit(if fails == 0 { 0 } else { 1 });
     }
     if args.iter().any(|a| a == "--probe") {
         if let Some(dll) = find_dchu_dll() {
             if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
-                println!("B13 {}", hex(&dchu.get_buffer(13, 256)));
-                println!("APP2 {}", hex(&dchu.read_app_settings(2, 0, 256)));
+                crate::cli_println!("B13 {}", hex(&dchu.get_buffer(13, 256)));
+                crate::cli_println!("APP2 {}", hex(&dchu.read_app_settings(2, 0, 256)));
             }
         }
         return;
@@ -110,9 +119,9 @@ fn main() {
                 let _ = pdh.as_mut().map(|p| p.sample(2200.0));
                 let _ = pdh.as_mut().map(|p| p.sample(2200.0));
                 let s = core::telemetry::sample_snapshot_for_diag(&dchu, &mut pdh, nvml.as_ref(), health);
-                println!("cpuT={:?} cpuM={:?} cpuU={:?} cpuW={:?} gpuM={:?} gpuW={:?}",
+                crate::cli_println!("cpuT={:?} cpuM={:?} cpuU={:?} cpuW={:?} gpuM={:?} gpuW={:?}",
                     s.cpu_temp, s.cpu_mhz, s.cpu_util, s.cpu_watts, s.gpu_mhz, s.gpu_watts);
-                println!("{}", serde_json::to_string_pretty(&s).unwrap_or_default());
+                crate::cli_println!("{}", serde_json::to_string_pretty(&s).unwrap_or_default());
                 let _ = (shared, stop);
             }
         }
@@ -120,18 +129,24 @@ fn main() {
     }
 
     if args.iter().any(|a| a == "--functional-test") {
+        // 跨进程写互斥：防止多个验收进程并发写 EC/DCHU
+        let _writer_lock = platform::instance::SingleInstance::acquire(r"Local\ClevoHelper.FuncTest");
+        if _writer_lock.is_none() {
+            crate::cli_println!("FAIL 已有 functional-test 正在写硬件，拒绝并发执行");
+            return std::process::exit(1);
+        }
         if let Some(dll) = find_dchu_dll() {
             if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
                 return std::process::exit(core::selftest::run(Arc::new(dchu), args.iter().any(|a| a == "--apply")));
             }
         }
-        println!("FAIL 无法加载 DCHU DLL");
+        crate::cli_println!("FAIL 无法加载 DCHU DLL");
         return std::process::exit(1);
     }
 
     let single = platform::instance::SingleInstance::acquire(r"Local\ClevoHelper.Panel.Rust");
     if single.is_none() {
-        println!("ClevoHelper 已在运行");
+        crate::cli_println!("ClevoHelper 已在运行");
         return;
     }
     let settings = Settings::load(&settings_path());
@@ -147,11 +162,11 @@ fn main() {
     if args.iter().any(|a| a == "--smoke") {
         let tray_ok = platform::tray::TrayHost::build().is_ok();
         let hotkey_ok = platform::hotkeys::GlobalHotkeys::install().is_ok();
-        println!("SMOKE guard={} tray={} hotkeys={} dchu={}",
+        crate::cli_println!("SMOKE guard={} tray={} hotkeys={} dchu={}",
             guard.allowed, tray_ok, hotkey_ok, worker.is_some());
         *stop.lock().unwrap() = true;
         drop(worker);
-        println!("PHASE4 SMOKE PASS");
+        crate::cli_println!("PHASE4 SMOKE PASS");
         return;
     }
 
@@ -220,6 +235,8 @@ fn main() {
             mini_pos,
             last_led_inject_at: None,
             start_hidden: args.iter().any(|a| a == "--tray"),
+            stop: stop.clone(),
+            resume_inject_at: None,
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);
@@ -227,15 +244,17 @@ fn main() {
         }));
     }
     *stop.lock().unwrap() = true;
-    println!("用法: clevohelper [--self-test --readonly] [--probe] [--guard] [--smoke] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only]");
+    crate::cli_println!("用法: clevohelper [--self-test --readonly] [--probe] [--guard] [--smoke] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only]");
 }
 
 fn check(name: &str, ok: bool) -> i32 {
-    println!("{} {}", if ok { "PASS" } else { "FAIL" }, name);
+    crate::cli_println!("{} {}", if ok { "PASS" } else { "FAIL" }, name);
     if ok { 0 } else { 1 }
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
 }
+
+
 

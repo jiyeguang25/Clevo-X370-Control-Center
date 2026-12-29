@@ -1,4 +1,5 @@
 //! 操作系统通道（Win32 原生 + 少量 WMI 辅助）：电池/RAM/亮度/触控板/NumLock/诊断包。
+use std::os::windows::process::CommandExt;
 
 use std::ffi::c_void;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -142,33 +143,95 @@ pub fn set_touchpad_enabled(on: bool) -> Result<bool, String> {
     Ok(touchpad_enabled().unwrap_or(on))
 }
 
-/// 调用一次 powershell 执行 WMI 查询（仅亮度/电池健康等低频通道，不进入 1s 采样循环）。
+// ---- 原生显示器亮度（dxva2.dll，零子进程 / 零弹窗）----
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct PhysicalMonitor {
+    handle: *mut c_void,
+    desc: [u16; 128],
+}
+
+#[link(name = "dxva2")]
+unsafe extern "system" {
+    fn GetPhysicalMonitorsFromHMONITOR(h_monitor: *mut c_void, count: *mut u32, arr: *mut PhysicalMonitor) -> i32;
+    fn DestroyPhysicalMonitors(count: u32, arr: *mut PhysicalMonitor) -> i32;
+    fn GetMonitorBrightness(h: *mut c_void, min: *mut u32, cur: *mut u32, max: *mut u32) -> i32;
+    fn SetMonitorBrightness(h: *mut c_void, brightness: u32) -> i32;
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn MonitorFromPoint(pt: (i32, i32), flags: u32) -> *mut c_void;
+}
+
+unsafe fn with_first_monitor<T>(f: impl FnOnce(*mut c_void) -> Option<T>) -> Option<T> {
+    let hm = MonitorFromPoint((0, 0), 1); // MONITOR_DEFAULTTOPRIMARY
+    if hm.is_null() { return None; }
+    let mut count = 4u32;
+    let mut arr = [PhysicalMonitor { handle: std::ptr::null_mut(), desc: [0; 128] }; 4];
+    if GetPhysicalMonitorsFromHMONITOR(hm, &mut count, arr.as_mut_ptr()) == 0 || count == 0 {
+        return None;
+    }
+    let res = if arr[0].handle.is_null() { None } else { f(arr[0].handle) };
+    DestroyPhysicalMonitors(count, arr.as_mut_ptr());
+    res
+}
+
+/// 调用一次 powershell 执行 WMI 查询（仅电池健康等启动期低频通道，CREATE_NO_WINDOW 隐藏）。
 fn ps_one(cmd: &str) -> Option<String> {
     let out = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-Command", cmd])
+        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
         .output().ok()?;
     if !out.status.success() { return None; }
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 pub fn screen_brightness() -> Option<i32> {
-    let s = ps_one("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness")?;
-    s.parse::<i32>().ok()
+    let native = unsafe {
+        with_first_monitor(|h| {
+            let mut min = 0u32; let mut cur = 0u32; let mut max = 0u32;
+            if GetMonitorBrightness(h, &mut min, &mut cur, &mut max) == 0 { return None; }
+            if max <= min { return None; }
+            Some(((cur - min) as f64 * 100.0 / (max - min) as f64).round() as i32)
+        })
+    };
+    native.or_else(|| ps_one("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness").and_then(|s| s.parse().ok()))
 }
 
 pub fn set_screen_brightness(pct: i32) -> Result<i32, String> {
+    let target = pct.clamp(0, 100);
+    let res = unsafe {
+        with_first_monitor(|h| {
+            let mut min = 0u32; let mut cur = 0u32; let mut max = 0u32;
+            if GetMonitorBrightness(h, &mut min, &mut cur, &mut max) == 0 { return None; }
+            if max <= min { return None; }
+            let raw = min + ((max - min) * target as u32 + 50) / 100;
+            if SetMonitorBrightness(h, raw) == 0 { return None; }
+            let mut got = 0u32;
+            if GetMonitorBrightness(h, &mut min, &mut got, &mut max) == 0 { return None; }
+            Some(((got - min) as f64 * 100.0 / (max - min) as f64).round() as i32)
+        })
+    };
+    if let Some(got) = res {
+        return if (got - target).abs() > 2 {
+            Err(format!("亮度读回不一致：期望 {}%，实际 {}%", target, got))
+        } else { Ok(got) };
+    }
+    // dxva2 不可用时回退 Windows WMI（CREATE_NO_WINDOW，无可见终端）
     let cmd = format!(
         "$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{{Timeout=[uint32]1;Brightness=[byte]{}}} | Out-Null; (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness",
-        pct.clamp(0, 100));
+        target);
     let out = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-Command", &cmd])
+        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
         .output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return Err(format!("WMI 亮度写入失败：{}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err("原生 dxva2 与 WMI 亮度控制均不可用".into());
     }
-    let got = String::from_utf8_lossy(&out.stdout).trim().parse::<i32>().unwrap_or(pct);
-    if (got - pct).abs() > 2 { return Err(format!("亮度读回不一致：期望 {}%，实际 {}%", pct, got)); }
-    Ok(got)
+    let got = String::from_utf8_lossy(&out.stdout).trim().parse::<i32>().unwrap_or(target);
+    if (got - target).abs() > 2 { Err(format!("亮度读回不一致：期望 {}%，实际 {}%", target, got)) }
+    else { Ok(got) }
 }
 
 /// 电池健康（设计/满充容量，仅启动时调用一次）
@@ -191,7 +254,7 @@ pub fn set_power_plan(plan: i32) -> Result<(), String> {
         _ => "SCHEME_MAX",
     };
     let out = std::process::Command::new("powercfg.exe")
-        .args(["/S", guid]).output().map_err(|e| e.to_string())?;
+        .args(["/S", guid]).creation_flags(crate::core::process::CREATE_NO_WINDOW).output().map_err(|e| e.to_string())?;
     if out.status.success() { Ok(()) } else { Err("powercfg 切换电源计划失败".into()) }
 }
 
@@ -215,3 +278,7 @@ pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
 }
+
+
+
+

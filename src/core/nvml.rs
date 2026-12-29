@@ -1,4 +1,5 @@
 //! 进程内动态加载 nvml.dll 读取 GPU 时钟/功耗/利用率；不可用时回退 nvidia-smi。
+use std::os::windows::process::CommandExt;
 
 use libloading::Library;
 
@@ -66,6 +67,7 @@ pub fn sample_gpu(nvml: Option<&Nvml>) -> GpuSample {
     if let Some(n) = nvml { return n.sample(); }
     let out = std::process::Command::new(r"C:\Windows\System32\nvidia-smi.exe")
         .args(["--query-gpu=clocks.sm,power.draw,utilization.gpu", "--format=csv,noheader,nounits"])
+        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
         .output().ok();
     if let Some(out) = out {
         let s = String::from_utf8_lossy(&out.stdout);
@@ -80,4 +82,7 @@ pub fn sample_gpu(nvml: Option<&Nvml>) -> GpuSample {
     }
     GpuSample { mhz: None, watts: None, util: None }
 }
+
+
+
 

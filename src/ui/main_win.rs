@@ -1,5 +1,6 @@
 //! 主窗口（980×640 逻辑像素）：标题栏 + 3 页签 + 仪表盘/灯效/系统 + 底部状态胶囊；
 //! 复用同一 Arc<Mutex<TelemetrySnapshot>>，深浅主题切换。
+use std::os::windows::process::CommandExt;
 
 use egui::{Align2, Pos2};
 
@@ -42,7 +43,8 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
     if c.chip("main.close", 944.0, 14, 22, 22, "×", false, None, None) {
-        c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        st.exit_requested = true;
+        c.ui.ctx().request_repaint();
     }
 
     // 3 页签
@@ -143,7 +145,9 @@ pub fn run_stress_parent(args: &[String]) -> i32 {
                             "--report", rep.to_str().unwrap_or(""),
                         ])
                         .env("EFRAME_SCREENSHOT_TO", &png)
-                        .status()
+                        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+                .env_remove("CLEVOHELPER_CLI_OUT")
+                .status()
                         .expect("启动子进程失败");
                     let report = std::fs::read_to_string(&rep).ok()
                         .and_then(|t| serde_json::from_str::<AuditReport>(&t).ok());
@@ -151,16 +155,16 @@ pub fn run_stress_parent(args: &[String]) -> i32 {
                     if !ok {
                         failures += 1;
                         let errs = report.map(|r| r.errors.join("; ")).unwrap_or_else(|| "无报告/截图".into());
-                        println!("FAIL [{}] exit={:?} {}", name, status.code(), errs);
+                        crate::cli_println!("FAIL [{}] exit={:?} {}", name, status.code(), errs);
                     } else {
-                        println!("RENDER {}.png  issues=0", name);
+                        crate::cli_println!("RENDER {}.png  issues=0", name);
                     }
                 }
             }
         }
     }
-    if failures == 0 { println!("STRESS PASS ({} cases)", total); 0 }
-    else { println!("STRESS FAIL {} / {}", failures, total); 1 }
+    if failures == 0 { crate::cli_println!("STRESS PASS ({} cases)", total); 0 }
+    else { crate::cli_println!("STRESS FAIL {} / {}", failures, total); 1 }
 }
 
 fn arg(args: &[String], key: &str) -> Option<String> {
@@ -196,7 +200,7 @@ pub fn run_stress_one(args: &[String]) -> i32 {
             report_path: report_path.clone(), done: false,
         }))
     }));
-    if let Err(e) = res { println!("FAIL [{}] {}", name, e); return 1; }
+    if let Err(e) = res { crate::cli_println!("FAIL [{}] {}", name, e); return 1; }
     0
 }
 
@@ -238,12 +242,18 @@ impl eframe::App for OneMain {
             if let Some(p) = &self.report_path {
                 let _ = std::fs::write(p, serde_json::to_string_pretty(&report).unwrap_or_default());
             }
-            for err in &report.errors { println!("FAIL [{}] {}", report.case, err); }
+            for err in &report.errors { crate::cli_println!("FAIL [{}] {}", report.case, err); }
             if report.errors.is_empty() {
-                println!("AUDIT [{}] items={} 0 overlap 0 clip", report.case, report.items.len());
+                crate::cli_println!("AUDIT [{}] items={} 0 overlap 0 clip", report.case, report.items.len());
             }
         }
     }
 }
+
+
+
+
+
+
 
 
