@@ -47,14 +47,14 @@ impl Dchu {
         v
     }
     pub fn get_buffer(&self, cmd: i32, len: usize) -> Vec<u8> {
-        let mut buf = vec![0u8; len];
+        let mut buf = vec![0u8; len + 64];
         unsafe { (self.get_buf)(cmd, buf.as_mut_ptr()); }
-        buf
+        buf[..len].to_vec()
     }
     pub fn read_app_settings(&self, page: i32, offset: i32, len: usize) -> Vec<u8> {
-        let mut buf = vec![0u8; len];
+        let mut buf = vec![0u8; len + 64];
         unsafe { (self.read_app)(page, offset, len as i32, buf.as_mut_ptr()); }
-        buf
+        buf[..len].to_vec()
     }
 
     // ---- 写入（统一守卫） ----
@@ -71,4 +71,3 @@ impl Dchu {
         Ok(unsafe { (self.write_app)(page, offset, data.len() as i32, data.as_ptr()) })
     }
 }
-

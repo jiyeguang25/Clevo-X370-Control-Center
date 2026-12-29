@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 use egui::ViewportId;
+use std::time::Instant;
 
 use crate::core::settings::Settings;
 use crate::core::telemetry::SharedSnapshot;
@@ -29,6 +30,8 @@ pub struct RuntimeApp {
     pub watcher: Option<WatcherEngine>,
     pub mini_open: bool,
     pub started_at: std::time::Instant,
+    pub last_write_at: Option<Instant>,
+    pub last_settings_sig: u64,
 }
 
 impl RuntimeApp {
@@ -51,8 +54,9 @@ impl RuntimeApp {
                 let mut st = self.main_state.lock().unwrap();
                 st.gpu_mode = mode;
                 st.log("显卡模式已暂存（需重启生效，不会自动重启）");
+                let vendor = match mode { 0 => 1, 1 => 2, _ => 4 };
                 let _ = self.worker.as_ref().map(|w| w.enqueue(WriteCommand {
-                    kind: WriteKind::Gpu, mode, frame: Vec::new(), label: "tray-gpu".into(),
+                    kind: WriteKind::Gpu, mode: vendor, frame: Vec::new(), label: "tray-gpu".into(),
                 }));
             }
             TrayAction::RepairDriver => {
@@ -81,15 +85,57 @@ impl eframe::App for RuntimeApp {
         }
         {
             let mut st = self.main_state.lock().unwrap();
-            st.power_mode = snap.power_mode;
+            st.sync_from_snapshot(&snap);
             st.runtime_sec = self.started_at.elapsed().as_secs();
+            // 2 秒白亮测试闪烁结束后自动还原原灯效（发真实 HID 帧 + 镜像）
+            let mut restore_led = None;
+            if let Some(until) = st.test_blink_until {
+                if Instant::now() >= until {
+                    st.test_blink_until = None;
+                    restore_led = Some((st.led_reports(st.led_rgb), st.led_mirror_frame(&[])));
+                    st.log("测试闪烁结束，已自动还原键灯");
+                }
+            }
+            if let Some((reports, mirror)) = restore_led {
+                if let Some(w) = &self.worker {
+                    let _ = w.enqueue(WriteCommand { kind: WriteKind::Led, mode: 0, frame: reports, label: "led-restore".into() });
+                    let _ = w.enqueue(WriteCommand { kind: WriteKind::LedMirror, mode: 0, frame: mirror, label: "led-mirror".into() });
+                }
+            }
             if let Some(w) = &self.worker {
                 if let Some(last) = w.last_write.lock().unwrap().as_ref() {
-                    if !last.ok { st.log(format!("写入失败：{}", last.message)); }
+                    if self.last_write_at.map(|t| last.at > t).unwrap_or(true) {
+                        self.last_write_at = Some(last.at);
+                        st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
+                    }
                 }
             }
         }
         let dark = self.main_state.lock().unwrap().dark;
+        // 设置持久化（主题/开关/小窗布局与透明度）
+        {
+            let st = self.main_state.lock().unwrap();
+            let ms = self.mini_state.lock().unwrap();
+            let sig = st.dark as u64
+                | (st.sys_toggles.iter().enumerate().fold(0u64, |a, (i, &v)| a | ((v as u64) << (i + 1))))
+                | ((ms.opacity_pct as u64) << 12)
+                | ((ms.topmost as u64) << 22)
+                | ((ms.fullscreen_only as u64) << 23)
+                | (((ms.layout == crate::ui::mini::MiniLayout::Column) as u64) << 24);
+            if sig != self.last_settings_sig {
+                self.last_settings_sig = sig;
+                self.settings.theme = if st.dark { "dark" } else { "light" }.into();
+                self.settings.mini_opacity = ms.opacity_pct;
+                self.settings.mini_topmost = ms.topmost as i32;
+                self.settings.mini_fullscreen_only = ms.fullscreen_only as i32;
+                self.settings.mini_layout = if ms.layout == crate::ui::mini::MiniLayout::Column { "column" } else { "row" }.into();
+                self.settings.watcher_engine = st.sys_toggles[8] as i32;
+                let path = std::env::var_os("LOCALAPPDATA")
+                    .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
+                    .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+                let _ = self.settings.save(&path);
+            }
+        }
         let pal = if dark { Palette::dark() } else { Palette::light() };
         pal.apply(ctx);
 
@@ -134,4 +180,3 @@ impl eframe::App for RuntimeApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
 }
-

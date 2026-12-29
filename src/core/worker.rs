@@ -1,4 +1,5 @@
-//! 唯一串行写队列（std::sync::mpsc 单消费者）+ 读回校验 + 强冷 15s 看门狗。
+//! 唯一串行写队列（crossbeam-channel 单消费者）+ 读回校验 + 强冷 15s 看门狗。
+//! 所有写入口经 ModelGuard；协议逐字节对齐 PowerShell v6.1 / ControlCenter30。
 
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -6,9 +7,15 @@ use std::time::{Duration, Instant};
 
 use super::dchu::Dchu;
 use super::hid_led::HidLed;
+use super::os;
+use super::protocol::{self, duty_pct_to_raw, SUB_ANTI_DUST, SUB_FAN_MODE, SUB_FAN_OFFSET, SUB_LOAD_FAN_DEFAULTS, SUB_POWER_MODE};
 
-#[derive(Debug, Clone)]
-pub enum WriteKind { Power, Fan, Curve, Gpu, Led, Misc, Boost, Restore }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriteKind {
+    Power, Fan, Curve, Gpu, Led, LedMirror, FlexiCharger, Keyboard, PowerPlan,
+    Touchpad, NumLock, Brightness, FanOffset, FanDefaults, AntiDust,
+    Boost, Restore, Diagnostic, ExportConfig, ImportConfig,
+}
 
 #[derive(Debug, Clone)]
 pub struct WriteCommand {
@@ -25,6 +32,9 @@ pub struct LastWriteResult {
     pub at: Instant,
     pub kind: WriteKind,
 }
+
+#[derive(Clone, Copy)]
+struct StartState { power_mode: i32, fan_mode: i32 }
 
 pub struct Worker {
     tx: Sender<WriteCommand>,
@@ -48,11 +58,15 @@ impl Worker {
         let handle = std::thread::spawn(move || {
             let mut boost_deadline: Option<Instant> = None;
             let mut saved_fan_mode: i32 = 0;
+            let start_state = StartState {
+                power_mode: dchu_c.read_app_settings(1, 1, 1).first().copied().unwrap_or(2) as i32,
+                fan_mode: dchu_c.read_app_settings(4, 5, 1).first().copied().unwrap_or(0) as i32,
+            };
             loop {
                 if *stop_c.lock().unwrap() { break; }
-                // 15 秒强冷看门狗
+                // 15 秒强冷看门狗（超时强制还原原风扇模式）
                 if boost_deadline.map(|d| Instant::now() >= d).unwrap_or(false) {
-                    let _ = dchu_c.set_data(4, &[0x16, saved_fan_mode as u8]);
+                    let _ = protocol::write_wmi_mode(&dchu_c, SUB_FAN_MODE, saved_fan_mode, 4, 5);
                     *boost_c.lock().unwrap() = false;
                     boost_deadline = None;
                     *last_c.lock().unwrap() = Some(LastWriteResult {
@@ -65,8 +79,12 @@ impl Worker {
                     Err(crossbeam_channel::RecvTimeoutError::Timeout) => continue,
                     Err(_) => break,
                 };
-                let res = execute(&dchu_c, &cmd, &boost_c, &mut boost_deadline, &mut saved_fan_mode);
+                let res = execute(&dchu_c, &cmd, &boost_c, &mut boost_deadline, &mut saved_fan_mode, start_state);
                 *last_c.lock().unwrap() = Some(res);
+            }
+            // 退出兜底：若强冷仍激活，还原风扇模式
+            if *boost_c.lock().unwrap() {
+                let _ = protocol::write_wmi_mode(&dchu_c, SUB_FAN_MODE, saved_fan_mode, 4, 5);
             }
         });
         Self { tx, last_write, boost_active, handle: Some(handle), stop }
@@ -84,12 +102,43 @@ fn execute(
     boost: &Arc<Mutex<bool>>,
     deadline: &mut Option<Instant>,
     saved_fan: &mut i32,
+    start_state: StartState,
 ) -> LastWriteResult {
     let at = Instant::now();
-    let mk = |ok, message| LastWriteResult { ok, message, at, kind: cmd.kind.clone() };
+    let mk = |ok, message: String| LastWriteResult { ok, message, at, kind: cmd.kind.clone() };
     if let Err(e) = dchu.guard.ensure_write() { return mk(false, e); }
 
     match cmd.kind {
+        WriteKind::Power => match protocol::write_wmi_mode(dchu, SUB_POWER_MODE, cmd.mode, 1, 1) {
+            Ok(true) => mk(true, format!("电源模式 → {}（AppSettings 读回一致）", cmd.label)),
+            Ok(false) => mk(false, format!("电源模式 {} 写回不一致，已拒绝", cmd.mode)),
+            Err(e) => mk(false, e),
+        },
+        WriteKind::Fan => match protocol::write_wmi_mode(dchu, SUB_FAN_MODE, cmd.mode, 4, 5) {
+            Ok(true) => mk(true, format!("风扇模式 → {}（AppSettings 读回一致）", cmd.label)),
+            Ok(false) => mk(false, format!("风扇模式 {} 写回不一致", cmd.mode)),
+            Err(e) => mk(false, e),
+        },
+        WriteKind::FanOffset => {
+            let raw = duty_pct_to_raw(cmd.mode);
+            match protocol::write_wmi_mode(dchu, SUB_FAN_OFFSET, raw as i32, 4, 7) {
+                Ok(true) => mk(true, format!("风扇偏移 {}%（raw {}）读回一致", cmd.mode, raw)),
+                Ok(false) => mk(false, "风扇偏移写回不一致".into()),
+                Err(e) => mk(false, e),
+            }
+        }
+        WriteKind::PowerPlan => match os::set_power_plan(cmd.mode) {
+            Ok(()) => mk(true, format!("Windows 电源计划 → {}（powercfg 生效）", cmd.label)),
+            Err(e) => mk(false, e),
+        },
+        WriteKind::FanDefaults => match dchu.set_data(121, &[0, 0, 0, SUB_LOAD_FAN_DEFAULTS]) {
+            Ok(_) => mk(true, "已载入 EC 默认风扇表".into()),
+            Err(e) => mk(false, e),
+        },
+        WriteKind::AntiDust => match dchu.set_data(121, &[1, 0, 0, SUB_ANTI_DUST]) {
+            Ok(_) => mk(true, "已触发一键防尘".into()),
+            Err(e) => mk(false, e),
+        },
         WriteKind::Curve => {
             if cmd.frame.len() < 24 || cmd.frame.iter().all(|&b| b == 0) {
                 return mk(false, "全零帧会触发 fail-safe 满速，拒绝写入".into());
@@ -100,62 +149,152 @@ fn execute(
                 Ok(rc) => return mk(false, format!("block-14 写入被拒 rc=0x{:X}", rc)),
                 Err(e) => return mk(false, e),
             }
-            let _ = dchu.set_data(4, &[0x16, 6]); // Custom
+            // 切自定义风扇模式并校验（v6.1：不镜像 page 4 曲线表）
+            if !protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 6, 4, 5).unwrap_or(false) {
+                let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 0, 4, 5);
+                return mk(false, "切换自定义风扇模式失败，已交回 EC Auto".into());
+            }
             std::thread::sleep(Duration::from_millis(450));
             let b13 = dchu.get_buffer(13, 256);
-            let ok = b13.len() >= 21 && b13[16] == cmd.frame[16] && b13[18] == cmd.frame[18] && b13[20] == cmd.frame[20];
+            let ok = b13.len() >= 21
+                && b13[16] == cmd.frame[0]  // T1 40
+                && b13[18] == cmd.frame[2]  // T2
+                && b13[20] == cmd.frame[4]  // T3
+                && b13[17] == duty_pct_to_raw(28)
+                && b13[19] == cmd.frame[3]
+                && b13[21] == cmd.frame[5];
             if !ok {
-                let _ = dchu.set_data(4, &[0x16, 0]); // 失败回 EC Auto
+                let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 0, 4, 5);
                 return mk(false, "曲线写回读回不一致，已自动交回 EC Auto".into());
             }
-            mk(true, format!("曲线「{}」写入并读回一致", cmd.label))
+            mk(true, format!("曲线「{}」写入并读回一致（节点2 {}°C/{}%，节点3 {}°C/{}%）",
+                cmd.label, cmd.frame[2], (cmd.frame[3] as f64 * 100.0 / 255.0).round(),
+                cmd.frame[4], (cmd.frame[5] as f64 * 100.0 / 255.0).round()))
         }
-        WriteKind::Gpu => {
-            let frame = if cmd.frame.is_empty() { vec![0x15, cmd.mode as u8] } else { cmd.frame.clone() };
-            match dchu.set_data_ex(4, &frame, &mut [0u8; 256]) {
-                Ok(_) => mk(true, "显卡模式已暂存，重启后生效（不会自动重启）".into()),
+        WriteKind::Gpu => match protocol::stage_gpu_mode(dchu, cmd.mode) {
+            Ok(()) => mk(true, format!("显卡模式「{}」已暂存，重启后生效（不会自动重启；在线读回不反映暂存值）", cmd.label)),
+            Err(e) => mk(false, e),
+        },
+        WriteKind::Led => {
+            if cmd.frame.len() % 7 != 0 || cmd.frame.is_empty() {
+                return mk(false, "HID 帧必须为 7 字节整数倍".into());
+            }
+            let led = HidLed::new(dchu.guard.clone());
+            for chunk in cmd.frame.chunks_exact(7) {
+                let mut report = [0u8; 7];
+                report.copy_from_slice(chunk);
+                if let Err(e) = led.write_report(&report) { return mk(false, e); }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            mk(true, format!("{} 已下发 {} 帧 HID（灯无软件读回，请肉眼核对）", cmd.label, cmd.frame.len() / 7))
+        }
+        WriteKind::LedMirror => {
+            if cmd.frame.len() != 256 { return mk(false, "AppSettings 镜像必须 256 字节".into()); }
+            // 读-改-写：保留原厂页的其它字段，绝不写整页零
+            let mut page = dchu.read_app_settings(2, 0, 256);
+            for i in [0x20usize, 0x22, 0x23, 0x35, 0x36, 0x37, 0x42, 0x43, 0x44] {
+                page[i] = cmd.frame[i];
+            }
+            match dchu.write_app_settings(2, 0, &page) {
+                Ok(_) => mk(true, format!("{} 已写入 AppSettings 镜像（灯无软件读回）", cmd.label)),
                 Err(e) => mk(false, e),
             }
         }
-        WriteKind::Led => match HidLed::report_from_led_frame(&cmd.frame)
-            .and_then(|report| HidLed::new(dchu.guard.clone()).write_report(&report))
-        {
-            Ok(()) => mk(true, format!("{} 已下发 HID 帧（灯无软件读回，请肉眼核对）", cmd.label)),
+        WriteKind::FlexiCharger => {
+            let start = cmd.frame.first().copied().unwrap_or(0) as i32;
+            let stop = cmd.frame.get(1).copied().unwrap_or(0) as i32;
+            match protocol::set_flexi_charger(dchu, cmd.mode != 0, start, stop) {
+                Ok(after) => mk(true, format!("充电窗口：{} {}%→{}%（EC 0x1E 读回一致）",
+                    if after.enabled { "启用" } else { "不限制" }, after.start, after.stop)),
+                Err(e) => mk(false, e),
+            }
+        }
+        WriteKind::Keyboard => {
+            if cmd.frame.len() < 3 { return mk(false, "键盘设置帧长度不足".into()); }
+            let v = protocol::KeyboardSetting {
+                fn_lock: cmd.frame[0] != 0,
+                win_key: cmd.frame[1] != 0,
+                win_fn_swap: cmd.frame[2] != 0,
+            };
+            match protocol::set_keyboard_setting(dchu, v) {
+                Ok(after) => mk(true, format!("FnLock={} Win键={} Win/Fn交换={}（镜像读回一致）",
+                    after.fn_lock, after.win_key, after.win_fn_swap)),
+                Err(e) => mk(false, e),
+            }
+        }
+        WriteKind::Touchpad => match os::set_touchpad_enabled(cmd.mode != 0) {
+            Ok(v) => mk(true, format!("触控板：{}（注册表读回一致；是否响应请手指确认）", if v { "开" } else { "关" })),
+            Err(e) => mk(false, e),
+        },
+        WriteKind::NumLock => {
+            let (sent, cur) = os::toggle_numlock(cmd.mode != 0);
+            mk(sent, format!("数字键盘 NumLock：已发送 {} 切换（读回 {}）",
+                if cmd.mode != 0 { "开" } else { "关" }, if cur { "开" } else { "关" }))
+        }
+        WriteKind::Brightness => match os::set_screen_brightness(cmd.mode) {
+            Ok(v) => mk(true, format!("屏幕亮度 {}%（WMI 读回 {}%）", cmd.mode, v)),
             Err(e) => mk(false, e),
         },
         WriteKind::Boost => {
             if cmd.mode == 1 {
-                *saved_fan = dchu.get_buffer(13, 32).get(17).copied().unwrap_or(0) as i32;
-                if let Err(e) = dchu.set_data(4, &[0x16, 1]) { return mk(false, e); }
-                *boost.lock().unwrap() = true;
-                *deadline = Some(Instant::now() + Duration::from_secs(15));
-                mk(true, "强冷已开启（15s 看门狗）".into())
+                *saved_fan = dchu.read_app_settings(4, 5, 1).first().copied().unwrap_or(0) as i32;
+                match protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 1, 4, 5) {
+                    Ok(true) => {
+                        *boost.lock().unwrap() = true;
+                        *deadline = Some(Instant::now() + Duration::from_secs(15));
+                        mk(true, "一键强冷已开启（15s 看门狗，退出自动还原）".into())
+                    }
+                    Ok(false) => mk(false, "强冷风扇模式写回不一致".into()),
+                    Err(e) => mk(false, e),
+                }
             } else {
                 let mode = if *saved_fan == 6 { 0 } else { *saved_fan };
-                let _ = dchu.set_data(4, &[0x16, mode as u8]);
+                let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, mode, 4, 5);
                 *boost.lock().unwrap() = false;
                 *deadline = None;
                 mk(true, "强冷已关闭，已还原原风扇模式".into())
             }
         }
-        _ => match dchu.set_data(4, &[0x16, cmd.mode as u8]) {
-            Ok(_) => mk(true, format!("{} → {}", cmd.label, cmd.mode)),
+        WriteKind::Restore => {
+            let r1 = protocol::write_wmi_mode(dchu, SUB_POWER_MODE, start_state.power_mode, 1, 1).unwrap_or(false);
+            let r2 = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, start_state.fan_mode, 4, 5).unwrap_or(false);
+            *boost.lock().unwrap() = false;
+            *deadline = None;
+            mk(r1 && r2, format!("已恢复初始：电源={} 风扇={}（读回 {}）",
+                start_state.power_mode, start_state.fan_mode, if r1 && r2 { "一致" } else { "部分不一致" }))
+        }
+        WriteKind::Diagnostic => match os::export_diag_pack(&dchu.guard.serial, &cmd.label) {
+            Ok(p) => mk(true, format!("诊断包已导出（脱敏）：{}", p)),
             Err(e) => mk(false, e),
         },
+        WriteKind::ExportConfig => {
+            let dir = std::env::var_os("LOCALAPPDATA")
+                .map(|p| std::path::PathBuf::from(p).join("ClevoHelper"))
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let _ = std::fs::create_dir_all(&dir);
+            let p = dir.join("settings-export.json");
+            let src = dir.join("settings.json");
+            let data = std::fs::read(&src).unwrap_or_else(|_| b"{}".to_vec());
+            let ok = std::fs::write(&p, data).is_ok();
+            mk(ok, format!("配置已导出：{}", p.display()))
+        }
+        WriteKind::ImportConfig => {
+            let dir = std::env::var_os("LOCALAPPDATA")
+                .map(|p| std::path::PathBuf::from(p).join("ClevoHelper"))
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let src = dir.join("settings-export.json");
+            let dst = dir.join("settings.json");
+            match std::fs::read(&src).and_then(|d| std::fs::write(&dst, d)) {
+                Ok(_) => mk(true, "配置已导入，重启面板后生效".into()),
+                Err(e) => mk(false, format!("导入失败：{}", e)),
+            }
+        }
     }
 }
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // 进程退出/崩溃兜底：强冷激活时立刻还原原风扇模式
-        if *self.boost_active.lock().unwrap() {
-            let _ = self.tx.send(WriteCommand {
-                kind: WriteKind::Restore, mode: 0, frame: Vec::new(), label: "exit-restore".into(),
-            });
-            std::thread::sleep(Duration::from_millis(120));
-        }
         *self.stop.lock().unwrap() = true;
         if let Some(h) = self.handle.take() { let _ = h.join(); }
     }
 }
-

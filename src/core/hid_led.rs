@@ -1,5 +1,5 @@
-//! ITE 048D:8910 键盘灯 HID：SetupAPI 枚举 + 7 字节 feature report [0xCC, cmd, d0..d3, 0x00]。
-//! 无软件读回；写后由上层提示肉眼核对（2 秒白亮测试闪烁自动还原）。
+//! ITE 048D:8910 键盘灯 HID：SetupAPI 枚举 UsagePage 0xFF89 / Usage 0xCC 命令集合，
+//! 7 字节 feature report [0xCC, cmd, d0..d3, 0x00]。无软件读回。
 
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
@@ -9,6 +9,8 @@ use crate::core::guard::ModelGuard;
 
 const VID: u16 = 0x048D;
 const PID: u16 = 0x8910;
+const LED_USAGE_PAGE: u16 = 0xFF89;
+const LED_CMD_USAGE: u16 = 0x00CC;
 const DIGCF_PRESENT: u32 = 0x0002;
 const DIGCF_DEVICEINTERFACE: u32 = 0x0010;
 const GENERIC_READ: u32 = 0x80000000;
@@ -20,7 +22,6 @@ const OPEN_EXISTING: u32 = 3;
 #[repr(C)]
 #[allow(non_snake_case)]
 struct GUID { Data1: u32, Data2: u16, Data3: u16, Data4: [u8; 8] }
-// HID 设备接口类 GUID {4D1E55B2-F16F-11CF-88CB-001111000030}
 const HID_GUID: GUID = GUID {
     Data1: 0x4D1E55B2, Data2: 0xF16F, Data3: 0x11CF,
     Data4: [0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30],
@@ -38,6 +39,18 @@ struct SP_DEVICE_INTERFACE_DETAIL_DATA_W { cbSize: u32, DevicePath: [u16; 1] }
 #[allow(non_snake_case)]
 struct HIDD_ATTRIBUTES { Size: u32, VendorID: u16, ProductID: u16, VersionNumber: u16 }
 
+#[repr(C)]
+#[allow(non_snake_case)]
+struct HIDP_CAPS {
+    Usage: u16, UsagePage: u16,
+    InputReportByteLength: u16, OutputReportByteLength: u16, FeatureReportByteLength: u16,
+    Reserved: [u16; 17],
+    NumberLinkCollectionNodes: u16,
+    NumberInputButtonCaps: u16, NumberInputValueCaps: u16, NumberInputDataIndices: u16,
+    NumberOutputButtonCaps: u16, NumberOutputValueCaps: u16, NumberOutputDataIndices: u16,
+    NumberFeatureButtonCaps: u16, NumberFeatureValueCaps: u16, NumberFeatureDataIndices: u16,
+}
+
 #[link(name = "setupapi")]
 unsafe extern "system" {
     fn SetupDiGetClassDevsW(ClassGuid: *const GUID, Enumerator: *const u16, hwndParent: *mut c_void, Flags: u32) -> *mut c_void;
@@ -52,6 +65,9 @@ unsafe extern "system" {
 #[link(name = "hid")]
 unsafe extern "system" {
     fn HidD_GetAttributes(HidDeviceObject: *mut c_void, Attributes: *mut HIDD_ATTRIBUTES) -> i32;
+    fn HidD_GetPreparsedData(HidDeviceObject: *mut c_void, PreparsedData: *mut *mut c_void) -> i32;
+    fn HidD_FreePreparsedData(PreparsedData: *mut c_void) -> i32;
+    fn HidP_GetCaps(PreparsedData: *mut c_void, Capabilities: *mut HIDP_CAPS) -> i32;
     fn HidD_SetFeature(HidDeviceObject: *mut c_void, ReportBuffer: *const u8, ReportBufferLength: u32) -> i32;
 }
 
@@ -70,6 +86,14 @@ pub struct HidLed {
 impl HidLed {
     pub fn new(guard: ModelGuard) -> Self { Self { guard } }
 
+    fn open_device(path: &str) -> Option<*mut c_void> {
+        let wide: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().chain(std::iter::once(0)).collect();
+        let h = unsafe { CreateFileW(wide.as_ptr(), GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, null_mut(), OPEN_EXISTING, 0, null_mut()) };
+        if h.is_null() || h as isize == -1 { None } else { Some(h) }
+    }
+
+    /// 枚举 048D:8910 且 UsagePage=0xFF89 / Usage=0xCC 的命令集合（v6.1 同款过滤）
     fn find_device_path() -> Option<String> {
         unsafe {
             let set = SetupDiGetClassDevsW(&HID_GUID, null_mut(), null_mut(), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
@@ -92,14 +116,22 @@ impl HidLed {
                 let path_w: Vec<u16> = buf[path_start..].chunks_exact(2)
                     .map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
                 let path = String::from_utf16_lossy(&path_w);
-                let wide: Vec<u16> = std::ffi::OsStr::new(&path).encode_wide().chain(std::iter::once(0)).collect();
-                let handle = CreateFileW(wide.as_ptr(), GENERIC_READ | GENERIC_WRITE,
-                    FILE_SHARE_READ | FILE_SHARE_WRITE, null_mut(), OPEN_EXISTING, 0, null_mut());
-                if handle.is_null() || handle as isize == -1 { continue; }
+                let Some(h) = Self::open_device(&path) else { continue };
                 let mut attr = HIDD_ATTRIBUTES { Size: std::mem::size_of::<HIDD_ATTRIBUTES>() as u32, VendorID: 0, ProductID: 0, VersionNumber: 0 };
-                let ok = HidD_GetAttributes(handle, &mut attr) != 0 && attr.VendorID == VID && attr.ProductID == PID;
-                CloseHandle(handle);
-                if ok { found = Some(path); break; }
+                let attrs_ok = HidD_GetAttributes(h, &mut attr) != 0 && attr.VendorID == VID && attr.ProductID == PID;
+                let mut usage_ok = false;
+                if attrs_ok {
+                    let mut pp = null_mut();
+                    if HidD_GetPreparsedData(h, &mut pp) != 0 {
+                        let mut caps = std::mem::zeroed::<HIDP_CAPS>();
+                        if HidP_GetCaps(pp, &mut caps) >= 0 {
+                            usage_ok = caps.UsagePage == LED_USAGE_PAGE && caps.Usage == LED_CMD_USAGE;
+                        }
+                        HidD_FreePreparsedData(pp);
+                    }
+                }
+                CloseHandle(h);
+                if usage_ok { found = Some(path); break; }
             }
             SetupDiDestroyDeviceInfoList(set);
             found
@@ -109,16 +141,11 @@ impl HidLed {
     pub fn write_report(&self, report: &[u8; 7]) -> Result<(), String> {
         self.guard.ensure_write()?;
         if report[0] != 0xCC { return Err("非法 HID 报告头（需 0xCC）".into()); }
-        let path = Self::find_device_path().ok_or_else(|| "未找到 048D:8910 键盘灯 HID 设备".to_string())?;
-        let wide: Vec<u16> = std::ffi::OsStr::new(&path).encode_wide().chain(std::iter::once(0)).collect();
-        unsafe {
-            let h = CreateFileW(wide.as_ptr(), GENERIC_READ | GENERIC_WRITE,
-                FILE_SHARE_READ | FILE_SHARE_WRITE, null_mut(), OPEN_EXISTING, 0, null_mut());
-            if h.is_null() || h as isize == -1 { return Err("打开 HID 设备失败".into()); }
-            let ok = HidD_SetFeature(h, report.as_ptr(), 7) != 0;
-            CloseHandle(h);
-            if ok { Ok(()) } else { Err("HidD_SetFeature 写入失败（灯无软件读回，请肉眼核对）".into()) }
-        }
+        let path = Self::find_device_path().ok_or_else(|| "未找到 048D:8910 / 0xFF89:0xCC 键盘灯命令集合".to_string())?;
+        let Some(h) = Self::open_device(&path) else { return Err("打开 HID 设备失败".into()); };
+        let ok = unsafe { HidD_SetFeature(h, report.as_ptr(), 7) != 0 };
+        unsafe { CloseHandle(h); }
+        if ok { Ok(()) } else { Err("HidD_SetFeature 写入失败（灯无软件读回，请肉眼核对）".into()) }
     }
 
     pub fn clear_color(&self) -> Result<(), String> {
@@ -137,6 +164,3 @@ impl HidLed {
         Ok(r)
     }
 }
-
-#[allow(dead_code)]
-fn _unused(_: std::ffi::OsString) {}

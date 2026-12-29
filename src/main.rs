@@ -94,6 +94,36 @@ fn main() {
         }
         return;
     }
+    if args.iter().any(|a| a == "--dump-snapshot") {
+        if let Some(dll) = find_dchu_dll() {
+            if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
+                let shared: SharedSnapshot = Arc::new(Mutex::new(TelemetrySnapshot::empty()));
+                let stop = Arc::new(Mutex::new(true));
+                let mut pdh = core::pdh::PdhCounters::open();
+                let nvml = core::nvml::Nvml::open();
+                let health = core::os::battery_health();
+                // 预热 PDH 两个周期
+                let _ = pdh.as_mut().map(|p| p.sample(2200.0));
+                let _ = pdh.as_mut().map(|p| p.sample(2200.0));
+                let s = core::telemetry::sample_snapshot_for_diag(&dchu, &mut pdh, nvml.as_ref(), health);
+                println!("cpuT={:?} cpuM={:?} cpuU={:?} cpuW={:?} gpuM={:?} gpuW={:?}",
+                    s.cpu_temp, s.cpu_mhz, s.cpu_util, s.cpu_watts, s.gpu_mhz, s.gpu_watts);
+                println!("{}", serde_json::to_string_pretty(&s).unwrap_or_default());
+                let _ = (shared, stop);
+            }
+        }
+        return;
+    }
+
+    if args.iter().any(|a| a == "--functional-test") {
+        if let Some(dll) = find_dchu_dll() {
+            if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
+                return std::process::exit(core::selftest::run(Arc::new(dchu), args.iter().any(|a| a == "--apply")));
+            }
+        }
+        println!("FAIL 无法加载 DCHU DLL");
+        return std::process::exit(1);
+    }
 
     let single = platform::instance::SingleInstance::acquire(r"Local\ClevoHelper.Panel.Rust");
     if single.is_none() {
@@ -172,6 +202,8 @@ fn main() {
             watcher,
             mini_open: false,
             started_at: std::time::Instant::now(),
+            last_write_at: None,
+            last_settings_sig: 0,
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);

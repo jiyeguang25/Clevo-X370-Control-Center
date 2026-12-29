@@ -1,12 +1,18 @@
 //! 不可变遥测快照 + 1 秒后台采样线程，主窗口与托盘小窗共享同一份 Arc<Mutex<TelemetrySnapshot>>。
+//! 真实数据来源：DCHU block 12/13 + AppSettings page 1/2/4 + cmd4 0x1E/0x15 + PDH + NVML + Win32。
 
+use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::dchu::Dchu;
+use super::nvml::{sample_gpu, Nvml};
+use super::os;
+use super::pdh::PdhCounters;
+use super::protocol::{self, duty_raw_to_pct, fan_raw_to_rpm};
 use super::smoother::Smoother;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct TelemetrySnapshot {
     pub cpu_temp: Option<f64>, pub gpu_temp: Option<f64>,
     pub cpu_util: Option<f64>, pub gpu_util: Option<f64>,
@@ -17,7 +23,13 @@ pub struct TelemetrySnapshot {
     pub total_ram_mb: u32, pub ram_free_mb: u32,
     pub battery_percent: Option<f64>, pub on_ac: bool,
     pub power_mode: i32, pub fan_mode: i32, pub gpu_mode: i32,
+    pub fan_offset: i32, pub turbo_fan: i32, pub ac_power_mode: i32,
     pub charger_enabled: bool, pub charger_start: i32, pub charger_stop: i32,
+    pub charge_start_options: Vec<i32>, pub charge_stop_options: Vec<i32>,
+    pub gpu_supported_mask: i32, pub led_effect: i32,
+    pub fn_lock: bool, pub win_key: bool, pub win_fn_swap: bool,
+    pub touchpad_on: Option<bool>, pub numlock_on: bool,
+    pub brightness: Option<i32>, pub health_pct: f64, pub battery_wh: f64,
     pub runtime_t: Vec<u8>, pub runtime_raw: Vec<u8>,
     pub curve_health: Option<String>, pub err: Option<String>,
 }
@@ -29,13 +41,20 @@ impl TelemetrySnapshot {
             cpu_mhz: None, gpu_mhz: None, cpu_watts: None, gpu_watts: None,
             cpu_fan_rpm: None, gpu_fan_rpm: None, cpu_fan_duty: None, gpu_fan_duty: None,
             total_ram_mb: 0, ram_free_mb: 0, battery_percent: None, on_ac: true,
-            power_mode: 2, fan_mode: 6, gpu_mode: 2, charger_enabled: true,
-            charger_start: 70, charger_stop: 80, runtime_t: vec![], runtime_raw: vec![],
+            power_mode: 2, fan_mode: 0, gpu_mode: 2,
+            fan_offset: 0, turbo_fan: 0, ac_power_mode: 2,
+            charger_enabled: true, charger_start: 70, charger_stop: 80,
+            charge_start_options: vec![], charge_stop_options: vec![],
+            gpu_supported_mask: 0, led_effect: 0,
+            fn_lock: false, win_key: true, win_fn_swap: false,
+            touchpad_on: None, numlock_on: true,
+            brightness: None, health_pct: 0.0, battery_wh: 0.0,
+            runtime_t: vec![], runtime_raw: vec![],
             curve_health: None, err: None,
         }
     }
 
-    /// --mock-stress 极值样本：100°C / 9999 RPM / 100% / 120.5W / 电量 100%
+    /// --mock-stress 极值样本：100°C / 9999 RPM / 100% / 120.5 W / 电量 100%
     pub fn stress() -> Self {
         Self {
             cpu_temp: Some(100.0), gpu_temp: Some(100.0),
@@ -47,7 +66,14 @@ impl TelemetrySnapshot {
             total_ram_mb: 32768, ram_free_mb: 1000,
             battery_percent: Some(100.0), on_ac: true,
             power_mode: 2, fan_mode: 1, gpu_mode: 2,
+            fan_offset: 0, turbo_fan: 0, ac_power_mode: 2,
             charger_enabled: true, charger_start: 70, charger_stop: 80,
+            charge_start_options: vec![40, 50, 60, 70, 80, 95],
+            charge_stop_options: vec![60, 70, 80, 90, 100],
+            gpu_supported_mask: 0xF, led_effect: 7,
+            fn_lock: false, win_key: true, win_fn_swap: false,
+            touchpad_on: Some(true), numlock_on: true,
+            brightness: Some(63), health_pct: 86.8, battery_wh: 63.3,
             runtime_t: vec![40, 28, 60, 45, 85, 60, 100, 100],
             runtime_raw: vec![71, 115, 165, 255],
             curve_health: Some("ok".into()), err: None,
@@ -56,6 +82,95 @@ impl TelemetrySnapshot {
 }
 
 pub type SharedSnapshot = Arc<Mutex<TelemetrySnapshot>>;
+
+pub fn sample_snapshot_for_diag(
+    dchu: &Dchu, pdh: &mut Option<PdhCounters>, nvml: Option<&Nvml>, health: (f64, f64),
+) -> TelemetrySnapshot {
+    let mut smoother = Smoother::new();
+    let mut s = sample_real(dchu, &mut smoother, pdh, nvml, health);
+    s.brightness = os::screen_brightness();
+    s
+}
+
+fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounters>, nvml: Option<&Nvml>, health: (f64, f64)) -> TelemetrySnapshot {
+    let mut s = TelemetrySnapshot::empty();
+    let (batt, on_ac) = os::battery_state();
+    let (total_ram, free_ram) = os::ram_mb();
+    s.battery_percent = batt;
+    s.on_ac = on_ac;
+    s.total_ram_mb = total_ram;
+    s.ram_free_mb = free_ram;
+    s.numlock_on = os::numlock_on();
+    s.touchpad_on = os::touchpad_enabled();
+    s.health_pct = health.0;
+    s.battery_wh = health.1;
+
+    // DCHU block 12：真实温度/风扇（v6.1 逐字节解码）
+    let b12 = dchu.get_buffer(12, 256);
+    if b12.len() >= 41 {
+        let u16be = |i: usize| -> u16 { (b12[i] as u16) * 256 + b12[i + 1] as u16 };
+        let cpu_rpm = fan_raw_to_rpm(u16be(2)) as f64;
+        let gpu_rpm = fan_raw_to_rpm(u16be(4)) as f64;
+        s.cpu_fan_rpm = Some(smoother.smooth("cpuR", cpu_rpm, 30.0));
+        s.gpu_fan_rpm = Some(smoother.smooth("gpuR", gpu_rpm, 30.0));
+        s.cpu_temp = Some(smoother.smooth("cpuT", b12[18] as f64, 1.0));
+        s.gpu_temp = Some(smoother.smooth("gpuT", b12[21] as f64, 1.0));
+        s.cpu_fan_duty = Some(duty_raw_to_pct(b12[16]) as f64);
+        s.gpu_fan_duty = Some(duty_raw_to_pct(b12[19]) as f64);
+    }
+
+    // AppSettings page 4 [5]=FanMode [7]=FanOffset [8]=TurboFan；page 1 [1]=PowerMode [16]=ACPowerMode
+    let p4 = dchu.read_app_settings(4, 0, 256);
+    let p1 = dchu.read_app_settings(1, 0, 256);
+    let p2 = dchu.read_app_settings(2, 0, 256);
+    if p4.len() > 8 {
+        s.fan_mode = p4[5] as i32;
+        s.fan_offset = p4[7] as i32;
+        s.turbo_fan = p4[8] as i32;
+    }
+    if p1.len() > 0x26 {
+        s.power_mode = p1[1] as i32;
+        s.ac_power_mode = p1[16] as i32;
+        let kb = protocol::get_keyboard_setting(dchu);
+        s.fn_lock = kb.fn_lock;
+        s.win_key = kb.win_key;
+        s.win_fn_swap = kb.win_fn_swap;
+    }
+    if p2.len() > 0x20 { s.led_effect = p2[0x20] as i32; }
+
+    // block 13 运行时曲线（验证与显示用）
+    let b13 = dchu.get_buffer(13, 256);
+    if b13.len() >= 24 {
+        s.runtime_t = vec![b13[16], b13[18], b13[20], b13[22]];
+        s.runtime_raw = vec![b13[17], b13[19], b13[21], b13[23]];
+    }
+    // FlexiCharger + GPU 有效模式
+    let fc = protocol::get_flexi_charger(dchu);
+    s.charger_enabled = fc.enabled;
+    s.charger_start = fc.start;
+    s.charger_stop = fc.stop;
+    s.charge_start_options = fc.start_options;
+    s.charge_stop_options = fc.stop_options;
+    let (gpu_mode, mask) = protocol::get_gpu_active_mode(dchu);
+    s.gpu_mode = match gpu_mode { 1 => 0, 4 => 2, _ => 1 };
+    s.gpu_supported_mask = mask;
+
+    // CPU PDH（常驻 query）
+    if pdh.is_none() { *pdh = PdhCounters::open(); }
+    if let Some(c) = pdh.as_mut() {
+        let (mhz, util, watts) = c.sample(2200.0);
+        s.cpu_mhz = mhz.map(|v| smoother.smooth("cpuM", v, 10.0));
+        s.cpu_util = util.map(|v| smoother.smooth("cpuU", v, 1.0));
+        s.cpu_watts = watts.map(|v| smoother.smooth("cpuW", v, 1.0));
+    }
+    // GPU NVML / nvidia-smi
+    let gs = sample_gpu(nvml);
+    s.gpu_mhz = gs.mhz.map(|v| smoother.smooth("gpuM", v, 10.0));
+    s.gpu_watts = gs.watts.map(|v| smoother.smooth("gpuW", v, 1.0));
+    s.gpu_util = gs.util.map(|v| smoother.smooth("gpuU", v, 1.0));
+
+    s
+}
 
 pub fn start_sampler(
     dchu: Arc<Dchu>,
@@ -69,26 +184,24 @@ pub fn start_sampler(
             return;
         }
         let mut smoother = Smoother::new();
+        let mut pdh = PdhCounters::open();
+        let nvml = Nvml::open();
+        let health = os::battery_health();
+        let mut tick = 0u32;
         loop {
             if *stop.lock().unwrap() { break; }
-            let b13 = dchu.get_buffer(13, 256);
-            let app2 = dchu.read_app_settings(2, 0, 256);
-            let mut s = TelemetrySnapshot::empty();
-            if b13.len() >= 24 {
-                s.runtime_t = b13[16..24].to_vec();
-                s.runtime_raw = b13[17..24].to_vec();
-                s.fan_mode = 6;
+            let mut s = sample_real(&dchu, &mut smoother, &mut pdh, nvml.as_ref(), health);
+            tick += 1;
+            if tick % 5 == 1 {
+                s.brightness = os::screen_brightness();
+            } else {
+                s.brightness = shared.lock().unwrap().brightness;
             }
-            if app2.len() > 0x23 {
-                s.power_mode = app2[0] as i32;
-                s.gpu_mode = app2[0x20] as i32;
-            }
-            s.cpu_temp = Some(smoother.smooth("cpuT", 0.0, 1.0));
-            s.cpu_watts = Some(smoother.smooth("cpuW", 0.0, 1.0));
-            s.cpu_fan_rpm = Some(smoother.smooth("cpuR", b13.get(17).copied().unwrap_or(0) as f64 / 255.0 * 100.0, 30.0));
             *shared.lock().unwrap() = s;
             std::thread::sleep(Duration::from_secs(1));
         }
     })
 }
+
+
 

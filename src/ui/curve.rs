@@ -123,8 +123,9 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
     for (i, (id, label)) in ["gpu.mode.0", "gpu.mode.1", "gpu.mode.2"].iter().zip(["核显", "独显", "动态"].iter()).enumerate() {
         if c.chip(id, RIGHT_X + 86.0 + i as f32 * 94.0, 376.0, 86.0, 30.0, label, st.gpu_mode == i as i32, None, None) {
             st.gpu_mode = i as i32;
+            let vendor = match i { 0 => 1, 1 => 2, _ => 4 }; // iGPU / dGPU / Dynamic
             st.log(format!("显卡模式已暂存：{}（需重启生效，不会自动重启）", label));
-            enqueue(worker, WriteKind::Gpu, st.gpu_mode, vec![], "gpu-mode");
+            enqueue(worker, WriteKind::Gpu, vendor, vec![], label);
         }
     }
     let cur = ["当前 iGPU 核显", "当前 dGPU 独显", "当前动态切换"][st.gpu_mode.clamp(0, 2) as usize];
@@ -164,13 +165,17 @@ pub fn storage_segment(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnaps
     let knob_x = sx + sw * (st.brightness as f32 / 100.0);
     c.ui.painter().rect_filled(c.r(knob_x - 5.0, 489.0, 10.0, 20.0), 2.0, p.accent_text);
     let r = c.r(sx, 487.0, sw, 24.0);
-    if c.ui.interact(r, c.ui.id().with("storage.bright.slider"), Sense::drag()).dragged() {
+    let drag = c.ui.interact(r, c.ui.id().with("storage.bright.slider"), Sense::drag());
+    if drag.dragged() {
         if let Some(mx) = c.ui.input(|i| i.pointer.interact_pos()).map(|p| p.x) {
             st.brightness = (((mx - sx) / sw) * 100.0).clamp(0.0, 100.0) as i32;
         }
+    }
+    if drag.drag_stopped() {
+        enqueue(None, WriteKind::Brightness, st.brightness, vec![], "brightness-slider");
+        st.log(format!("屏幕亮度 → {}%（WMI 读回校验）", st.brightness));
     }
     c.audit.push("storage.bright.slider", r);
     c.text("storage.bright.pct", x + w - 48.0, 478.0, 36.0, 38.0,
         &format!("{}%", st.brightness), 12.0, p.text, true, Align2::RIGHT_CENTER);
 }
-

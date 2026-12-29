@@ -1,0 +1,217 @@
+//! 操作系统通道（Win32 原生 + 少量 WMI 辅助）：电池/RAM/亮度/触控板/NumLock/诊断包。
+
+use std::ffi::c_void;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+#[repr(C)]
+struct SystemPowerStatus {
+    ac_line_status: u8,
+    battery_flag: u8,
+    battery_life_percent: u8,
+    reserved1: u8,
+    battery_life_time: u32,
+    battery_full_life_time: u32,
+    battery_charge_rate: i32,
+    battery_discharge_rate: u32,
+    _pad: [u8; 16],
+}
+
+#[repr(C)]
+struct MemoryStatusEx {
+    length: u32,
+    memory_load: u32,
+    total_phys: u64,
+    avail_phys: u64,
+    total_page_file: u64,
+    avail_page_file: u64,
+    total_virtual: u64,
+    avail_virtual: u64,
+    avail_extended: u64,
+    _pad: [u8; 16],
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetSystemPowerStatus(lpSystemPowerStatus: *mut SystemPowerStatus) -> i32;
+    fn GlobalMemoryStatusEx(lpBuffer: *mut MemoryStatusEx) -> i32;
+    fn GetKeyState(nVirtKey: i32) -> i16;
+    fn keybd_event(bVk: u8, bScan: u8, dwFlags: u32, dwExtraInfo: usize);
+}
+
+pub fn battery_state() -> (Option<f64>, bool) {
+    unsafe {
+        let mut s = std::mem::zeroed::<SystemPowerStatus>();
+        if GetSystemPowerStatus(&mut s) == 0 { return (None, true); }
+        let pct = if s.battery_life_percent == 255 { None } else { Some(s.battery_life_percent as f64) };
+        let on_ac = s.ac_line_status == 1;
+        (pct, on_ac)
+    }
+}
+
+pub fn ram_mb() -> (u32, u32) {
+    unsafe {
+        let mut m = std::mem::zeroed::<MemoryStatusEx>();
+        m.length = std::mem::size_of::<MemoryStatusEx>() as u32;
+        if GlobalMemoryStatusEx(&mut m) == 0 { return (0, 0); }
+        ((m.total_phys / (1024 * 1024)) as u32, (m.avail_phys / (1024 * 1024)) as u32)
+    }
+}
+
+pub fn numlock_on() -> bool {
+    unsafe { (GetKeyState(0x90) as u16 & 1) != 0 }
+}
+
+#[repr(C)]
+struct InputUnion { ki: [u8; 32] } // INPUT union 最大成员 MOUSEINPUT = 32 字节
+#[repr(C)]
+struct Input { ty: u32, u: InputUnion }
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn SendInput(c_inputs: u32, p_inputs: *const Input, cb_size: i32) -> u32;
+}
+
+/// 用 SendInput 发送 NumLock 切换；返回 (是否发送成功, 读回的当前状态)
+pub fn toggle_numlock(on: bool) -> (bool, bool) {
+    if numlock_on() == on { return (true, numlock_on()); }
+    unsafe {
+        let mut down = std::mem::zeroed::<Input>();
+        down.ty = 1; down.u.ki[0] = 0x90; // VK_NUMLOCK
+        let mut up = std::mem::zeroed::<Input>();
+        up.ty = 1; up.u.ki[0] = 0x90; up.u.ki[4] = 2; // KEYEVENTF_KEYUP at offset 4
+        let sent = SendInput(2, [down, up].as_ptr(), std::mem::size_of::<Input>() as i32);
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        (sent == 2, numlock_on())
+    }
+}
+
+/// 原厂触控板通知：Ctrl + Win + F24（v6.1 逐字节一致）
+pub fn notify_touchpad() {
+    unsafe {
+        for (vk, flags) in [(0x11u8, 0u32), (0x5B, 0), (0x87, 0), (0x11, 2), (0x5B, 2), (0x87, 2)] {
+            keybd_event(vk, 0, flags, 0);
+        }
+    }
+}
+
+fn to_wide(s: &str) -> Vec<u16> {
+    std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+}
+
+const TOUCHPAD_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\Status";
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn RegOpenKeyExW(hKey: *mut c_void, lpSubKey: *const u16, ulOptions: u32, samDesired: u32, phkResult: *mut *mut c_void) -> i32;
+    fn RegQueryValueExW(hKey: *mut c_void, lpValueName: *const u16, lpReserved: *mut u32,
+        lpType: *mut u32, lpData: *mut u8, lpcbData: *mut u32) -> i32;
+    fn RegSetValueExW(hKey: *mut c_void, lpValueName: *const u16, lpReserved: u32,
+        dwType: u32, lpData: *const u8, cbData: u32) -> i32;
+    fn RegCloseKey(hKey: *mut c_void) -> i32;
+}
+
+pub fn touchpad_enabled() -> Option<bool> {
+    let key = to_wide(TOUCHPAD_KEY);
+    let val = to_wide("Enabled");
+    let mut h = std::ptr::null_mut();
+    unsafe {
+        if RegOpenKeyExW(-2147483647isize as *mut c_void, key.as_ptr(), 0, 0x0001, &mut h) != 0 { return None; }
+        let mut ty = 0u32; let mut data = 0u32; let mut len = 4u32;
+        let rc = RegQueryValueExW(h, val.as_ptr(), std::ptr::null_mut(), &mut ty,
+            &mut data as *mut u32 as *mut u8, &mut len);
+        RegCloseKey(h);
+        if rc != 0 { None } else { Some(data != 0) }
+    }
+}
+
+pub fn set_touchpad_enabled(on: bool) -> Result<bool, String> {
+    let key = to_wide(TOUCHPAD_KEY);
+    let val = to_wide("Enabled");
+    let mut h = std::ptr::null_mut();
+    unsafe {
+        if RegOpenKeyExW(-2147483647isize as *mut c_void, key.as_ptr(), 0, 0x0002, &mut h) != 0 {
+            return Err("PrecisionTouchPad 状态键不存在".into());
+        }
+        let d = on as u32;
+        let rc = RegSetValueExW(h, val.as_ptr(), 0, 4, &d as *const u32 as *const u8, 4);
+        RegCloseKey(h);
+        if rc != 0 { return Err("写入 PrecisionTouchPad 注册表失败".into()); }
+    }
+    notify_touchpad();
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    Ok(touchpad_enabled().unwrap_or(on))
+}
+
+/// 调用一次 powershell 执行 WMI 查询（仅亮度/电池健康等低频通道，不进入 1s 采样循环）。
+fn ps_one(cmd: &str) -> Option<String> {
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", cmd])
+        .output().ok()?;
+    if !out.status.success() { return None; }
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+pub fn screen_brightness() -> Option<i32> {
+    let s = ps_one("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness")?;
+    s.parse::<i32>().ok()
+}
+
+pub fn set_screen_brightness(pct: i32) -> Result<i32, String> {
+    let cmd = format!(
+        "$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{{Timeout=[uint32]1;Brightness=[byte]{}}} | Out-Null; (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness",
+        pct.clamp(0, 100));
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &cmd])
+        .output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(format!("WMI 亮度写入失败：{}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let got = String::from_utf8_lossy(&out.stdout).trim().parse::<i32>().unwrap_or(pct);
+    if (got - pct).abs() > 2 { return Err(format!("亮度读回不一致：期望 {}%，实际 {}%", pct, got)); }
+    Ok(got)
+}
+
+/// 电池健康（设计/满充容量，仅启动时调用一次）
+pub fn battery_health() -> (f64, f64) {
+    let s = ps_one(
+        "$d=(Get-WmiObject -Namespace root/wmi -Class BatteryStaticData -ErrorAction SilentlyContinue | Select-Object -First 1).DesignedCapacity; $f=(Get-WmiObject -Namespace root/wmi -Class BatteryFullChargedCapacity -ErrorAction SilentlyContinue | Select-Object -First 1).FullChargedCapacity; '{0}|{1}' -f $d,$f"
+    ).unwrap_or_default();
+    let mut it = s.split('|');
+    let d = it.next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let f = it.next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let health = if d > 0.0 { (f / d * 100.0).round() } else { 0.0 };
+    (health, f / 1000.0)
+}
+
+/// Windows 电源计划（节能/平衡/高性能）
+pub fn set_power_plan(plan: i32) -> Result<(), String> {
+    let guid = match plan {
+        0 => "SCHEME_MIN",
+        1 => "SCHEME_BALANCED",
+        _ => "SCHEME_MAX",
+    };
+    let out = std::process::Command::new("powercfg.exe")
+        .args(["/S", guid]).output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err("powercfg 切换电源计划失败".into()) }
+}
+
+/// 脱敏诊断包（覆盖序列号/邮箱/用户名/路径）
+pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
+    let dir = std::env::var_os("LOCALAPPDATA")
+        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/artifacts"))
+        .unwrap_or_else(|| std::path::PathBuf::from("artifacts"));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("diagnostics.json");
+    let redacted = info.replace(serial, "[REDACTED-SN]")
+        .replace("yeguang225@outlook.com", "[REDACTED-MAIL]")
+        .replace("yeguang", "[REDACTED-USER]");
+    let json = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "model": "COLORFUL X17 Pro Max (X370SN)",
+        "serial": "[REDACTED-SN]",
+        "info": redacted,
+    });
+    std::fs::write(&path, serde_json::to_string_pretty(&json).unwrap_or_default())
+        .map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}

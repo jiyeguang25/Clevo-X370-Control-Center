@@ -70,7 +70,7 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState) {
         .iter().zip(["关闭", "静态", "波动", "呼吸", "循环"].iter()).enumerate() {
         if c.chip(id, LX + 70.0 + i as f32 * 70.0, 118, 62, 32, label, st.led_mode == i as i32, None, None) {
             st.led_mode = i as i32;
-            st.log(format!("键盘灯模式：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_frame(st.led_rgb).to_vec(), "led-mode");
+            st.log(format!("键盘灯模式：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-mode"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
     c.text("rgb.mode.hint", LX + 70.0, 156, 300, 18,
@@ -91,7 +91,7 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState) {
     }
     c.audit.push("rgb.swatch.rainbow", rainbow);
     if c.ui.interact(rainbow, c.ui.id().with("rgb.swatch.rainbow"), Sense::click()).clicked() {
-        st.led_swatch = -1; st.log("键盘灯：彩虹（交给固件自己配色）"); enqueue(None, WriteKind::Led, st.led_mode, st.led_frame([255, 0, 255]).to_vec(), "led-rainbow");
+        st.led_swatch = -1; st.log("键盘灯：彩虹（交给固件自己配色）"); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports([255, 0, 255]), "led-rainbow"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
     }
     for (i, rgb) in swatches.iter().enumerate() {
         let r = c.r(LX + 100.0 + i as f32 * 26.0, 190, 24, 24);
@@ -99,7 +99,7 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState) {
         c.audit.push(&format!("rgb.swatch.{}", i), r);
         if c.ui.interact(r, c.ui.id().with(format!("rgb.swatch.{}", i)), Sense::click()).clicked() {
             st.led_rgb = *rgb; st.led_swatch = i as i32;
-            st.log(format!("键盘灯颜色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])); enqueue(None, WriteKind::Led, st.led_mode, st.led_frame(st.led_rgb).to_vec(), "led-color");
+            st.log(format!("键盘灯颜色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-color"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
     c.text("rgb.color.hint", LX + 70.0, 218, 300, 16, "彩虹：交给固件自己配色", 10.0, p.muted, false, Align2::LEFT_CENTER);
@@ -119,11 +119,11 @@ fn bright_speed_panel(c: &mut Canvas, st: &mut MainState) {
     c.panel(LX, 300.0, LW, 100.0, None);
     c.text("rgb.bright.label", LX + 14.0, 312, 60, 28, "亮度", 12.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label)) in ["rgb.bright.0", "rgb.bright.1", "rgb.bright.2"].iter().zip(["暗", "中", "亮"].iter()).enumerate() {
-        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 310, 62, 32, label, st.led_bright == i as i32, None, None) { st.led_bright = i as i32; enqueue(None, WriteKind::Led, st.led_mode, st.led_frame(st.led_rgb).to_vec(), "led-bright"); }
+        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 310, 62, 32, label, st.led_bright == i as i32, None, None) { st.led_bright = i as i32; enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-bright"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror"); }
     }
     c.text("rgb.speed.label", LX + 14.0, 356, 60, 28, "速度", 12.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label)) in ["rgb.speed.0", "rgb.speed.1", "rgb.speed.2"].iter().zip(["慢", "中", "快"].iter()).enumerate() {
-        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 354, 62, 32, label, st.led_speed == i as i32, None, None) { st.led_speed = i as i32; enqueue(None, WriteKind::Led, st.led_mode, st.led_frame(st.led_rgb).to_vec(), "led-speed"); }
+        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 354, 62, 32, label, st.led_speed == i as i32, None, None) { st.led_speed = i as i32; enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-speed"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror"); }
     }
 }
 
@@ -138,7 +138,7 @@ fn presets_panel(c: &mut Canvas, st: &mut MainState) {
     ].iter().enumerate() {
         if c.chip(id, LX + 94.0 + i as f32 * 100.0, 416, 92, 32, label, false, None, None) {
             st.led_mode = *mode; st.led_bright = *bright; st.led_speed = *speed;
-            st.log(format!("快捷预设：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_frame(st.led_rgb).to_vec(), "led-preset");
+            st.log(format!("快捷预设：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-preset"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
     c.text("rgb.presets.hint", LX + 94.0, 452, 320, 18, "预设直接下发 HID 帧；灯无软件读回，请肉眼核对", 10.0, p.muted, false, Align2::LEFT_CENTER);
@@ -184,7 +184,7 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
             let deg = (-dy).atan2(dx).to_degrees().rem_euclid(360.0);
             st.led_rgb = hsv_to_rgb(deg, dist / radius, 1.0);
             st.led_swatch = -2;
-            st.log(format!("HSV 取色 #{:02X}{:02X}{:02X}", st.led_rgb[0], st.led_rgb[1], st.led_rgb[2])); enqueue(None, WriteKind::Led, st.led_mode, st.led_frame(st.led_rgb).to_vec(), "led-hsv");
+            st.log(format!("HSV 取色 #{:02X}{:02X}{:02X}", st.led_rgb[0], st.led_rgb[1], st.led_rgb[2])); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-hsv"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
 
@@ -205,7 +205,7 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
         st.led_saved = st.led_rgb;
         st.led_rgb = [255, 255, 255];
         st.test_blink_until = Some(Instant::now() + Duration::from_secs(2));
-        st.log("2 秒白亮测试闪烁，结束后自动还原"); enqueue(None, WriteKind::Led, st.led_mode, st.led_frame([255, 255, 255]).to_vec(), "led-test-blink");
+        st.log("2 秒白亮测试闪烁，结束后自动还原"); enqueue(None, WriteKind::Led, st.led_mode, st.led_test_reports(), "led-test-blink");
     }
 }
 
@@ -225,7 +225,7 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
         c.text(&format!("rgb.dev.{}.label", i), RX + 14.0, y, 90, 24, label, 11.0, p.text, false, Align2::LEFT_CENTER);
         if c.toggle(&format!("rgb.dev.{}.tog", i), RX + 106.0, y + 3.0, 38, 18, st.dev_toggles[i]) {
             st.dev_toggles[i] = !st.dev_toggles[i];
-            st.log(format!("{}：{}", label, if st.dev_toggles[i] { "开" } else { "关" })); enqueue(None, WriteKind::Misc, i as i32, vec![], "dev-toggle");
+            st.log(format!("{}：{}", label, if st.dev_toggles[i] { "开" } else { "关" })); match i { 0 => enqueue(None, WriteKind::Touchpad, st.dev_toggles[0] as i32, vec![], "touchpad"), 4 => enqueue(None, WriteKind::NumLock, st.dev_toggles[4] as i32, vec![], "numlock"), 1..=3 => enqueue(None, WriteKind::Keyboard, 0, vec![st.dev_toggles[2] as u8, st.dev_toggles[1] as u8, st.dev_toggles[3] as u8], "keyboard-setting"), _ => {} }
         }
         c.text(&format!("rgb.dev.{}.hint", i), RX + 200.0, y, RW - 214.0, 24, hint, 10.5, p.muted, false, Align2::RIGHT_CENTER);
     }
@@ -255,6 +255,8 @@ fn summary_panel(c: &mut Canvas, st: &mut MainState) {
         st.log("硬件摘要与配置已复制到剪贴板（脱敏）");
     }
 }
+
+
 
 
 

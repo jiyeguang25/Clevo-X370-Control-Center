@@ -101,7 +101,10 @@ fn fan_power_panel(c: &mut Canvas, st: &mut MainState, _snap: &TelemetrySnapshot
     c.text("dash.plan.label", x + 14.0, y + 96.0, 80, 22, "电源与显示", 12.0, p.text, false, Align2::LEFT_CENTER);
     let mut px = x + 100.0;
     for (id, label, mode) in [("dash.plan.0", "节能", 0), ("dash.plan.1", "平衡", 1), ("dash.plan.2", "高性能", 2)] {
-        if c.chip(id, px, y + 88.0, 62, 30, label, st.power_plan == mode, None, None) { st.power_plan = mode; st.log(format!("电源计划：{}", label)); enqueue(worker, WriteKind::Misc, mode, vec![], "power-plan"); }
+        if c.chip(id, px, y + 88.0, 62, 30, label, st.power_plan == mode, None, None) {
+            st.power_plan = mode; st.log(format!("电源计划：{}", label));
+            enqueue(worker, WriteKind::PowerPlan, mode, vec![], label);
+        }
         px += 70.0;
     }
     c.text("dash.refresh", x + 14.0, y + 128.0, 400, 24,
@@ -152,10 +155,17 @@ fn scenes(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {
     let mut sx = RIGHT_X + 62.0;
     for (id, label, v) in [("dash.scene.0", "游戏", 0), ("dash.scene.1", "安静", 1), ("dash.scene.2", "省电", 2)] {
         if c.chip(id, sx, 228, 64, 30, label, st.scene == v, None, None) {
-            st.scene = v; st.log(format!("场景：{}", label));
-            let mode = match v { 0 => 2, 1 => 0, _ => 1 };
-            st.power_mode = mode;
-            enqueue(worker, WriteKind::Power, mode, vec![], "scene");
+            st.scene = v; st.log(format!("场景「{}」：电源/风扇/键盘灯/亮度已按顺序提交", label));
+            let (mode, fan, bright, led_mode) = match v {
+                0 => (2, 1, 100, 2),   // 游戏：性能 + 最大风扇 + 100% 亮度 + 波浪
+                1 => (0, 0, 55, 1),    // 安静：静音 + 自动风扇 + 55% 亮度 + 静态
+                _ => (1, 0, 40, 0),    // 省电：省电 + 自动风扇 + 40% 亮度 + 关灯
+            };
+            st.power_mode = mode; st.fan_mode = fan; st.brightness = bright; st.led_mode = led_mode;
+            enqueue(worker, WriteKind::Power, mode, vec![], "scene-power");
+            enqueue(worker, WriteKind::Fan, fan, vec![], "scene-fan");
+            enqueue(worker, WriteKind::Brightness, bright, vec![], "scene-brightness");
+            enqueue(worker, WriteKind::Led, led_mode, st.led_reports(st.led_rgb), "scene-led");
         }
         sx += 72.0;
     }

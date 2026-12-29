@@ -86,9 +86,17 @@ impl MainState {
             self.t2 = t2; self.d2 = d2; self.t3 = t3; self.d3 = d3;
             let _ = &mut t2;
         }
+        self.fan_mode = match snap.fan_mode { 0 => 0, 1 => 1, 6 => 2, _ => 2 };
+        self.brightness = snap.brightness.unwrap_or(self.brightness);
         self.charge_start = snap.charger_start.clamp(40, 95);
         self.charge_stop = snap.charger_stop.clamp(60, 100);
-        self.trip_charge = snap.charger_enabled;
+        self.charge_mode = if snap.charger_enabled { 1 } else { 0 };
+        self.trip_charge = snap.charger_enabled && snap.charger_stop >= 100;
+        self.dev_toggles[0] = snap.touchpad_on.unwrap_or(self.dev_toggles[0]);
+        self.dev_toggles[1] = snap.win_key;
+        self.dev_toggles[2] = snap.fn_lock;
+        self.dev_toggles[3] = snap.win_fn_swap;
+        self.dev_toggles[4] = snap.numlock_on;
     }
 
     pub fn log(&mut self, msg: impl Into<String>) {
@@ -98,22 +106,79 @@ impl MainState {
         self.status_log.truncate(12);
     }
 
-    /// block 14 仅写 T2/D2、T3/D3 中间两节点，全零防呆由 Worker 保证
+    /// 真实 256 字节 block-14 曲线帧（含斜率，仅 T2/D2、T3/D3 可调）
     pub fn curve_frame(&self) -> Vec<u8> {
-        let mut f = vec![0u8; 256];
-        f[0] = 41; f[16] = 40; f[17] = 71;
-        f[18] = self.t2 as u8;
-        f[19] = (self.d2 as f64 / 100.0 * 255.0).round() as u8;
-        f[20] = self.t3 as u8;
-        f[21] = (self.d3 as f64 / 100.0 * 255.0).round() as u8;
-        f[22] = 100; f[23] = 255;
-        f
+        crate::core::protocol::build_curve_frame(self.t2, self.d2, self.t3, self.d3)
     }
 
-    /// 7 字节 HID feature report
-    pub fn led_frame(&self, rgb: [u8; 3]) -> [u8; 7] {
-        let _ = self;
-        [0xCC, 0x01, rgb[0], rgb[1], rgb[2], (self.led_bright * 5).clamp(0, 10) as u8, 0x00]
+    /// 按 v6.1 原厂协议构造完整 HID 7 字节帧序列（亮度/速度先行，清空后发效果）。
+    pub fn led_reports(&self, rgb: [u8; 3]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut push = |cmd: u8, d0: u8, d1: u8, d2: u8, d3: u8| {
+            out.extend_from_slice(&[0xCC, cmd, d0, d1, d2, d3, 0x00]);
+        };
+        let bright = [2u8, 6, 10][self.led_bright.clamp(0, 2) as usize];
+        let speed = [1u8, 5, 10][self.led_speed.clamp(0, 2) as usize];
+        let rainbow = self.led_swatch < 0;
+        push(0x09, bright, speed, 0, 0); // CmdBrightSpeed 必须先发
+        match self.led_mode {
+            0 => push(0x00, 0x0C, 0, 0, 0), // ClearColor
+            1 => {
+                push(0x00, 0x0C, 0, 0, 0);
+                for &key in LED_KEY_IDS.iter() {
+                    let (r, g, b) = if rainbow {
+                        let h = (key as f32 / 255.0) * 360.0;
+                        let c = crate::ui::rgb::hsv_to_rgb(h, 1.0, 1.0);
+                        (c[0], c[1], c[2])
+                    } else { (rgb[0], rgb[1], rgb[2]) };
+                    push(0x01, key, r, g, b);
+                }
+            }
+            2 => {
+                let base = if rainbow { 0x71u8 } else { 0xA1u8 };
+                let dir = self.led_dir.clamp(0, 7) as u8;
+                push(0x15, base + dir, rgb[0], rgb[1], rgb[2]); // WaveColor
+            }
+            3 => {
+                let d0 = if rainbow { 0x00 } else { 0xAA };
+                push(0x0A, d0, rgb[0], rgb[1], rgb[2]); // Breathe
+            }
+            _ => push(0x00, 0x02, 0, 0, 0), // SpectrumCycle
+        }
+        out
+    }
+
+    /// AppSettings page 2 灯效镜像（原厂读回通道）：Effect=0x20, Speed=0x22, Bright=0x23
+    pub fn led_mirror_frame(&self, base: &[u8]) -> Vec<u8> {
+        let mut p = if base.len() == 256 { base.to_vec() } else { vec![0u8; 256] };
+        let effect = [0u8, 0, 7, 1, 3][self.led_mode.clamp(0, 4) as usize];
+        p[0x20] = effect;
+        p[0x22] = [1u8, 5, 10][self.led_bright.clamp(0, 2) as usize];
+        p[0x23] = [2u8, 6, 10][self.led_bright.clamp(0, 2) as usize];
+        let [r, g, b] = self.led_rgb;
+        p[0x35] = r; p[0x36] = g; p[0x37] = b;
+        p[0x42] = r; p[0x43] = g; p[0x44] = b;
+        p
+    }
+
+    /// 2 秒白亮测试闪烁：ClearColor + 全键白（上层 2 秒后自动还原）
+    pub fn led_test_reports(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&[0xCC, 0x00, 0x0C, 0, 0, 0, 0]);
+        for &key in LED_KEY_IDS.iter() {
+            out.extend_from_slice(&[0xCC, 0x01, key, 255, 255, 255, 0]);
+        }
+        out
     }
 }
+
+/// 原厂 6 行 × 20 列键位表（kbled.ps1 实测）
+pub const LED_KEY_IDS: &[u8] = &[
+    0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D,0x0E,0x0F,0x10,0x11,0x12,0x13,
+    0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x29,0x2A,0x2B,0x2D,0x2E,0x2F,0x30,0x31,0x32,0x33,
+    0x40,0x41,0x42,0x43,0x44,0x45,0x46,0x47,0x48,0x49,0x4A,0x4B,0x4C,0x4D,0x4E,0x50,0x51,0x52,0x53,
+    0x60,0x61,0x62,0x63,0x64,0x65,0x66,0x67,0x68,0x69,0x6A,0x6B,0x6C,0x6E,0x6F,0x70,0x71,0x72,0x73,
+    0x80,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8D,0x8E,0x8F,0x90,0x91,0x92,0x93,
+    0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF,0xB0,0xB1,0xB2,0xB3,
+];
 
