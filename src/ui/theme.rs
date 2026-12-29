@@ -1,4 +1,4 @@
-//! 深浅主题 + 中文字体（Microsoft YaHei UI / Segoe UI fallback）+ 等宽数字字体。
+//! v6.1 视觉对齐的深浅主题 + 中文字体（Microsoft YaHei UI / Segoe UI fallback）+ 等宽数字字体。
 
 use egui::{Color32, FontDefinitions, FontFamily, FontId, Stroke, Visuals};
 
@@ -10,7 +10,11 @@ pub struct Palette {
     pub border: Color32,
     pub text: Color32,
     pub muted: Color32,
-    pub accent: Color32,
+    pub accent: Color32,       // 紫色主强调
+    pub accent_text: Color32,  // 强调按钮上的文字
+    pub accent_blue: Color32,
+    pub accent_green: Color32,
+    pub accent_orange: Color32,
     pub accent_soft: Color32,
     pub good: Color32,
     pub warn: Color32,
@@ -21,16 +25,20 @@ pub struct Palette {
 impl Palette {
     pub fn dark() -> Self {
         Self {
-            bg: from_hex(0x10141C),
-            card: from_hex(0x1A2130),
-            card_alt: from_hex(0x212B3D),
-            border: from_hex(0x334157),
-            text: from_hex(0xEDF2FA),
-            muted: from_hex(0x93A3BC),
-            accent: from_hex(0x4CC2FF),
-            accent_soft: from_hex(0x1D3A52),
-            good: from_hex(0x45D69A),
-            warn: from_hex(0xF7B955),
+            bg: from_hex(0x0E1016),
+            card: from_hex(0x171A22),
+            card_alt: from_hex(0x212632),
+            border: from_hex(0x2C3240),
+            text: from_hex(0xF2F4FA),
+            muted: from_hex(0x9AA4B8),
+            accent: from_hex(0xB18BFF),
+            accent_text: from_hex(0x181229),
+            accent_blue: from_hex(0x56B7FF),
+            accent_green: from_hex(0x6EE38C),
+            accent_orange: from_hex(0xF0B252),
+            accent_soft: from_hex(0x3A2E5C),
+            good: from_hex(0x6EE38C),
+            warn: from_hex(0xF0B252),
             bad: from_hex(0xFF6B7A),
             dark: true,
         }
@@ -38,16 +46,20 @@ impl Palette {
 
     pub fn light() -> Self {
         Self {
-            bg: from_hex(0xF2F5FA),
+            bg: from_hex(0xF3F5FA),
             card: from_hex(0xFFFFFF),
-            card_alt: from_hex(0xEAF0F8),
-            border: from_hex(0xC8D4E6),
-            text: from_hex(0x162030),
-            muted: from_hex(0x5A6B82),
-            accent: from_hex(0x0078D4),
-            accent_soft: from_hex(0xD6EBFA),
-            good: from_hex(0x168A5B),
-            warn: from_hex(0xB96A00),
+            card_alt: from_hex(0xE8EDF6),
+            border: from_hex(0xC8D2E2),
+            text: from_hex(0x192234),
+            muted: from_hex(0x5B6980),
+            accent: from_hex(0x8E62E8),
+            accent_text: from_hex(0xFFFFFF),
+            accent_blue: from_hex(0x1678C8),
+            accent_green: from_hex(0x1B9A58),
+            accent_orange: from_hex(0xC67C10),
+            accent_soft: from_hex(0xE3D8FA),
+            good: from_hex(0x1B9A58),
+            warn: from_hex(0xC67C10),
             bad: from_hex(0xC9364B),
             dark: false,
         }
@@ -81,7 +93,6 @@ pub fn from_hex(rgb: u32) -> Color32 {
 
 pub fn configure_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    // 中文优先 Microsoft YaHei UI / Microsoft YaHei（msyh.ttc 含多字面，index 0/1）
     if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\msyh.ttc") {
         fonts.font_data.insert("CJK".to_owned(), std::sync::Arc::new(egui::FontData {
             font: std::borrow::Cow::Owned(bytes),
@@ -90,7 +101,6 @@ pub fn configure_fonts(ctx: &egui::Context) {
         }));
         fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "CJK".to_owned());
     }
-    // 等宽数字（Consolas）+ 固定宽度右对齐，杜绝数值跳动
     fonts.families.entry(FontFamily::Monospace).or_default().push("CJK".to_owned());
     for (key, path) in [("MonoDigit", r"C:\Windows\Fonts\consola.ttf"), ("MonoDigitFallback", r"C:\Windows\Fonts\lucon.ttf")] {
         if let Ok(bytes) = std::fs::read(path) {
@@ -106,7 +116,6 @@ pub fn font(size: f32, mono: bool) -> FontId {
     FontId::new(size, if mono { FontFamily::Monospace } else { FontFamily::Proportional })
 }
 
-/// 截断长路径/日志：保留末尾文件名，悬停显示原文（由调用方挂 tooltip）。
 pub fn ellipsis_middle(s: &str, max_chars: usize) -> String {
     let chars: Vec<char> = s.chars().collect();
     if chars.len() <= max_chars { return s.to_owned(); }

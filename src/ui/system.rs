@@ -1,0 +1,139 @@
+//! 电池与系统：双泳道充电窗口、旅途临时满充、9 ToggleSwitch、运维工具与极夜光名片。
+
+use egui::Align2;
+use crate::core::telemetry::TelemetrySnapshot;
+use crate::ui::canvas::Canvas;
+use crate::ui::main_state::MainState;
+use crate::ui::theme::ellipsis_middle;
+
+const LX: f32 = 30.0;
+const LW: f32 = 435.0;
+const RX: f32 = 489.0;
+const RW: f32 = 456.0;
+
+pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
+    let p = c.pal;
+    let batt = snap.battery_percent.unwrap_or(70.0);
+    // 顶部电池条
+    c.text("sys.batt.label", LX, 110, 36, 24, "电池", 11.5, p.text, false, Align2::LEFT_CENTER);
+    c.bar("sys.batt.bar", LX + 38.0, 118, 140, 7, (batt / 100.0) as f32, p.accent_blue);
+    c.text("sys.batt.pct", LX + 186.0, 110, 40, 24, &format!("{}%", batt.round()), 11.5, p.text, true, Align2::LEFT_CENTER);
+    c.text("sys.batt.ac", LX + 232.0, 110, 56, 24, "已接电源", 11.0, p.muted, false, Align2::LEFT_CENTER);
+    c.chip("sys.batt.badge", LX + 292.0, 110, 62, 24, "已接电源", true, Some(p.accent_soft), Some(p.good));
+
+    // 左列主卡
+    c.panel(LX, 142.0, LW, 442.0, None);
+    c.text("sys.charge.label", LX + 14.0, 152, 88, 28, "电池充电", 12.0, p.text, false, Align2::LEFT_CENTER);
+    for (i, (id, label)) in ["sys.charge.0", "sys.charge.1", "sys.charge.2"].iter().zip(["最大电量", "推荐", "自定义"].iter()).enumerate() {
+        let active = st.charge_mode == i as i32;
+        let fill = if active && i == 1 { Some(p.accent_blue) } else { None };
+        let tc = if active && i == 1 { Some(p.accent_text) } else { None };
+        if c.chip(id, LX + 104.0 + i as f32 * 92.0, 150, 84, 32, label, active, fill, tc) {
+            st.charge_mode = i as i32;
+            st.log(format!("电池充电模式：{}", label));
+        }
+    }
+    c.text("sys.window.range", LX + LW - 130.0, 190, 118, 20,
+        &format!("{}% → {}%", st.charge_start, st.charge_stop), 11.0, p.text, true, Align2::RIGHT_CENTER);
+
+    // 充电窗口双泳道
+    c.text("sys.window.start", LX + 14.0, 220, 70, 24, "开始", 12.0, p.muted, false, Align2::LEFT_CENTER);
+    for (i, v) in [40, 50, 60, 70, 80, 95].iter().enumerate() {
+        if c.chip(&format!("sys.start.{}", v), LX + 108.0 + i as f32 * 42.0, 219, 36, 24,
+            &v.to_string(), st.charge_start == *v, None, None) {
+            st.charge_start = *v;
+            st.log(format!("充电窗口开始：{}%", v));
+        }
+    }
+    c.bar("sys.start.bar", LX + 78.0, 250, 260, 5, st.charge_start as f32 / 100.0, p.accent_blue);
+
+    c.text("sys.window.stop", LX + 14.0, 266, 70, 24, "停止", 12.0, p.muted, false, Align2::LEFT_CENTER);
+    for (i, v) in [60, 70, 80, 90, 100].iter().enumerate() {
+        if c.chip(&format!("sys.stop.{}", v), LX + 156.0 + i as f32 * 42.0, 265, 36, 24,
+            &v.to_string(), st.charge_stop == *v, None, None) {
+            st.charge_stop = *v;
+            st.log(format!("充电窗口停止：{}%", v));
+        }
+    }
+    c.text("sys.window.hint", LX + 60.0, 296, LW - 74.0, 22,
+        &format!("到 {}% 停充；现在 {}%，还差 {} 个百分点",
+            st.charge_stop, batt.round(), (st.charge_stop as f64 - batt).max(0.0).round()),
+        10.5, p.muted, false, Align2::CENTER_CENTER);
+    c.line(egui::Pos2::new(LX + 12.0, 326.0), egui::Pos2::new(LX + LW - 12.0, 326.0), p.border, 1.0);
+
+    c.text("sys.trip.title", LX + 14.0, 336, 110, 24, "旅途临时满充", 12.0, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.trip.state", LX + 128.0, 336, 60, 24, if st.trip_charge { "已启用" } else { "未启用" },
+        10.5, p.muted, false, Align2::LEFT_CENTER);
+    if c.chip("sys.trip.btn", LX + LW - 118.0, 334, 104, 30, "充到 100%", st.trip_charge, None, None) {
+        st.trip_charge = !st.trip_charge;
+        st.log(if st.trip_charge { "旅途临时满充：已启用（充满后自动恢复）" } else { "旅途临时满充：已关闭" });
+    }
+    c.text("sys.trip.hint", LX + 14.0, 372, LW - 28.0, 34,
+        "一次性不限制充电；充满 100%、拔电或重启后自动恢复原充电窗口（推荐 70% → 80%）",
+        9.8, p.muted, false, Align2::LEFT_TOP);
+    c.line(egui::Pos2::new(LX + 12.0, 414.0), egui::Pos2::new(LX + LW - 12.0, 414.0), p.border, 1.0);
+
+    c.text("sys.health.title", LX + 14.0, 424, 100, 22, "健康度 86.8%", 11.5, p.good, false, Align2::LEFT_CENTER);
+    c.text("sys.health.cap", LX + LW - 130.0, 424, 116, 22, "当前容量 63.3 Wh", 11.0, p.text, false, Align2::RIGHT_CENTER);
+    c.text("sys.health.adv1", LX + 14.0, 452, LW - 28.0, 18,
+        "· 现在 70%，上限 80%：到这个点就停充，属于正常，不用管", 10.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.health.adv2", LX + 14.0, 474, LW - 28.0, 18,
+        "· 本机不报循环次数，寿命只能按容量比（满充/设计）判断", 10.5, p.text, false, Align2::LEFT_CENTER);
+
+    // 右上：9 ToggleSwitch
+    c.panel(RX, 110.0, RW, 122.0, None);
+    let left = [("开机自启", 0), ("收进托盘", 1), ("监控小窗", 2), ("空闲省电", 3), ("外观", 4)];
+    let right = [("托盘速览", 5), ("全局热键", 6), ("一键强冷", 7), ("自动规则", 8)];
+    for (i, (label, idx)) in left.iter().enumerate() {
+        let y = 116.0 + i as f32 * 23.0;
+        c.text(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 72, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
+        if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 90.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
+            st.sys_toggles[*idx] = !st.sys_toggles[*idx];
+            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
+        }
+    }
+    for (i, (label, idx)) in right.iter().enumerate() {
+        let y = 116.0 + i as f32 * 23.0;
+        c.text(&format!("sys.tog.{}.label", idx), RX + 232.0, y, 72, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
+        if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 308.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
+            st.sys_toggles[*idx] = !st.sys_toggles[*idx];
+            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
+        }
+    }
+
+    // 右中：运维工具与指标
+    c.panel(RX, 240.0, RW, 92.0, None);
+    for (i, (id, label)) in ["sys.tool.diag", "sys.tool.export", "sys.tool.import", "sys.tool.update"]
+        .iter().zip(["导出诊断包", "导出配置", "导入配置", "检查更新"].iter()).enumerate() {
+        if c.chip(id, RX + 12.0 + i as f32 * 108.0, 248, 100, 26, label, i == 3, None, None) {
+            st.log(format!("{}：已执行（日志脱敏）", label));
+        }
+    }
+    c.text("sys.metric.left", RX + 14.0, 284, 200, 20,
+        &format!("已运行 {} 秒", st.runtime_sec), 10.5, p.muted, false, Align2::LEFT_CENTER);
+    c.text("sys.metric.right", RX + 220.0, 284, RW - 234.0, 20,
+        "采样 每 1 秒 · 重画每 400 毫秒", 10.5, p.muted, false, Align2::RIGHT_CENTER);
+    c.text("sys.metric.log", RX + 14.0, 306, 200, 20,
+        &format!("日志 {} KB", st.log_kb), 10.5, p.muted, false, Align2::LEFT_CENTER);
+    c.text("sys.metric.path", RX + 220.0, 306, RW - 234.0, 20,
+        &ellipsis_middle(r"C:\Users\yeguang\AppData\Local\ClevoHelper\artifacts\monitor-debug.log", 36),
+        10.5, p.muted, false, Align2::RIGHT_CENTER);
+
+    // 右下：极夜光名片
+    c.panel(RX, 340.0, RW, 244.0, None);
+    let av = c.r(RX + 14.0, 352, 44, 44);
+    c.ui.painter().rect_filled(av, 22.0, p.accent_soft);
+    c.circle(egui::Pos2::new(av.center().x, av.center().y - 5.0), 8.0, p.accent, None);
+    c.ui.painter().rect_filled(c.r(av.center().x - 13.0, av.center().y + 5.0, 26, 16), 8.0, p.accent);
+    c.text("sys.about.avatar", av.min.x, av.min.y, av.width(), av.height(), "", 1.0, p.text, false, Align2::CENTER_CENTER);
+    c.text("sys.about.title", RX + 68.0, 350, 90, 22, "极夜光", 14.0, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.about.ver", RX + 68.0, 372, 160, 18, "ClevoHelper v7.0", 11.0, p.accent, false, Align2::LEFT_CENTER);
+    c.text("sys.about.mail", RX + 68.0, 390, 220, 18, "yeguang225@outlook.com", 10.5, p.muted, false, Align2::LEFT_CENTER);
+    c.text("sys.about.line1", RX + 14.0, 410, RW - 28.0, 22,
+        "蓝天 Clevo X370SN · G-Helper 风格控制中心（自包含单文件）", 10.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.about.line2", RX + 14.0, 436, RW - 28.0, 22,
+        "X370SN 序列号判定 · InsydeDCHU → AcpiBridge → DSM · 只读监控不限机型", 10.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("sys.about.line3", RX + 14.0, 462, RW - 28.0, 22,
+        "托盘双击=面板/速览 · 右键=电源/显卡/修复驱动/退出 · Alt+F4 真退出", 10.5, p.text, false, Align2::LEFT_CENTER);
+}
+

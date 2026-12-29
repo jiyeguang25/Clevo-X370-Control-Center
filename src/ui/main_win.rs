@@ -1,0 +1,226 @@
+//! 主窗口（980×640 逻辑像素）：标题栏 + 3 页签 + 仪表盘/灯效/系统 + 底部状态胶囊；
+//! 复用同一 Arc<Mutex<TelemetrySnapshot>>，深浅主题切换。
+
+use egui::{Align2, Pos2};
+
+use crate::core::settings::Settings;
+use crate::core::telemetry::{SharedSnapshot, TelemetrySnapshot};
+use crate::ui::audit::{Audit, AuditReport};
+use crate::ui::canvas::Canvas;
+use crate::ui::main_state::MainState;
+use crate::ui::theme::{configure_fonts, Palette};
+
+pub const MAIN_SIZE: [f32; 2] = [980.0, 640.0];
+
+pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
+    let p = c.pal;
+    // 标题栏
+    c.circle(Pos2::new(32.0, 26.0), 8.0, p.accent_blue, None);
+    c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 18.0, p.text, false, Align2::LEFT_CENTER);
+    c.chip("main.version", 160.0, 16, 42, 20, "v7.0", true, Some(p.accent), Some(p.accent_text));
+    c.text("main.model", 212.0, 12, 140, 28, "X17 Pro Ma...", 12.0, p.muted, false, Align2::LEFT_CENTER);
+    c.text("main.head.metrics", 680.0, 12, 220, 28,
+        &format!("CPU {}°   GPU {}°", snap.cpu_temp.unwrap_or(0.0).round(), snap.gpu_temp.unwrap_or(0.0).round()),
+        10.5, p.muted, true, Align2::RIGHT_CENTER);
+    if c.chip("main.min", 916.0, 14, 22, 22, "−", false, None, None) {
+        c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+    }
+    if c.chip("main.close", 944.0, 14, 22, 22, "×", false, None, None) {
+        c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    // 3 页签
+    for (i, (id, label)) in ["main.tab.0", "main.tab.1", "main.tab.2"].iter()
+        .zip(["仪表盘", "灯效与外设", "电池与系统"].iter()).enumerate() {
+        let active = st.tab == i;
+        let x = 10.0 + i as f32 * 320.0;
+        if c.chip(id, x, 52.0, 312.0, 40.0, label, active, None, None) {
+            st.tab = i;
+        }
+    }
+
+    match st.tab {
+        0 => super::dash::paint(c, st, snap),
+        1 => super::rgb::paint(c, st),
+        _ => super::system::paint(c, st, snap),
+    }
+
+    // 底部状态胶囊（无 OSD）
+    c.panel(20.0, 602.0, 560.0, 26.0, Some(p.card_alt));
+    c.circle(Pos2::new(34.0, 615.0), 4.0, p.good, None);
+    c.text("main.status.text", 44.0, 603, 340, 24, &st.status_text, 10.5, p.text, false, Align2::LEFT_CENTER);
+    if c.chip("main.status.expand", 392.0, 605, 44, 20, if st.status_expanded { "收起" } else { "展开" }, false, None, None) {
+        st.status_expanded = !st.status_expanded;
+    }
+    if st.status_expanded {
+        c.panel(20.0, 470.0, 560.0, 126.0, Some(p.card));
+        for (i, line) in st.status_log.iter().take(5).enumerate() {
+            c.text(&format!("main.log.{}", i), 32.0, 476.0 + i as f32 * 22.0, 536.0, 20.0, line, 10.0, p.muted, false, Align2::LEFT_CENTER);
+        }
+    }
+}
+
+pub struct MainApp {
+    pub shared: SharedSnapshot,
+    pub state: MainState,
+    pub settings: Settings,
+    pub audit: Option<Audit>,
+}
+
+impl eframe::App for MainApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let pal = if self.state.dark { Palette::dark() } else { Palette::light() };
+        pal.apply(ctx);
+        let snap = self.shared.lock().unwrap().clone();
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(pal.bg))
+            .show(ctx, |ui| {
+                let mut audit = self.audit.take().unwrap_or_else(|| Audit::new("runtime-main", MAIN_SIZE, ctx.pixels_per_point()));
+                let mut canvas = Canvas::new(ui, &pal, &mut audit);
+                paint_main(&mut canvas, &mut self.state, &snap);
+                self.audit = Some(audit);
+            });
+        ctx.request_repaint_after(std::time::Duration::from_millis(400));
+    }
+}
+
+pub fn configure_main_ctx(ctx: &egui::Context, settings: &Settings) {
+    configure_fonts(ctx);
+    let pal = if settings.theme == "dark" { Palette::dark() } else { Palette::light() };
+    pal.apply(ctx);
+}
+
+/// Phase 3 极值验证：3 页 × 3 分段 × 深浅主题 × 100/125/150% DPI
+pub fn run_stress_parent(args: &[String]) -> i32 {
+    let out = args.iter().position(|a| a == "--out")
+        .and_then(|i| args.get(i + 1)).map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("artifacts/rust-phase3"));
+    std::fs::create_dir_all(&out).expect("创建目录失败");
+    let exe = std::env::current_exe().expect("current_exe");
+    let mut failures = 0usize;
+    let mut total = 0usize;
+    for &theme in &["dark", "light"] {
+        for tab in 0..3 {
+            for seg in 0..3 {
+                if tab != 0 && seg > 0 { continue; }
+                for &scale_pct in &[100u32, 125, 150] {
+                    total += 1;
+                    let name = format!("main-{}-t{}-s{}-{}", theme, tab, seg, scale_pct);
+                    let png = out.join(format!("{}.png", name));
+                    let rep = out.join(format!("{}.json", name));
+                    let _ = std::fs::remove_file(&png);
+                    let _ = std::fs::remove_file(&rep);
+                    let status = std::process::Command::new(&exe)
+                        .args([
+                            "--mock-stress-main-one",
+                            "--theme", theme,
+                            "--tab", &tab.to_string(),
+                            "--seg", &seg.to_string(),
+                            "--scale", &scale_pct.to_string(),
+                            "--screenshot", png.to_str().unwrap_or(""),
+                            "--report", rep.to_str().unwrap_or(""),
+                        ])
+                        .env("EFRAME_SCREENSHOT_TO", &png)
+                        .status()
+                        .expect("启动子进程失败");
+                    let report = std::fs::read_to_string(&rep).ok()
+                        .and_then(|t| serde_json::from_str::<AuditReport>(&t).ok());
+                    let ok = status.success() && png.exists() && report.as_ref().map(|r| r.pass).unwrap_or(false);
+                    if !ok {
+                        failures += 1;
+                        let errs = report.map(|r| r.errors.join("; ")).unwrap_or_else(|| "无报告/截图".into());
+                        println!("FAIL [{}] exit={:?} {}", name, status.code(), errs);
+                    } else {
+                        println!("RENDER {}.png  issues=0", name);
+                    }
+                }
+            }
+        }
+    }
+    if failures == 0 { println!("STRESS PASS ({} cases)", total); 0 }
+    else { println!("STRESS FAIL {} / {}", failures, total); 1 }
+}
+
+fn arg(args: &[String], key: &str) -> Option<String> {
+    args.iter().position(|a| a == key).and_then(|i| args.get(i + 1)).cloned()
+}
+
+pub fn run_stress_one(args: &[String]) -> i32 {
+    let theme = arg(args, "--theme").unwrap_or_else(|| "dark".into());
+    let tab: usize = arg(args, "--tab").unwrap_or_else(|| "0".into()).parse().unwrap_or(0);
+    let seg: usize = arg(args, "--seg").unwrap_or_else(|| "0".into()).parse().unwrap_or(0);
+    let scale: f32 = arg(args, "--scale").unwrap_or_else(|| "100".into()).parse::<f32>().unwrap_or(100.0) / 100.0;
+    let report_path = arg(args, "--report").map(std::path::PathBuf::from);
+    let dark = theme != "light";
+    let pal = if dark { Palette::dark() } else { Palette::light() };
+    let name = format!("main-{}-t{}-s{}-{}", theme, tab, seg, (scale * 100.0) as u32);
+    let physical = [MAIN_SIZE[0] * scale, MAIN_SIZE[1] * scale];
+    let mut opts = eframe::NativeOptions::default();
+    opts.vsync = false;
+    opts.viewport = egui::ViewportBuilder::default()
+        .with_inner_size(physical).with_resizable(false).with_decorations(false).with_position([20.0, 20.0]);
+    let case_name = name.clone();
+    let res = eframe::run_native("ClevoHelper Main Stress", opts, Box::new(move |cc| {
+        configure_fonts(&cc.egui_ctx);
+        pal.apply(&cc.egui_ctx);
+        cc.egui_ctx.set_pixels_per_point(scale);
+        let mut st = MainState {
+            dark, tab, dash_seg: seg, ..Default::default()
+        };
+        st.sync_from_snapshot(&stress_snap());
+        Ok(Box::new(OneMain {
+            state: st, snap: stress_snap(), pal: pal.clone(),
+            audit: Audit::new(case_name.clone(), MAIN_SIZE, scale),
+            report_path: report_path.clone(), done: false,
+        }))
+    }));
+    if let Err(e) = res { println!("FAIL [{}] {}", name, e); return 1; }
+    0
+}
+
+pub fn stress_snap() -> TelemetrySnapshot {
+    let mut s = crate::ui::stress::stress_snapshot();
+    s.cpu_mhz = Some(6000.0); s.gpu_mhz = Some(3000.0);
+    s.gpu_watts = Some(250.0); s.gpu_fan_rpm = Some(9999.0);
+    s.total_ram_mb = 32768; s.ram_free_mb = 17356;
+    s.battery_percent = Some(70.0);
+    s.charger_start = 70; s.charger_stop = 80;
+    s.runtime_t = vec![40, 60, 85, 100];
+    s.runtime_raw = vec![71, 115, 153, 255];
+    s
+}
+
+struct OneMain {
+    state: MainState,
+    snap: TelemetrySnapshot,
+    pal: Palette,
+    audit: Audit,
+    report_path: Option<std::path::PathBuf>,
+    done: bool,
+}
+
+impl eframe::App for OneMain {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.set_pixels_per_point(self.audit.scale);
+        self.pal.apply(ctx);
+        let mut audit = std::mem::replace(&mut self.audit, Audit::default());
+        audit.viewport = MAIN_SIZE;
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.pal.bg)).show(ctx, |ui| {
+            let mut canvas = Canvas::new(ui, &self.pal, &mut audit);
+            paint_main(&mut canvas, &mut self.state, &self.snap);
+        });
+        self.audit = audit;
+        if !self.done {
+            self.done = true;
+            let report = self.audit.finish();
+            if let Some(p) = &self.report_path {
+                let _ = std::fs::write(p, serde_json::to_string_pretty(&report).unwrap_or_default());
+            }
+            for err in &report.errors { println!("FAIL [{}] {}", report.case, err); }
+            if report.errors.is_empty() {
+                println!("AUDIT [{}] items={} 0 overlap 0 clip", report.case, report.items.len());
+            }
+        }
+    }
+}
+

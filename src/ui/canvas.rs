@@ -1,0 +1,117 @@
+//! 绝对坐标自绘画布（980×640 逻辑像素，按 v6.1 黄金截图对齐），
+//! 每个叶子控件独立登记矩形供 0 重叠/0 裁切审计。
+
+use egui::{Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, vec2};
+
+use crate::ui::audit::Audit;
+use crate::ui::theme::{font, Palette};
+
+/// 允许整数/浮点字面量混用于坐标参数，减少 `.0` 噪声。
+pub trait Num: Copy { fn n(self) -> f32; }
+impl Num for f32 { fn n(self) -> f32 { self } }
+impl Num for i32 { fn n(self) -> f32 { self as f32 } }
+impl Num for u32 { fn n(self) -> f32 { self as f32 } }
+impl Num for usize { fn n(self) -> f32 { self as f32 } }
+
+pub struct Canvas<'a> {
+    pub ui: &'a mut egui::Ui,
+    pub pal: &'a Palette,
+    pub audit: &'a mut Audit,
+}
+
+impl<'a> Canvas<'a> {
+    pub fn new(ui: &'a mut egui::Ui, pal: &'a Palette, audit: &'a mut Audit) -> Self {
+        Self { ui, pal, audit }
+    }
+
+    pub fn r(&self, x: impl Num, y: impl Num, w: impl Num, h: impl Num) -> Rect {
+        Rect::from_min_size(Pos2::new(x.n(), y.n()), vec2(w.n(), h.n()))
+    }
+
+    /// 卡片背景（不登记为叶子，避免与内部文字误判重叠）
+    pub fn panel(&mut self, x: impl Num, y: impl Num, w: impl Num, h: impl Num, fill: Option<Color32>) -> Rect {
+        let r = self.r(x, y, w, h);
+        self.ui.painter().rect_filled(r, 8.0, fill.unwrap_or(self.pal.card));
+        self.ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0, self.pal.border), egui::StrokeKind::Inside);
+        r
+    }
+
+    pub fn text(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, s: &str,
+                size: f32, color: Color32, mono: bool, align: Align2) -> Rect {
+        let (r, w) = (self.r(x, y, w, h), w.n());
+        let f = font(size, mono);
+        self.audit.check_text(name, s, f.clone(), w, self.ui.ctx());
+        let pos = match align {
+            Align2::LEFT_TOP | Align2::RIGHT_TOP => Pos2::new(
+                if align == Align2::LEFT_TOP { r.min.x } else { r.max.x }, r.min.y),
+            _ => Pos2::new(
+                if align == Align2::CENTER_CENTER { r.center().x }
+                else if align == Align2::RIGHT_CENTER { r.max.x } else { r.min.x },
+                r.center().y),
+        };
+        self.ui.painter().text(pos, align, s, f, color);
+        self.audit.push(name, r);
+        r
+    }
+
+    pub fn chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str,
+                active: bool, fill: Option<Color32>, text_color: Option<Color32>) -> bool {
+        let (r, w) = (self.r(x, y, w, h), w.n());
+        let bg = fill.unwrap_or_else(|| if active { self.pal.accent } else { self.pal.card_alt });
+        let border = if active { bg } else { self.pal.border };
+        self.ui.painter().rect_filled(r, 7.0, bg);
+        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0, border), egui::StrokeKind::Inside);
+        let f = font(12.0, false);
+        self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
+        let tc = text_color.unwrap_or_else(|| if active && fill.is_none() { self.pal.accent_text } else { self.pal.text });
+        self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc);
+        self.audit.push(name, r);
+        self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked()
+    }
+
+    pub fn outlined_chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str) -> bool {
+        let (r, w) = (self.r(x, y, w, h), w.n());
+        self.ui.painter().rect_filled(r, 7.0, self.pal.card);
+        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0, self.pal.accent), egui::StrokeKind::Inside);
+        let f = font(12.0, false);
+        self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
+        self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, self.pal.accent);
+        self.audit.push(name, r);
+        self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked()
+    }
+
+    pub fn bar(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, ratio: f32, color: Color32) -> Rect {
+        let (r, w, h) = (self.r(x, y, w, h), w.n(), h.n());
+        self.ui.painter().rect_filled(r, h * 0.5, self.pal.card_alt);
+        let fw = w * ratio.clamp(0.0, 1.0);
+        if fw > 1.0 {
+            self.ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(fw, h)), h * 0.5, color);
+        }
+        self.audit.push(name, r);
+        r
+    }
+
+    pub fn toggle(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, on: bool) -> bool {
+        let r = self.r(x, y, w, h);
+        let hh = h.n();
+        let clicked = self.ui.interact(r, self.ui.id().with(name), Sense::click()).clicked();
+        self.ui.painter().rect_filled(r, hh * 0.5, if on { self.pal.good } else { self.pal.card_alt });
+        self.ui.painter().rect_stroke(r, hh * 0.5, Stroke::new(1.0, self.pal.border), egui::StrokeKind::Inside);
+        let cx = if on { r.max.x - hh * 0.5 } else { r.min.x + hh * 0.5 };
+        self.ui.painter().circle_filled(Pos2::new(cx, r.center().y), hh * 0.5 - 2.0,
+            Color32::from_gray(if self.pal.dark { 248 } else { 255 }));
+        self.audit.push(name, r);
+        clicked
+    }
+
+    pub fn line(&mut self, a: Pos2, b: Pos2, color: Color32, width: f32) {
+        self.ui.painter().add(Shape::line_segment([a, b], Stroke::new(width, color)));
+    }
+
+    pub fn circle(&mut self, c: Pos2, radius: f32, fill: Color32, stroke: Option<Color32>) {
+        self.ui.painter().circle_filled(c, radius, fill);
+        if let Some(s) = stroke {
+            self.ui.painter().circle_stroke(c, radius, Stroke::new(1.5, s));
+        }
+    }
+}

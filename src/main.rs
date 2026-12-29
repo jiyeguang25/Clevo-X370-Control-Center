@@ -35,6 +35,12 @@ fn main() {
     println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, guard.serial);
     println!("GUARD reason={}", guard.reason);
 
+    if args.iter().any(|a| a == "--mock-stress-main-one") {
+        return std::process::exit(ui::main_win::run_stress_one(&args));
+    }
+    if args.iter().any(|a| a == "--mock-stress-main") {
+        return std::process::exit(ui::main_win::run_stress_parent(&args));
+    }
     if args.iter().any(|a| a == "--mock-stress-one") {
         return std::process::exit(ui::stress::run_one(&args));
     }
