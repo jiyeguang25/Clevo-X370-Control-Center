@@ -219,6 +219,7 @@ fn main() {
             led_sig: 0,
             mini_pos,
             last_led_inject_at: None,
+            start_hidden: args.iter().any(|a| a == "--tray"),
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);

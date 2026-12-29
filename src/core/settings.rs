@@ -1,21 +1,41 @@
-//! 强类型 settings.json：serde 自动补默认值，兼容旧版 PowerShell 配置。
-//! Led 段与 v1.1 的 settings.json 同构（Mode/Color/Rainbow/UseCustom/R/G/B/Bright/Speed），
-//! 用于在灯控芯片断电或 S3 唤醒后重新注入键盘灯。
+//! 强类型 settings.json：serde 自动补默认值，同时兼容 PowerShell v1.5 的 PascalCase 键名
+//! 与 Rust v2.0 的 snake_case 键名（双向读取，回滚不丢配置）。
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+fn pascal_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for part in s.split('_') {
+        let mut ch = part.chars();
+        if let Some(c) = ch.next() {
+            for u in c.to_uppercase() { out.push(u); }
+            out.push_str(ch.as_str());
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LedConfig {
+    #[serde(alias = "Mode")]
     pub mode: String,
+    #[serde(alias = "Color")]
     pub color: i32,
+    #[serde(alias = "Rainbow")]
     pub rainbow: bool,
+    #[serde(alias = "UseCustom")]
     pub use_custom: bool,
+    #[serde(alias = "R")]
     pub r: u8,
+    #[serde(alias = "G")]
     pub g: u8,
+    #[serde(alias = "B")]
     pub b: u8,
+    #[serde(alias = "Bright")]
     pub bright: i32,
+    #[serde(alias = "Speed")]
     pub speed: i32,
 }
 
@@ -31,23 +51,41 @@ impl Default for LedConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(alias = "StartToTray")]
     pub start_to_tray: bool,
+    #[serde(alias = "MiniWindow")]
     pub mini_window: i32,
+    #[serde(alias = "MiniLayout")]
     pub mini_layout: String,
+    #[serde(alias = "MiniOpacity")]
     pub mini_opacity: i32,
+    #[serde(alias = "MiniTopmost")]
     pub mini_topmost: i32,
+    #[serde(alias = "MiniFullscreenOnly")]
     pub mini_fullscreen_only: i32,
+    #[serde(alias = "MiniPosX")]
     pub mini_pos_x: Option<f32>,
+    #[serde(alias = "MiniPosY")]
     pub mini_pos_y: Option<f32>,
+    #[serde(alias = "Theme")]
     pub theme: String,
+    #[serde(alias = "SceneAuto")]
     pub scene_auto: bool,
+    #[serde(alias = "IdleAuto")]
     pub idle_auto: i32,
+    #[serde(alias = "MiniDrawer")]
     pub mini_drawer: i32,
+    #[serde(alias = "BoostWatchdogSec")]
     pub boost_watchdog_sec: i32,
+    #[serde(alias = "WatcherEngine")]
     pub watcher_engine: i32,
+    #[serde(alias = "StatusCompact")]
     pub status_compact: i32,
+    #[serde(alias = "Led")]
     pub led: Option<LedConfig>,
+    #[serde(alias = "Hotkeys")]
     pub hotkeys: serde_json::Value,
+    #[serde(alias = "Watchers")]
     pub watchers: serde_json::Value,
 }
 
@@ -75,9 +113,19 @@ impl Settings {
         }
         Self::default()
     }
+    /// 统一保存为 v1.5 PowerShell 原生 PascalCase 格式：
+    /// 既不产生大小写重复键（PowerShell ConvertFrom-Json 会报错），
+    /// 又能让 Rust v2.0 通过 serde alias 无损读取，回滚/前进双向兼容。
     pub fn save(&self, path: &Path) -> Result<(), String> {
         if let Some(p) = path.parent() { let _ = std::fs::create_dir_all(p); }
-        std::fs::write(path, serde_json::to_string_pretty(self).map_err(|e| e.to_string())?)
+        let mut v = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        if let Some(obj) = v.as_object_mut() {
+            let keys: Vec<(String, serde_json::Value)> = obj.iter()
+                .map(|(k, val)| (pascal_case(k), val.clone())).collect();
+            obj.clear();
+            for (k, val) in keys { obj.insert(k, val); }
+        }
+        std::fs::write(path, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())
     }
     fn sanitize(&mut self) {
@@ -87,3 +135,4 @@ impl Settings {
         self.boost_watchdog_sec = self.boost_watchdog_sec.clamp(3, 600);
     }
 }
+

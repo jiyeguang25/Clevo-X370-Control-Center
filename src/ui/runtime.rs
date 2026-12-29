@@ -37,6 +37,7 @@ pub struct RuntimeApp {
     pub led_sig: u64,
     pub mini_pos: Arc<Mutex<Option<[f32; 2]>>>,
     pub last_led_inject_at: Option<Instant>,
+    pub start_hidden: bool,
 }
 
 impl RuntimeApp {
@@ -122,6 +123,10 @@ impl RuntimeApp {
 
 impl eframe::App for RuntimeApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.start_hidden {
+            self.start_hidden = false;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
         let mut actions = Vec::new();
         if let Some(tray) = &self.tray { actions.extend(tray.poll()); }
         if let Some(rx) = &self.hotkey_rx {
