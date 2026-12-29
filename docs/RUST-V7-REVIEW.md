@@ -1,4 +1,4 @@
-# ClevoHelper Rust v7.0 开发信息与审阅说明
+# ClevoHelper v2.0（Rust，内部代号 v7.0/v7.1）开发信息与审阅说明
 
 > 面向代码审阅者（"大佬帮我看看"）的完整技术说明。
 > 目标机：`COLORFUL X17 Pro Max` / Clevo X370SN，BIOS 1.07.10TCOLO，i9-13900HX + RTX 4080 Laptop。
@@ -113,3 +113,4 @@ powershell -File "$root\tools\functional-rust-verify.ps1"  # 真机写入+读回
 4. **CPU 有效频率/功耗**：依赖 PDH `\Processor Information(_Total)\% Processor Performance` 与 `\Energy Meter(rapl_package0_pkg)\Power`；若换了 CPU/驱动导致计数器改名，会自动降级为 `None`（GUI 显示 `--`）。
 5. **FFI 缓冲区防护**：`Dchu::get_buffer/read_app_settings` 与 `protocol::cmd4` 均预留额外尾部空间；PDH/OS 结构体带 `_pad`，避免原生写入越界（此前曾造成偶发 access violation，已修复并连续 5 次 `--dump-snapshot` 验证稳定）。
 6. **审阅建议重点**：`worker.rs execute()` 的写入顺序与读回判据、`protocol.rs build_curve_frame/patch_led_mirror` 的字节布局、`runtime.rs` 的 LED 注入与 S3 看门狗、`settings.rs` 与 PowerShell v1.1/v6.1 配置的双向兼容。
+

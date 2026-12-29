@@ -33,7 +33,7 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     // 标题栏
     c.circle(Pos2::new(32.0, 26.0), 8.0, p.accent_blue, None);
     c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 18.0, p.text, false, Align2::LEFT_CENTER);
-    c.chip("main.version", 160.0, 16, 42, 20, "v7.0", true, Some(p.accent), Some(p.accent_text));
+    c.chip("main.version", 160.0, 16, 42, 20, "v2.0", true, Some(p.accent), Some(p.accent_text));
     c.text("main.model", 212.0, 12, 140, 28, "X17 Pro Ma...", 12.0, p.muted, false, Align2::LEFT_CENTER);
     c.text("main.head.metrics", 680.0, 12, 220, 28,
         &format!("CPU {}°   GPU {}°", snap.cpu_temp.unwrap_or(0.0).round(), snap.gpu_temp.unwrap_or(0.0).round()),
@@ -245,3 +245,5 @@ impl eframe::App for OneMain {
         }
     }
 }
+
+

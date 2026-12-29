@@ -1,7 +1,7 @@
-# ClevoHelper Rust v7.1 审阅结论、逐文件补丁与验收闭环
+# ClevoHelper v2.0（Rust，内部代号 v7.1）审阅结论、逐文件补丁与验收闭环
 
-> 基线：v7.0（`c0aea14`），单文件 ~5.9 MB，无 OSD，目标机 `COLORFUL X17 Pro Max`/X370SN。
-> 本版：代码/安全审阅 + UI 减负重排合并执行，发布 EXE `6,004,736 B`，SHA-256 `03DBF92978C499EB0F52F7EFA0370BC978421C1247E56C06B817AB162092CEC8`。
+> 公开版本 v2.0；基线 v7.0（`c0aea14`），单文件 ~5.9 MB，无 OSD，目标机 `COLORFUL X17 Pro Max`/X370SN。
+> 本版：代码/安全审阅 + UI 减负重排合并执行，发布 EXE `6,004,736 B`，SHA-256 `CE13D067A73230FC46C7A92B8D4AE8C19181046BC1B2BC4747AB19B04002E851`。
 
 ---
 
@@ -66,4 +66,6 @@ Get-FileHash "$root\dist\ClevoHelper.exe" -Algorithm SHA256
 - `functional-rust-verify`：电源/风扇/曲线/充电窗口/键盘镜像/显卡暂存/触控板/亮度/HID 灯 **PASS**，NumLock `WARN`（无交互桌面 err=5）
 - `--dump-snapshot`：CPU 97°C / 3.72 GHz / 70.9 W / 5908 RPM，GPU 75°C / 2355 MHz / 163.9 W（真机实时）
 - `--smoke`：`PHASE4 SMOKE PASS`
-- 发布：`dist\ClevoHelper.exe` `6,004,736 B`，SHA-256 `03DBF92978C499EB0F52F7EFA0370BC978421C1247E56C06B817AB162092CEC8`
+- 发布：`dist\ClevoHelper.exe` `6,004,736 B`，SHA-256 `CE13D067A73230FC46C7A92B8D4AE8C19181046BC1B2BC4747AB19B04002E851`
+
+

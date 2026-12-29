@@ -1,0 +1,26 @@
+# ClevoHelper 版本号映射
+
+为避免公开版本与本地迭代代号混用，统一约定如下：
+
+| 公开版本 | 内部代号 / 分支 | 技术栈 | 定位 |
+|---|---|---|---|
+| v1.0 | v1.0 | PowerShell + WPF | 首个公开版 |
+| v1.1 | v1.1 | PowerShell + WPF | 我的配置：改一次存一次、开机注入键盘灯 |
+| v1.2 | v1.2 | PowerShell + WPF | 启动器不再依赖 WMI |
+| v1.3 | v1.3 | PowerShell + WPF | 文档修订 |
+| v1.4 | v1.4 | PowerShell + WPF | 七页版式与电池报告收尾（GitHub `main` 原 HEAD） |
+| **v1.5** | **v6.0 / v6.1** | PowerShell + WPF | 三页签、深浅主题、真机协议全面校准；**回滚基线** |
+| **v2.0** | **Rust v7.0 / v7.1** | Rust + `eframe/egui` | Rust 重写单文件版，当前交付；v7.1 审阅闭环已并入 v2.0 |
+
+## 阅读历史文档的规则
+
+- `开发笔记.md`、`使用说明.md` 正文、`docs/V6.1-IMPROVEMENT-PLAN.md`、`review-v6.1/`：
+  其中的「v6.1」= 公开 **v1.5**；协议与硬件事实在 v2.0 中继续有效。
+- `docs/RUST-V7-REVIEW.md`、`docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md`：
+  其中的「v7.0 / v7.1」= 公开 **v2.0**；这是 Rust 重写期的内部里程碑代号。
+- 源码 `Cargo.toml` / UI 徽标 / README / 发布清单统一使用**公开版本号**（当前 `2.0.0` / `v2.0`）。
+
+## 回滚文件命名
+
+- `dist\ClevoHelper.exe` → 公开 v2.0
+- `dist\ClevoHelper-v1.5-backup.exe` → 公开 v1.5（原 `ClevoHelper-v6.1-backup.exe`）

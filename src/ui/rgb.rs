@@ -239,7 +239,7 @@ fn summary_panel(c: &mut Canvas, st: &mut MainState) {
     c.panel(RX, 480.0, RW, 110.0, None);
     // 本卡仅展示硬件摘要（与 v6.1 一致）；「极夜光」头像名片只在「电池与系统」页出现一次
     c.text("rgb.sum.title", RX + 14.0, 490, 120, 18, "硬件摘要", 12.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("rgb.sum.ver", RX + 14.0, 510, 200, 14, "ClevoHelper Rust v7.0  ·  X370SN", 10.0, p.accent, false, Align2::LEFT_CENTER);
+    c.text("rgb.sum.ver", RX + 14.0, 510, 200, 14, "ClevoHelper v2.0  ·  X370SN", 10.0, p.accent, false, Align2::LEFT_CENTER);
     c.text("rgb.sum.cpu", RX + 14.0, 538, 316, 14,
         "CPU 13th Gen Intel(R) Core(TM) i9-13900HX", 9.5, p.text, false, Align2::LEFT_CENTER);
     c.text("rgb.sum.bios", RX + 336.0, 538, 151, 14,
@@ -254,6 +254,8 @@ fn summary_panel(c: &mut Canvas, st: &mut MainState) {
         st.log("硬件摘要与配置已复制到剪贴板（脱敏）");
     }
 }
+
+
 
 
 
