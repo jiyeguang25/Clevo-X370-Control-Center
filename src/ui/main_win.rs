@@ -36,10 +36,14 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     egui::Image::new((tex.id(), egui::vec2(16.0, 16.0))).paint_at(c.ui, c.r(24.0, 18.0, 16.0, 16.0));
     c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 18.0, p.text, false, Align2::LEFT_CENTER);
     c.chip("main.version", 160.0, 16, 42, 20, "v2.0", true, Some(p.accent), Some(p.accent_text));
-    c.text("main.model", 212.0, 12, 140, 28, "X17 Pro Ma...", 12.0, p.muted, false, Align2::LEFT_CENTER);
-    c.text("main.head.metrics", 680.0, 12, 220, 28,
-        &format!("CPU {}°   GPU {}°", snap.cpu_temp.unwrap_or(0.0).round(), snap.gpu_temp.unwrap_or(0.0).round()),
-        10.5, p.muted, true, Align2::RIGHT_CENTER);
+    c.text_tip("main.model", 212.0, 12, 140, 28, "X17 Pro Max", 12.0, p.muted, false,
+        Align2::LEFT_CENTER, "COLORFUL X17 Pro Max · Clevo X370SN · BIOS 1.07.10TCOLO");
+    c.circle(Pos2::new(742.0, 26.0), 3.0, p.accent_blue, None);
+    c.text("main.head.cpu", 752.0, 12, 62, 28,
+        &format!("{}°", snap.cpu_temp.unwrap_or(0.0).round()), 11.0, p.accent_blue, true, Align2::LEFT_CENTER);
+    c.circle(Pos2::new(826.0, 26.0), 3.0, p.accent_green, None);
+    c.text("main.head.gpu", 836.0, 12, 62, 28,
+        &format!("{}°", snap.gpu_temp.unwrap_or(0.0).round()), 11.0, p.accent_green, true, Align2::LEFT_CENTER);
     if c.chip("main.min", 916.0, 14, 22, 22, "−", false, None, None) {
         c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
@@ -48,14 +52,31 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         c.ui.ctx().request_repaint();
     }
 
-    // 3 页签
+    // 3 页签：几何图标 + 激活态底部指示条
     for (i, (id, label)) in ["main.tab.0", "main.tab.1", "main.tab.2"].iter()
         .zip(["仪表盘", "灯效与外设", "电池与系统"].iter()).enumerate() {
         let active = st.tab == i;
-        let x = 10.0 + i as f32 * 320.0;
-        if c.chip(id, x, 52.0, 312.0, 40.0, label, active, None, None) {
-            st.tab = i;
+        let x = 16.0 + i as f32 * 320.0;
+        let r = c.r(x, 52.0, 308.0, 40.0);
+        let resp = c.ui.interact(r, c.ui.id().with(id), egui::Sense::click());
+        resp.clone().on_hover_text(*label);
+        c.ui.painter().rect_filled(r, 8.0, if active { p.accent } else { p.card });
+        c.ui.painter().rect_stroke(r, 8.0, egui::Stroke::new(1.0_f32,
+            if active { p.accent } else { p.border }), egui::StrokeKind::Inside);
+        let tc = if active { p.accent_text } else { p.text };
+        // 几何图标（不依赖字体符号，杜绝方框）
+        let ic = Pos2::new(r.center().x - 52.0, r.center().y);
+        match i {
+            0 => { c.ui.painter().rect_filled(c.r(ic.x - 4.0, ic.y - 4.0, 8.0, 8.0), 1.0, tc); }
+            1 => { c.ui.painter().circle_filled(ic, 4.0, tc); }
+            _ => { c.ui.painter().rect_filled(c.r(ic.x - 4.0, ic.y - 1.0, 8.0, 2.0), 1.0, tc); }
         }
+        c.text(&format!("{}.label", id), r.center().x - 38.0, 52.0, 100.0, 40.0,
+            label, 13.0, tc, false, Align2::LEFT_CENTER);
+        if active {
+            c.ui.painter().rect_filled(c.r(r.center().x - 24.0, 88.0, 48.0, 2.5), 1.0, p.accent_soft);
+        }
+        if resp.clicked() { st.tab = i; }
     }
 
     match st.tab {
