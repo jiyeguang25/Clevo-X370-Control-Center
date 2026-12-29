@@ -149,7 +149,7 @@ fn main() {
         crate::cli_println!("ClevoHelper 已在运行");
         return;
     }
-    let settings = Settings::load(&settings_path());
+    let mut settings = Settings::load(&settings_path());
     let shared: SharedSnapshot = Arc::new(Mutex::new(TelemetrySnapshot::empty()));
     let dchu = find_dchu_dll().and_then(|p| Dchu::load(&p, guard.clone()).ok()).map(Arc::new);
     let stop = Arc::new(Mutex::new(false));
@@ -192,13 +192,11 @@ fn main() {
         }));
     } else {
         let tray = platform::tray::TrayHost::build().ok();
-        let hotkeys = if args.iter().any(|a| a == "--hotkeys") {
-            platform::hotkeys::GlobalHotkeys::install().ok()
-        } else { None };
-        let (hk, hk_rx) = match hotkeys {
-            Some((h, rx)) => (Some(h), Some(rx)),
-            None => (None, None),
-        };
+        // 热键由 RuntimeApp 按系统页「全局热键」开关动态安装/卸载（--hotkeys 作为默认开启提示）
+        if args.iter().any(|a| a == "--hotkeys") {
+            settings.hotkeys = serde_json::json!({ "Enabled": 1 });
+        }
+        let (hk, hk_rx) = (None, None);
         let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba();
         let mut opts = eframe::NativeOptions::default();
         opts.viewport = egui::ViewportBuilder::default()
@@ -228,7 +226,7 @@ fn main() {
             _hotkeys: hk,
             hotkey_rx: hk_rx,
             watcher,
-            mini_open: false,
+            mini_open: Arc::new(Mutex::new(false)),
             started_at: std::time::Instant::now(),
             last_write_at: None,
             last_settings_sig: 0,

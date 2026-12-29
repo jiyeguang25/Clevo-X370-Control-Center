@@ -28,7 +28,7 @@ pub struct RuntimeApp {
     pub _hotkeys: Option<GlobalHotkeys>,
     pub hotkey_rx: Option<crossbeam_channel::Receiver<TrayAction>>,
     pub watcher: Option<WatcherEngine>,
-    pub mini_open: bool,
+    pub mini_open: Arc<Mutex<bool>>,
     pub started_at: std::time::Instant,
     pub last_write_at: Option<Instant>,
     pub last_settings_sig: u64,
@@ -90,7 +90,7 @@ impl RuntimeApp {
 
     pub fn handle_action(&mut self, action: TrayAction, ctx: &egui::Context) {
         match action {
-            TrayAction::ShowMini => { self.mini_open = true; }
+            TrayAction::ShowMini => { *self.mini_open.lock().unwrap() = true; }
             TrayAction::ShowMain => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -266,10 +266,32 @@ impl eframe::App for RuntimeApp {
                 paint_main(&mut canvas, &mut self.main_state.lock().unwrap(), &snap, self.worker.as_ref());
             });
 
-        if self.mini_open {
+        // 系统页「全局热键」开关：动态安装/卸载 WH_KEYBOARD_LL，状态如实反馈
+        let want_hotkeys = self.main_state.lock().unwrap().sys_toggles[6];
+        if want_hotkeys != self._hotkeys.is_some() {
+            if want_hotkeys {
+                if let Ok((hk, rx)) = GlobalHotkeys::install() {
+                    self._hotkeys = Some(hk);
+                    self.hotkey_rx = Some(rx);
+                    self.main_state.lock().unwrap().log("全局热键已开启：Ctrl+Alt+1~4 切电源（无 OSD）");
+                } else {
+                    let mut st = self.main_state.lock().unwrap();
+                    st.sys_toggles[6] = false;
+                    st.last_write_ok = Some(false);
+                    st.log("全局热键安装失败，已关闭");
+                }
+            } else {
+                self._hotkeys = None;
+                self.hotkey_rx = None;
+                self.main_state.lock().unwrap().log("全局热键已卸载");
+            }
+        }
+
+        if *self.mini_open.lock().unwrap() {
             let shared = self.shared.clone();
             let mini_state = self.mini_state.clone();
             let mini_pos = self.mini_pos.clone();
+            let mini_open = self.mini_open.clone();
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
             let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
@@ -297,7 +319,10 @@ impl eframe::App for RuntimeApp {
                     let mut audit = Audit::new("runtime-mini", st.layout.size(), vctx.pixels_per_point());
                     let out = paint_mini(vctx, &mut st, &snap, &pal_c, &mut audit);
                     if out.exit_clicked {
+                        *mini_open.lock().unwrap() = false;
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    } else {
+                        vctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     }
                     let op = st.opacity_pct;
                     let top = st.topmost;

@@ -79,6 +79,7 @@ impl MainState {
         if let Some(cfg) = &s.led {
             st.apply_led_config(cfg);
         }
+        st.sys_toggles[6] = s.hotkeys.get("Enabled").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
         st
     }
 
