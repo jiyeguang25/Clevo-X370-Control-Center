@@ -209,8 +209,9 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
         &format!("#{:02X}{:02X}{:02X}", rr, gg, bb), 15.0, p.text, true, Align2::LEFT_CENTER);
     c.text("rgb.rgb.text", hx + 32.0, 186, 180, 18,
         &format!("R {:>3}  G {:>3}  B {:>3}", rr, gg, bb), 10.5, p.muted, true, Align2::LEFT_CENTER);
-    c.text_tip("rgb.hsv.hint1", hx, 212, RW - 202.0, 24, "点/拖色盘取任意纯色，立即生效", 10.5, p.text, false,
-        Align2::LEFT_CENTER, "模式/颜色取自原厂逐键模块；灯色无软件读回，用 AppSettings page2 镜像核对。");
+    c.text_tip("rgb.hsv.hint1", hx, 212, RW - 202.0, 24,
+        &format!("H {:.0}° · S {:.0}%  |  点/拖色盘取色", h, s * 100.0), 10.5, p.text, false,
+        Align2::LEFT_CENTER, "色盘实时显示色相 H 与饱和度 S；与左侧「自定义」双向联动，写入后立即生效。");
     if c.outlined_chip("rgb.test.blink", hx, 244, 84, 26, "测试闪烁") {
         st.led_saved = st.led_rgb;
         st.led_rgb = [255, 255, 255];
