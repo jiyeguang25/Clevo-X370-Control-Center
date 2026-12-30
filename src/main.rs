@@ -238,6 +238,7 @@ fn main() {
             start_hidden: args.iter().any(|a| a == "--tray"),
             stop: stop.clone(),
             resume_inject_at: None,
+            last_tray_sync: None,
         };
         let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
             ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);

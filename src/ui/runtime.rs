@@ -40,6 +40,7 @@ pub struct RuntimeApp {
     pub start_hidden: bool,
     pub stop: Arc<Mutex<bool>>,
     pub resume_inject_at: Option<Instant>,
+    pub last_tray_sync: Option<(i32, bool)>,
 }
 
 impl RuntimeApp {
@@ -130,7 +131,15 @@ impl eframe::App for RuntimeApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         let mut actions = Vec::new();
-        if let Some(tray) = &self.tray { actions.extend(tray.poll()); }
+        if let Some(tray) = &self.tray {
+            actions.extend(tray.poll());
+            let pm = self.main_state.lock().unwrap().power_mode;
+            let mv = *self.mini_open.lock().unwrap();
+            if self.last_tray_sync.map(|(p, m)| p != pm || m != mv).unwrap_or(true) {
+                self.last_tray_sync = Some((pm, mv));
+                tray.sync(pm, mv);
+            }
+        }
         if let Some(rx) = &self.hotkey_rx {
             while let Ok(a) = rx.try_recv() { actions.push(a); }
         }

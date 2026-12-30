@@ -1,6 +1,7 @@
 //! 系统托盘：双击默认开监控小窗，右键保留电源/显卡/主面板/修复驱动/退出。
+//! 菜单项带勾选态，随主窗口实时同步。
 
-use tray_icon::menu::{Menu, MenuItem, Submenu};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,12 +16,13 @@ pub enum TrayAction {
 
 pub struct TrayHost {
     _icon: TrayIcon,
+    mini_item: CheckMenuItem,
+    power_items: [(i32, CheckMenuItem); 4],
 }
 
 fn make_icon() -> Icon {
     let (rgba, w, h) = crate::ui::assets::app_icon_rgba();
     Icon::from_rgba(rgba, w, h).unwrap_or_else(|_| {
-        // 极端情况回退到 32×32 蓝紫圆点
         let mut rgba = Vec::with_capacity(32 * 32 * 4);
         for y in 0..32u32 {
             for x in 0..32u32 {
@@ -36,14 +38,16 @@ fn make_icon() -> Icon {
 impl TrayHost {
     pub fn build() -> Result<Self, String> {
         let menu = Menu::new();
-        let mini = MenuItem::new("性能监控小窗", true, None);
+        let mini_item = CheckMenuItem::new("性能监控小窗", true, false, None);
         let main = MenuItem::new("显示主面板", true, None);
         let power = Submenu::new("电源模式", true);
-        let p1 = MenuItem::new("省电", true, None);
-        let p0 = MenuItem::new("安静", true, None);
-        let p3 = MenuItem::new("均衡", true, None);
-        let p2 = MenuItem::new("性能", true, None);
-        power.append_items(&[&p1, &p0, &p3, &p2]).map_err(|e| e.to_string())?;
+        let power_items = [
+            (1, CheckMenuItem::new("省电", true, false, None)),
+            (0, CheckMenuItem::new("安静", true, false, None)),
+            (3, CheckMenuItem::new("均衡", true, false, None)),
+            (2, CheckMenuItem::new("性能", true, false, None)),
+        ];
+        for (_, item) in &power_items { power.append(item).map_err(|e| e.to_string())?; }
         let gpu = Submenu::new("显卡模式（需重启生效）", true);
         let g0 = MenuItem::new("核显", true, None);
         let g1 = MenuItem::new("独显", true, None);
@@ -51,9 +55,10 @@ impl TrayHost {
         gpu.append_items(&[&g0, &g1, &g2]).map_err(|e| e.to_string())?;
         let repair = MenuItem::new("修复 DCHU 驱动", true, None);
         let exit = MenuItem::new("退出", true, None);
-        menu.append_items(&[&mini, &main, &tray_icon::menu::PredefinedMenuItem::separator(),
-            &power, &gpu, &tray_icon::menu::PredefinedMenuItem::separator(), &repair, &exit])
-            .map_err(|e| e.to_string())?;
+        menu.append_items(&[
+            &mini_item, &main, &PredefinedMenuItem::separator(),
+            &power, &gpu, &PredefinedMenuItem::separator(), &repair, &exit,
+        ]).map_err(|e| e.to_string())?;
         let icon = TrayIconBuilder::new()
             .with_icon(make_icon())
             .with_tooltip("ClevoHelper · X370SN")
@@ -61,7 +66,13 @@ impl TrayHost {
             .with_menu_on_left_click(false)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self { _icon: icon })
+        Ok(Self { _icon: icon, mini_item, power_items })
+    }
+
+    /// 同步勾选态：电源模式与小窗显示状态
+    pub fn sync(&self, power_mode: i32, mini_visible: bool) {
+        self.mini_item.set_checked(mini_visible);
+        for (mode, item) in &self.power_items { item.set_checked(*mode == power_mode); }
     }
 
     /// 轮询托盘与菜单事件（必须在创建 TrayHost 的线程调用）
@@ -91,4 +102,3 @@ impl TrayHost {
         out
     }
 }
-
