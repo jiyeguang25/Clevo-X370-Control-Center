@@ -107,12 +107,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 182.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
-            match *idx {
-                2 => st.mini_open_request = Some(st.sys_toggles[2]),
-                4 => st.dark = !st.dark,
-                7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
-                _ => {}
-            }
+            on_toggle(*idx, st);
         }
     }
     for (i, (label, idx)) in right.iter().enumerate() {
@@ -122,12 +117,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 438.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
-            match *idx {
-                2 => st.mini_open_request = Some(st.sys_toggles[2]),
-                4 => st.dark = !st.dark,
-                7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
-                _ => {}
-            }
+            on_toggle(*idx, st);
         }
     }
 
@@ -187,6 +177,19 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         "机型 X17 Pro Max  ·  SN NKX370SNVG0000003C00530  ·  BIOS 1.07.10TCOLO", 9.5, p.text, false, Align2::LEFT_CENTER);
     c.text("sys.about.os", RX + 14.0, 554, RW - 28.0, 16,
         "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
+}
+
+fn on_toggle(idx: usize, st: &mut MainState) {
+    match idx {
+        0 => match crate::core::os::set_autostart(st.sys_toggles[0]) {
+            Ok(()) => st.log(if st.sys_toggles[0] { "开机自启已启用（Startup 快捷方式）" } else { "开机自启已关闭" }),
+            Err(e) => { st.sys_toggles[0] = !st.sys_toggles[0]; st.log(format!("开机自启设置失败：{}", e)); }
+        },
+        2 => st.mini_open_request = Some(st.sys_toggles[2]),
+        4 => st.dark = !st.dark,
+        7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
+        _ => {}
+    }
 }
 
 fn toggle_tip(idx: usize, on: bool) -> String {

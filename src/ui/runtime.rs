@@ -268,6 +268,9 @@ impl eframe::App for RuntimeApp {
                 self.settings.mini_fullscreen_only = ms.fullscreen_only as i32;
                 self.settings.mini_layout = if ms.layout == crate::ui::mini::MiniLayout::Column { "column" } else { "row" }.into();
                 self.settings.watcher_engine = st.sys_toggles[8] as i32;
+                self.settings.start_to_tray = st.sys_toggles[1];
+                self.settings.idle_auto = st.sys_toggles[3] as i32;
+                self.settings.mini_drawer = st.sys_toggles[5] as i32;
                 self.settings.mini_window = if *self.mini_open.lock().unwrap() { 1 } else { 0 };
                 self.settings.hotkeys = serde_json::json!({ "Enabled": if st.sys_toggles[6] { 1 } else { 0 } });
                 let path = std::env::var_os("LOCALAPPDATA")
@@ -368,11 +371,18 @@ impl eframe::App for RuntimeApp {
                     vctx.request_repaint_after(std::time::Duration::from_millis(400));
                 });
         }
-        // 关闭按钮：立即停采样、还原强冷风扇、退出（不等 eframe 下一次重绘周期）
-        if self.main_state.lock().unwrap().exit_requested {
-            *self.stop.lock().unwrap() = true;
-            drop(self.worker.take());
-            std::process::exit(0);
+        // 关闭按钮：收进托盘开关开启时隐藏主窗，否则立即停采样、还原强冷风扇、退出
+        let mut st = self.main_state.lock().unwrap();
+        if st.exit_requested {
+            st.exit_requested = false;
+            if st.sys_toggles[1] {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                st.log("主面板已收进托盘，右键托盘可唤出或退出");
+            } else {
+                *self.stop.lock().unwrap() = true;
+                drop(self.worker.take());
+                std::process::exit(0);
+            }
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(400));
     }

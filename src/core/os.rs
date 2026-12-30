@@ -49,6 +49,39 @@ pub fn battery_state() -> (Option<f64>, bool) {
     }
 }
 
+/// 现有 Startup 快捷方式是否存在（与 v1.5 autostart.ps1 同一位置）
+pub fn autostart_enabled() -> bool {
+    std::env::var_os("APPDATA")
+        .map(|p| std::path::PathBuf::from(p)
+            .join(r"Microsoft\Windows\Start Menu\Programs\Startup\ClevoHelper.lnk").exists())
+        .unwrap_or(false)
+}
+
+/// 启用/关闭开机自启：与 v1.5 一致使用 Startup 目录 .lnk（不使用会被 Defender 隔离的 .vbs）
+pub fn set_autostart(enabled: bool) -> Result<(), String> {
+    let ps_quote = |s: String| s.replace('\'', "''");
+    let cmd = if enabled {
+        let exe = std::env::var_os("LOCALAPPDATA")
+            .map(|p| std::path::PathBuf::from(p).join(r"ClevoHelper\ClevoHelper.exe"))
+            .filter(|p| p.exists())
+            .or_else(|| std::env::current_exe().ok())
+            .ok_or_else(|| "无法确定开机自启目标 exe".to_string())?;
+        let dir = exe.parent().unwrap_or(std::path::Path::new("."));
+        format!(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'ClevoHelper.lnk')); $s.TargetPath='{}'; $s.Arguments='--tray'; $s.WorkingDirectory='{}'; $s.Save();",
+            ps_quote(exe.to_string_lossy().into_owned()),
+            ps_quote(dir.to_string_lossy().into_owned()),
+        )
+    } else {
+        "$p=Join-Path ([Environment]::GetFolderPath('Startup')) 'ClevoHelper.lnk'; if(Test-Path -LiteralPath $p){ Remove-Item -LiteralPath $p -Force };".into()
+    };
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &cmd])
+        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+        .output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err("写入 Startup 快捷方式失败".into()) }
+}
+
 /// Windows 估算的剩余续航分钟数（0xFFFFFFFF 表示未知，接电源时返回 None）
 pub fn battery_minutes_remaining() -> Option<u32> {
     unsafe {

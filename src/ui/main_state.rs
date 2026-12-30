@@ -79,6 +79,10 @@ impl MainState {
         if let Some(cfg) = &s.led {
             st.apply_led_config(cfg);
         }
+        st.sys_toggles[0] = crate::core::os::autostart_enabled();
+        st.sys_toggles[1] = s.start_to_tray;
+        st.sys_toggles[3] = s.idle_auto != 0;
+        st.sys_toggles[5] = s.mini_drawer != 0;
         st.sys_toggles[2] = s.mini_window != 0;
         st.sys_toggles[6] = s.hotkeys.get("Enabled").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
         if let Some(fc) = &s.fan_curve {
