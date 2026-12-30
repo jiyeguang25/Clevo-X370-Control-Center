@@ -147,7 +147,7 @@ impl eframe::App for RuntimeApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         let mut actions = Vec::new();
-        if let Some(tray) = &self.tray {
+        if let Some(tray) = &mut self.tray {
             actions.extend(tray.poll());
             let st = self.main_state.lock().unwrap();
             let (pm, fm) = (st.power_mode, st.fan_mode);
@@ -165,6 +165,10 @@ impl eframe::App for RuntimeApp {
         for a in actions { self.handle_action(a, ctx); }
 
         let snap = self.shared.lock().unwrap().clone();
+        let tray_overview = self.main_state.lock().unwrap().sys_toggles[5];
+        if let Some(tray) = &mut self.tray {
+            tray.sync_tooltip(tray_overview, &snap);
+        }
         let gap = self.last_tick.elapsed();
         self.last_tick = Instant::now();
         // S3 睡眠 / 休眠恢复看门狗（v1.1：停摆 ≥45s → 灯控芯片失忆，重新注入）

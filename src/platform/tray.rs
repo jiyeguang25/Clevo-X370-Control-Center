@@ -20,6 +20,7 @@ pub struct TrayHost {
     mini_item: CheckMenuItem,
     power_items: [(i32, CheckMenuItem); 4],
     fan_max_item: CheckMenuItem,
+    last_tooltip: String,
 }
 
 fn make_icon() -> Icon {
@@ -69,7 +70,22 @@ impl TrayHost {
             .with_menu_on_left_click(false)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self { _icon: icon, mini_item, power_items, fan_max_item })
+        Ok(Self { _icon: icon, mini_item, power_items, fan_max_item,
+            last_tooltip: "ClevoHelper · X370SN".into() })
+    }
+
+    /// 托盘速览：按遥测动态更新悬停提示（仅在文本变化时调用 Win32）
+    pub fn sync_tooltip(&mut self, enabled: bool, snap: &crate::core::telemetry::TelemetrySnapshot) {
+        let text = if enabled {
+            let cpu = snap.cpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into());
+            let gpu = snap.gpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into());
+            let batt = snap.battery_percent.map(|v| format!("{}%", v.round())).unwrap_or_else(|| "--%".into());
+            format!("ClevoHelper · CPU {} · GPU {} · 电量 {}", cpu, gpu, batt)
+        } else { "ClevoHelper · X370SN".into() };
+        if text != self.last_tooltip {
+            self.last_tooltip = text.clone();
+            let _ = self._icon.set_tooltip(Some(text));
+        }
     }
 
     /// 同步勾选态：电源模式、小窗显示与风扇最大状态
