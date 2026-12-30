@@ -102,8 +102,10 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     if st.status_expanded {
         c.panel(crate::ui::dash::LEFT_X, 470.0, 948.0, 126.0, Some(p.card));
         for (i, line) in st.status_log.iter().take(5).enumerate() {
+            let col = if line.contains("写入失败") || line.contains("FAIL") { p.bad }
+                else if line.contains("✓") { p.good } else { p.muted };
             c.text(&format!("main.log.{}", i), crate::ui::dash::LEFT_X + 12.0, 476.0 + i as f32 * 22.0,
-                924.0, 20.0, line, 10.0, p.muted, false, Align2::LEFT_CENTER);
+                924.0, 20.0, line, 10.0, col, false, Align2::LEFT_CENTER);
         }
     }
 }

@@ -153,7 +153,7 @@ impl MainState {
     pub fn log(&mut self, msg: impl Into<String>) {
         let msg = msg.into();
         self.status_text = msg.clone();
-        self.status_log.insert(0, msg);
+        self.status_log.insert(0, format!("[{}] {}", now_hhmmss(), msg));
         self.status_log.truncate(12);
     }
 
@@ -219,6 +219,19 @@ impl MainState {
 }
 
 /// 原厂 6 行 × 20 列键位表（kbled.ps1 实测）
+fn now_hhmmss() -> String {
+    #[repr(C)]
+    struct SystemTime { w_year: u16, w_month: u16, w_day_of_week: u16, w_day: u16,
+        w_hour: u16, w_minute: u16, w_second: u16, w_milliseconds: u16 }
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn GetLocalTime(lpSystemTime: *mut SystemTime); }
+    unsafe {
+        let mut t = std::mem::zeroed::<SystemTime>();
+        GetLocalTime(&mut t);
+        format!("{:02}:{:02}:{:02}", t.w_hour, t.w_minute, t.w_second)
+    }
+}
+
 pub const LED_KEY_IDS: &[u8] = &[
     0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D,0x0E,0x0F,0x10,0x11,0x12,0x13,
     0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x29,0x2A,0x2B,0x2D,0x2E,0x2F,0x30,0x31,0x32,0x33,
