@@ -49,6 +49,8 @@ pub struct MainState {
     pub ops_open: bool,
     pub exit_requested: bool,
     pub mini_open_request: Option<bool>,
+    pub power_edit_at: Option<std::time::Instant>,
+    pub fan_edit_at: Option<std::time::Instant>,
 }
 
 impl Default for MainState {
@@ -68,6 +70,7 @@ impl Default for MainState {
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
             runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false, mini_open_request: None,
+            power_edit_at: None, fan_edit_at: None,
         }
     }
 }
@@ -126,7 +129,20 @@ impl MainState {
     }
 
     pub fn sync_from_snapshot(&mut self, snap: &TelemetrySnapshot) {
-        self.power_mode = snap.power_mode;
+        // 用户刚点过电源/风扇时暂不被旧快照覆盖，避免写生效前高亮弹回
+        let hold = std::time::Duration::from_secs(3);
+        if self.power_edit_at.map(|t| t.elapsed() < hold).unwrap_or(false) {
+            // 写入生效前保持用户选择的激活态
+        } else {
+            self.power_edit_at = None;
+            self.power_mode = snap.power_mode;
+        }
+        if self.fan_edit_at.map(|t| t.elapsed() < hold).unwrap_or(false) {
+            // 写入生效前保持用户选择的激活态
+        } else {
+            self.fan_edit_at = None;
+            self.fan_mode = match snap.fan_mode { 0 => 0, 1 => 1, 6 => 2, _ => 2 };
+        }
         self.gpu_mode = match snap.gpu_mode { 0 => 0, 1 => 2, _ => 1 };
         if !self.curve_dirty && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
             let snap5 = |v: u8| -> i32 { ((v as i32 + 2) / 5 * 5).clamp(45, 95) };
@@ -138,7 +154,6 @@ impl MainState {
             if t3 <= t2 { t3 = (t2 + 5).min(95); }
             self.t2 = t2; self.d2 = d2; self.t3 = t3; self.d3 = d3;
         }
-        self.fan_mode = match snap.fan_mode { 0 => 0, 1 => 1, 6 => 2, _ => 2 };
         self.brightness = snap.brightness.unwrap_or(self.brightness);
         self.charge_start = snap.charger_start.clamp(40, 95);
         self.charge_stop = snap.charger_stop.clamp(60, 100);

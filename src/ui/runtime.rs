@@ -102,6 +102,7 @@ impl RuntimeApp {
             TrayAction::Power(mode) => {
                 let mut st = self.main_state.lock().unwrap();
                 st.power_mode = mode;
+                st.power_edit_at = Some(Instant::now());
                 st.log(format!("电源模式：{}", ["安静", "性能", "均衡", "省电"][(mode as usize).clamp(0, 3)]));
                 let _ = self.worker.as_ref().map(|w| w.enqueue(WriteCommand {
                     kind: WriteKind::Power, mode, frame: Vec::new(), label: "tray-power".into(),
@@ -231,6 +232,10 @@ impl eframe::App for RuntimeApp {
                     }
                     if last.kind == WriteKind::Boost && !last.ok {
                         st.sys_toggles[7] = false; // 强冷超时已自动还原，同步开关状态
+                    }
+                    if !last.ok && matches!(last.kind, WriteKind::Power | WriteKind::Fan) {
+                        st.power_edit_at = None;
+                        st.fan_edit_at = None; // 写入失败，立即回填真实硬件状态
                     }
                     st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
                 }

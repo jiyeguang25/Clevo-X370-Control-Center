@@ -116,6 +116,7 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker
         c.text(&format!("{}.sub", id), cx + 4.0, y + 128.0, cw - 8.0, 18.0, *sub, 10.5, sc, false, Align2::CENTER_CENTER);
         if c.ui.interact(r, c.ui.id().with(id), egui::Sense::click()).clicked() {
             st.power_mode = *mode;
+            st.power_edit_at = Some(std::time::Instant::now());
             st.log(format!("性能释放模式：{}", title));
             enqueue(worker, WriteKind::Power, *mode, vec![], title);
         }
@@ -137,17 +138,20 @@ fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot,
     c.text("dash.fan.label", x + 12.0, y + 8.0, 44.0, 26.0, "风扇", 12.0, p.text, false, Align2::LEFT_CENTER);
     let mut bx = x + 58.0;
     if c.chip("dash.fan.auto", bx, y + 6.0, 58.0, 28.0, "自动", st.fan_mode == 0, None, None) {
-        st.fan_mode = 0; st.log("风扇：自动"); enqueue(worker, WriteKind::Fan, 0, vec![], "fan-auto");
+        st.fan_mode = 0; st.fan_edit_at = Some(std::time::Instant::now()); st.log("风扇：自动"); enqueue(worker, WriteKind::Fan, 0, vec![], "fan-auto");
     }
     bx += 66.0;
     if c.chip("dash.fan.max", bx, y + 6.0, 58.0, 28.0, "最大", st.fan_mode == 1, None, None) {
-        st.fan_mode = 1; st.log("风扇：最大"); enqueue(worker, WriteKind::Fan, 1, vec![], "fan-max");
+        st.fan_mode = 1; st.fan_edit_at = Some(std::time::Instant::now()); st.log("风扇：最大"); enqueue(worker, WriteKind::Fan, 1, vec![], "fan-max");
     }
     bx += 66.0;
     if c.chip("dash.fan.custom", bx, y + 6.0, 72.0, 28.0, "自定义", st.fan_mode == 2, Some(p.accent_green), Some(p.accent_text)) {
-        st.fan_mode = 2; st.log("风扇：自定义曲线"); enqueue(worker, WriteKind::Fan, 6, vec![], "fan-custom");
+        st.fan_mode = 2; st.fan_edit_at = Some(std::time::Instant::now()); st.log("风扇：自定义曲线"); enqueue(worker, WriteKind::Fan, 6, vec![], "fan-custom");
     }
-    c.text("dash.fan.health", x + 58.0, y + 40.0, 150.0, 16.0, "曲线正常", 10.5, p.good, false, Align2::LEFT_CENTER);
+    let chealth = snap.curve_health.as_deref().unwrap_or("曲线正常");
+    let ccol = if chealth.contains("正常") || chealth.eq_ignore_ascii_case("ok") { p.good } else { p.accent_orange };
+    c.text_tip("dash.fan.health", x + 58.0, y + 40.0, 150.0, 16.0, chealth, 10.5, ccol,
+        false, Align2::LEFT_CENTER, "来自 EC block 13 曲线表读回校验；若显示异常，请点「应用」重新写入或恢复 EC 自动");
     for i in 0..4 {
         let bh = 3.0 + i as f32 * 2.5;
         c.ui.painter().rect_filled(c.r(x + 210.0 + i as f32 * 10.0, y + 54.0 - bh, 8.0, bh), 2.0, p.accent_green);
