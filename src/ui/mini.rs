@@ -91,12 +91,12 @@ fn draw_cell(
 
 fn draw_button(
     ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette,
-    name: &str, r: Rect, label: &str, active: bool,
+    name: &str, r: Rect, label: &str, active: bool, tip: &str,
 ) -> bool {
     let fill = if active { pal.accent_soft } else { pal.card_alt };
     let stroke_col = if active { pal.accent } else { pal.border };
     let resp = ui.allocate_rect(r, Sense::click());
-    resp.clone().on_hover_text(label);
+    resp.clone().on_hover_text(tip);
     ui.painter().rect_filled(r, 7.0, fill);
     ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Inside);
     let f = font(11.0, false);
@@ -173,11 +173,16 @@ fn paint_row(
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
     title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), out);
-    if draw_button(ui, audit, pal, "mini.vert", rect(246.0, 8.0, 44.0, 24.0), "竖排", false) { state.toggle_layout(); }
-    if draw_button(ui, audit, pal, "mini.top", rect(300.0, 8.0, 44.0, 24.0), "置顶", state.topmost) { state.topmost = !state.topmost; }
-    if draw_button(ui, audit, pal, "mini.fs", rect(354.0, 8.0, 44.0, 24.0), "仅全屏", state.fullscreen_only) { state.fullscreen_only = !state.fullscreen_only; }
-    if draw_button(ui, audit, pal, "mini.op", rect(408.0, 8.0, 48.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100) { state.cycle_opacity(); }
-    if draw_button(ui, audit, pal, "mini.close", rect(466.0, 8.0, 46.0, 24.0), "关闭", false) { out.exit_clicked = true; }
+    if draw_button(ui, audit, pal, "mini.vert", rect(246.0, 8.0, 44.0, 24.0), "竖排", false,
+        "切换为竖排布局（自动保存）") { state.toggle_layout(); }
+    if draw_button(ui, audit, pal, "mini.top", rect(300.0, 8.0, 44.0, 24.0), "置顶", state.topmost,
+        "小窗始终置顶于其它窗口（自动保存）") { state.topmost = !state.topmost; }
+    if draw_button(ui, audit, pal, "mini.fs", rect(354.0, 8.0, 44.0, 24.0), "仅全屏", state.fullscreen_only,
+        "仅在全屏游戏时显示小窗（自动保存）") { state.fullscreen_only = !state.fullscreen_only; }
+    if draw_button(ui, audit, pal, "mini.op", rect(408.0, 8.0, 48.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100,
+        "点击循环透明度 100% → 75% → 50% → 30%（自动保存）") { state.cycle_opacity(); }
+    if draw_button(ui, audit, pal, "mini.close", rect(466.0, 8.0, 46.0, 24.0), "关闭", false,
+        "关闭监控小窗，可双击托盘图标或菜单重新唤出") { out.exit_clicked = true; }
 
     for (cpu, x) in [(true, 8.0_f32), (false, 265.0_f32)] {
         let tag = if cpu { "cpu" } else { "gpu" };
@@ -213,11 +218,16 @@ fn paint_column(
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
     title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), out);
-    if draw_button(ui, audit, pal, "mini.close", rect(250.0, 8.0, 42.0, 24.0), "×", false) { out.exit_clicked = true; }
-    if draw_button(ui, audit, pal, "mini.horiz", rect(8.0, 38.0, 64.0, 24.0), "横排", false) { state.toggle_layout(); }
-    if draw_button(ui, audit, pal, "mini.top", rect(82.0, 38.0, 64.0, 24.0), "置顶", state.topmost) { state.topmost = !state.topmost; }
-    if draw_button(ui, audit, pal, "mini.fs", rect(156.0, 38.0, 64.0, 24.0), "仅全屏", state.fullscreen_only) { state.fullscreen_only = !state.fullscreen_only; }
-    if draw_button(ui, audit, pal, "mini.op", rect(230.0, 38.0, 62.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100) { state.cycle_opacity(); }
+    if draw_button(ui, audit, pal, "mini.close", rect(250.0, 8.0, 42.0, 24.0), "×", false,
+        "关闭监控小窗，可双击托盘图标或菜单重新唤出") { out.exit_clicked = true; }
+    if draw_button(ui, audit, pal, "mini.horiz", rect(8.0, 38.0, 64.0, 24.0), "横排", false,
+        "切换为横排布局（自动保存）") { state.toggle_layout(); }
+    if draw_button(ui, audit, pal, "mini.top", rect(82.0, 38.0, 64.0, 24.0), "置顶", state.topmost,
+        "小窗始终置顶于其它窗口（自动保存）") { state.topmost = !state.topmost; }
+    if draw_button(ui, audit, pal, "mini.fs", rect(156.0, 38.0, 64.0, 24.0), "仅全屏", state.fullscreen_only,
+        "仅在全屏游戏时显示小窗（自动保存）") { state.fullscreen_only = !state.fullscreen_only; }
+    if draw_button(ui, audit, pal, "mini.op", rect(230.0, 38.0, 62.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100,
+        "点击循环透明度 100% → 75% → 50% → 30%（自动保存）") { state.cycle_opacity(); }
 
     for (cpu, y) in [(true, 68.0_f32), (false, 164.0_f32)] {
         let tag = if cpu { "cpu" } else { "gpu" };
@@ -254,7 +264,6 @@ fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, si
         align, s, f, color);
     audit.push(name, r);
 }
-
 
 
 
