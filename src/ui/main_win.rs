@@ -115,7 +115,8 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
             &format!("{}；缺失数值显示 --，不会伪造 0", reason));
     }
     let err_count = st.status_log.iter()
-        .filter(|l| l.contains("写入失败") || l.contains("FAIL")).count();
+        .filter(|l| l.contains("写入失败") || l.contains("FAIL")
+            || l.contains("连续失败") || l.contains("读回不一致")).count();
     if err_count > 0 {
         c.text_tip("main.status.errcnt", crate::ui::dash::LEFT_X + 836.0, 603, 56, 24,
             &format!("✕ {} 失败", err_count), 10.0, p.bad, false, Align2::RIGHT_CENTER,

@@ -26,5 +26,5 @@
 - `dist\ClevoHelper-v1.5-backup.exe` → 公开 v1.5（原 `ClevoHelper-v6.1-backup.exe`）
 
 ## 迭代轮次说明
-- 源码与 `target\release\clevohelper.exe` 已累计 160+ 轮自主迭代（第 151–160 轮见 `docs/ITERATIONS-151-160.md`，第 161–170 轮见 `docs/ITERATIONS-161-170.md`，第 171–180 轮见 `docs/ITERATIONS-171-180.md`），仍归属公开版本 **v2.0**（未改版本号）。
+- 源码与 `target\release\clevohelper.exe` 已累计 160+ 轮自主迭代（第 151–160 轮见 `docs/ITERATIONS-151-160.md`，第 161–170 轮见 `docs/ITERATIONS-161-170.md`，第 171–180 轮见 `docs/ITERATIONS-171-180.md`，第 181–190 轮见 `docs/ITERATIONS-181-190.md`），仍归属公开版本 **v2.0**（未改版本号）。
 - 已安装运行的 `dist\ClevoHelper.exe` 与 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 仍是 19:50 稳定版 v2.0，未覆盖；发布前需明确确认后再同步并更新 SHA-256。

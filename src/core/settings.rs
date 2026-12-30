@@ -146,7 +146,19 @@ impl Settings {
             return Ok(()); // 内容未变，跳过无谓磁盘写入
         }
         if let Some(p) = path.parent() { let _ = std::fs::create_dir_all(p); }
-        std::fs::write(path, text).map_err(|e| e.to_string())
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, &text).map_err(|e| format!("写入临时设置失败：{}", e))?;
+        if path.exists() {
+            if let Err(e) = std::fs::remove_file(path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("替换旧设置失败：{}", e));
+            }
+        }
+        if let Err(e) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("原子替换设置失败：{}", e));
+        }
+        Ok(())
     }
 
     /// 序列化为唯一 PascalCase 键的规范 JSON（v1.5 PowerShell 可直接读取，无大小写重复键）
@@ -245,6 +257,19 @@ mod tests {
         let p = super::settings_path();
         assert!(p.file_name().map(|n| n == "settings.json").unwrap_or(false));
         assert!(p.to_string_lossy().contains("ClevoHelper"));
+    }
+
+    #[test]
+    fn save_is_atomic_and_cleans_temp_file() {
+        let p = tmp_path("atomic");
+        let mut s = Settings::default();
+        s.save(&p).unwrap();
+        s.theme = "light".into();
+        s.save(&p).unwrap();
+        let loaded = Settings::load(&p);
+        assert_eq!(loaded.theme, "light");
+        assert!(!p.with_extension("json.tmp").exists());
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

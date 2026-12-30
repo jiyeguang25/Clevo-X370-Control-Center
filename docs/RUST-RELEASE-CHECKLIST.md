@@ -36,7 +36,7 @@ powershell -File "$root\tools\publish-rust.ps1"         # 发布 + SHA-256 + 回
 将 `dist\ClevoHelper-v1.5-backup.exe` 复制为 `dist\ClevoHelper.exe` 即回到公开 v1.5（PowerShell v6.1）（SHA-256 见上表）。
 
 ## 5. 百轮修正专项状态
-- 源码与 `target\release\clevohelper.exe` 含 170+ 轮迭代，`cargo test` 78 项全绿、`cargo check --all-targets` 零警告、Phase 1/2/3 全绿。
+- 源码与 `target\release\clevohelper.exe` 含 180+ 轮迭代，`cargo test` 82 项全绿、`cargo check --all-targets` 零警告、Phase 1/2/3 全绿。
 - 已安装运行的 `dist\ClevoHelper.exe` / `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 仍是 19:50 稳定版 v2.0，未覆盖，等待用户明确确认后再分步安装。
 - 发布前请重新计算 `dist\ClevoHelper.exe` 的 SHA-256 并更新第 1 节表格与 `dist\SHA256SUMS.txt`。
 

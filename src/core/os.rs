@@ -350,6 +350,12 @@ pub fn set_power_plan(plan: i32) -> Result<(), String> {
 
 /// 脱敏文本：序列号（含守卫读不到时的兜底模式）、邮箱、用户目录与用户名
 pub fn redact_text(info: &str, serial: &str) -> String {
+    let needs_scan = !serial.is_empty()
+        || info.contains('@')
+        || info.contains(r"C:\Users\")
+        || info.contains("NKX370SN")
+        || info.contains("X370SN");
+    if !needs_scan { return info.to_string(); }
     let mut s = if serial.is_empty() { info.to_string() } else { info.replace(serial, "[REDACTED-SN]") };
     // 兜底：即使守卫读不到序列号，也按 X370SN 序列格式遮蔽
     let bytes = s.as_bytes().to_vec();
@@ -404,21 +410,61 @@ pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
         .unwrap_or_else(|| std::path::PathBuf::from("artifacts"));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("diagnostics.json");
+    let json = diag_json(serial, info);
+    let text = serde_json::to_string_pretty(&json).unwrap_or_default();
+    std::fs::write(&path, &text).map_err(|e| e.to_string())?;
+    // 同时留一份时间戳副本，避免历史诊断被下一次导出覆盖
+    let stamped = dir.join(format!("diagnostics-{}.json", diag_stamp()));
+    let _ = std::fs::write(&stamped, &text);
+    Ok(path.to_string_lossy().to_string())
+}
+
+fn diag_json(serial: &str, info: &str) -> serde_json::Value {
     let redacted = redact_text(info, serial);
-    let json = serde_json::json!({
+    serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "model": "COLORFUL X17 Pro Max (X370SN)",
         "serial": "[REDACTED-SN]",
         "info": redacted,
-    });
-    std::fs::write(&path, serde_json::to_string_pretty(&json).unwrap_or_default())
-        .map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().to_string())
+    })
+}
+
+fn diag_stamp() -> String {
+    #[repr(C)]
+    struct SystemTime { w_year: u16, w_month: u16, w_day_of_week: u16, w_day: u16,
+        w_hour: u16, w_minute: u16, w_second: u16, w_milliseconds: u16 }
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn GetLocalTime(lpSystemTime: *mut SystemTime); }
+    unsafe {
+        let mut t = std::mem::zeroed::<SystemTime>();
+        GetLocalTime(&mut t);
+        format!("{:04}{:02}{:02}-{:02}{:02}{:02}", t.w_year, t.w_month, t.w_day,
+            t.w_hour, t.w_minute, t.w_second)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::redact_text;
+
+    #[test]
+    fn diagnostic_json_never_leaks_serial_or_email() {
+        let v = super::diag_json("NKX370SNVG0000003C00530",
+            "SN=NKX370SNVG0000003C00530 contact yeguang225@outlook.com");
+        assert_eq!(v["serial"], "[REDACTED-SN]");
+        let text = v.to_string();
+        assert!(!text.contains("NKX370SNVG0000003C00530"));
+        assert!(!text.contains("outlook.com"));
+        assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn diagnostic_stamp_has_safe_filename_format() {
+        let s = super::diag_stamp();
+        assert_eq!(s.len(), 15);
+        assert!(s.chars().all(|c| c.is_ascii_digit() || c == '-'));
+        assert_eq!(s.chars().filter(|&c| c == '-').count(), 1);
+    }
 
     #[test]
     fn redacts_serial_even_when_guard_serial_is_empty() {
@@ -434,6 +480,12 @@ mod tests {
         assert!(!s.contains(r"C:\Users\yeguang"));
         assert!(s.contains("[REDACTED-MAIL]"));
         assert!(s.contains("[REDACTED-USER]"));
+    }
+
+    #[test]
+    fn benign_logs_pass_through_unchanged() {
+        assert_eq!(redact_text("键盘灯模式：波动 · 亮度 2", ""), "键盘灯模式：波动 · 亮度 2");
+        assert_eq!(redact_text("风扇：自动", ""), "风扇：自动");
     }
 
     #[test]
