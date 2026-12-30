@@ -226,6 +226,9 @@ impl eframe::App for RuntimeApp {
                     if last.kind == WriteKind::Curve && !last.ok {
                         st.curve_dirty = false; // 曲线写入失败，EC 已回退 Auto，解除编辑锁
                     }
+                    if last.kind == WriteKind::Boost && !last.ok {
+                        st.sys_toggles[7] = false; // 强冷超时已自动还原，同步开关状态
+                    }
                     st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
                 }
             }
