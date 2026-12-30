@@ -65,8 +65,8 @@ fn draw_cell(
     ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette,
     name: &str, r: Rect, title: Option<&str>, lines: &[(String, f32, bool, Color32)],
 ) {
-    ui.painter().rect_filled(r, 6.0, pal.card);
-    ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0_f32, pal.border), egui::StrokeKind::Inside);
+    ui.painter().rect_filled(r, 8.0, pal.card);
+    ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0_f32, pal.border), egui::StrokeKind::Inside);
     audit.push(name, r);
     let mut top = r.min.y;
     if let Some(t) = title {
@@ -97,8 +97,8 @@ fn draw_button(
     let stroke_col = if active { pal.accent } else { pal.border };
     let resp = ui.allocate_rect(r, Sense::click());
     resp.clone().on_hover_text(label);
-    ui.painter().rect_filled(r, 5.0, fill);
-    ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Inside);
+    ui.painter().rect_filled(r, 7.0, fill);
+    ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Inside);
     let f = font(11.0, false);
     audit.check_text(name, label, f.clone(), r.width() - 4.0, ui.ctx());
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, if active { pal.accent } else { pal.text });
@@ -142,7 +142,7 @@ fn power_pills(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, snap: &Telem
         let f = font(11.0, false);
         audit.check_text(&format!("mini.p{}", mode), label, f.clone(), bw - 4.0, ui.ctx());
         ui.painter().rect_filled(r, 5.0, fill.unwrap_or(pal.card_alt));
-        ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0_f32, fill.unwrap_or(pal.border)), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, fill.unwrap_or(pal.border)), egui::StrokeKind::Inside);
         ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc.unwrap_or(pal.text));
         audit.push(&format!("mini.p{}", mode), r);
     }
@@ -248,6 +248,7 @@ fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, si
         align, s, f, color);
     audit.push(name, r);
 }
+
 
 
 
