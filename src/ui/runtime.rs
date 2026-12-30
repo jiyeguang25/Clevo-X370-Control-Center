@@ -309,6 +309,7 @@ impl eframe::App for RuntimeApp {
             let mini_pos = self.mini_pos.clone();
             let mini_open = self.mini_open.clone();
             let last_style = Arc::new(Mutex::new(None::<(i32, bool)>));
+            let last_vis = Arc::new(Mutex::new(false));
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
             let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
@@ -340,8 +341,10 @@ impl eframe::App for RuntimeApp {
                     }
                     if out.exit_clicked {
                         *mini_open.lock().unwrap() = false;
+                        *last_vis.lock().unwrap() = false;
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-                    } else {
+                    } else if !*last_vis.lock().unwrap() {
+                        *last_vis.lock().unwrap() = true;
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     }
                     let op = st.opacity_pct;
@@ -351,7 +354,7 @@ impl eframe::App for RuntimeApp {
                         *last_style.lock().unwrap() = Some((op, top));
                         apply_window_style(crate::ui::app::MINI_TITLE, op, top);
                     }
-                    vctx.request_repaint_after(std::time::Duration::from_millis(250));
+                    vctx.request_repaint_after(std::time::Duration::from_millis(400));
                 });
         }
         // 关闭按钮：立即停采样、还原强冷风扇、退出（不等 eframe 下一次重绘周期）
@@ -360,7 +363,7 @@ impl eframe::App for RuntimeApp {
             drop(self.worker.take());
             std::process::exit(0);
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        ctx.request_repaint_after(std::time::Duration::from_millis(400));
     }
 }
 
