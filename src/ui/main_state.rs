@@ -52,6 +52,7 @@ pub struct MainState {
     pub power_edit_at: Option<std::time::Instant>,
     pub fan_edit_at: Option<std::time::Instant>,
     pub trip_edit_at: Option<std::time::Instant>,
+    pub curve_confirmed_at: Option<std::time::Instant>,
     pub led_preset: i32,
 }
 
@@ -72,7 +73,8 @@ impl Default for MainState {
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
             runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false, mini_open_request: None,
-            power_edit_at: None, fan_edit_at: None, trip_edit_at: None, led_preset: -1,
+            power_edit_at: None, fan_edit_at: None, trip_edit_at: None,
+            curve_confirmed_at: None, led_preset: -1,
         }
     }
 }
@@ -178,6 +180,18 @@ impl MainState {
         self.dev_toggles[4] = snap.numlock_on;
     }
 
+    /// 记录一次曲线写结果；仅在成功且不早于最后一次编辑时解锁
+    pub fn confirm_curve_write(&mut self, at: std::time::Instant, ok: bool) {
+        if ok {
+            self.curve_confirmed_at = Some(at);
+        }
+        let confirmed = self.curve_confirmed_at.zip(self.curve_last_edit_at)
+            .map(|(c, e)| c >= e).unwrap_or(false);
+        if confirmed {
+            self.curve_dirty = false;
+        }
+    }
+
     pub fn log(&mut self, msg: impl Into<String>) {
         let msg = msg.into();
         self.status_text = msg.clone();
@@ -277,6 +291,35 @@ mod tests {
     use std::time::Instant;
 
     #[test]
+    fn from_settings_restores_all_persisted_switches() {
+        let mut s = crate::core::settings::Settings::default();
+        s.mini_window = 1;
+        s.hotkeys = serde_json::json!({ "Enabled": 1 });
+        s.auto_switch = true;
+        s.idle_auto = 1;
+        s.mini_drawer = 1;
+        s.theme = "light".into();
+        let st = MainState::from_settings(&s);
+        assert!(!st.dark);
+        assert!(st.auto_switch);
+        assert!(st.sys_toggles[2]);
+        assert!(st.sys_toggles[3]);
+        assert!(st.sys_toggles[5]);
+        assert!(st.sys_toggles[6]);
+    }
+
+    #[test]
+    fn from_settings_clamps_invalid_fan_curve() {
+        let mut s = crate::core::settings::Settings::default();
+        s.fan_curve = Some(serde_json::json!({ "t2": 90, "d2": 80, "t3": 60, "d3": 30 }));
+        let st = MainState::from_settings(&s);
+        assert!(st.curve_dirty);
+        assert!(st.t3 > st.t2);
+        assert!(st.d3 >= st.d2);
+        assert!(st.t2 <= 95 && st.t3 <= 95);
+    }
+
+    #[test]
     fn led_config_clamps_fields() {
         let mut st = MainState::default();
         let cfg = LedConfig {
@@ -305,6 +348,18 @@ mod tests {
         st.sync_from_snapshot(&snap);
         assert_eq!(st.power_mode, 1);
         assert!(st.power_edit_at.is_none());
+    }
+
+    #[test]
+    fn curve_confirmation_respects_edit_timestamp() {
+        let mut st = MainState::default();
+        let t0 = Instant::now();
+        st.curve_dirty = true;
+        st.curve_last_edit_at = Some(t0 + std::time::Duration::from_secs(2));
+        st.confirm_curve_write(t0 + std::time::Duration::from_secs(1), true);
+        assert!(st.curve_dirty);
+        st.confirm_curve_write(t0 + std::time::Duration::from_secs(3), true);
+        assert!(!st.curve_dirty);
     }
 
     #[test]

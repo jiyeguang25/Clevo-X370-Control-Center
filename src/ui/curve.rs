@@ -141,21 +141,12 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
         st.curve_preset = 3;
         st.curve_dirty = true;
         st.curve_last_edit_at = Some(std::time::Instant::now());
-        st.log(format!("曲线已提交写队列 T2={}°C/{}% T3={}°C/{}%", st.t2, st.d2, st.t3, st.d3));
+        persist_fan_curve(st);
+        st.log(format!("曲线已提交写队列并保存 T2={}°C/{}% T3={}°C/{}%", st.t2, st.d2, st.t3, st.d3));
         enqueue(worker, WriteKind::Curve, 0, st.curve_frame(), "curve-custom");
     }
     if c.chip("curve.save", x + 298.0, 555.0, 50.0, 24.0, "另存", false, None, None) {
-        let path = std::env::var_os("LOCALAPPDATA")
-            .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
-            .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
-        let mut settings = crate::core::settings::Settings::load(&path);
-        settings.fan_curve = Some(serde_json::json!({
-            "t2": st.t2, "d2": st.d2, "t3": st.t3, "d3": st.d3
-        }));
-        match settings.save(&path) {
-            Ok(()) => st.log(format!("曲线已保存：{}°C/{}% · {}°C/{}%", st.t2, st.d2, st.t3, st.d3)),
-            Err(e) => st.log(format!("曲线保存失败：{}", e)),
-        }
+        persist_fan_curve(st);
     }
     if c.chip("curve.reset", x + 360.0, 555.0, 50.0, 24.0, "重置", false, None, None) {
         st.t2 = 60; st.d2 = 45; st.t3 = 85; st.d3 = 60; st.curve_dirty = false; st.log("曲线重置为均衡");
@@ -186,6 +177,20 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
     c.text("gpu.mode.current", x, 412.0, w, 28.0, cur, 11.0, p.text, false, Align2::CENTER_CENTER);
     c.text("gpu.mode.hint", x, 466.0, w, 28.0,
         "显卡模式是 pre-boot 暂存值，在线读回不反映暂存结果；本面板不会自动重启。", 10.5, p.muted, false, Align2::LEFT_CENTER);
+}
+
+fn persist_fan_curve(st: &mut MainState) {
+    let path = std::env::var_os("LOCALAPPDATA")
+        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
+        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+    let mut settings = crate::core::settings::Settings::load(&path);
+    settings.fan_curve = Some(serde_json::json!({
+        "t2": st.t2, "d2": st.d2, "t3": st.t3, "d3": st.d3
+    }));
+    match settings.save(&path) {
+        Ok(()) => st.log(format!("曲线已保存：{}°C/{}% · {}°C/{}%", st.t2, st.d2, st.t3, st.d3)),
+        Err(e) => st.log(format!("曲线保存失败：{}", e)),
+    }
 }
 
 #[cfg(test)]

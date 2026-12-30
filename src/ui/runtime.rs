@@ -231,12 +231,13 @@ impl eframe::App for RuntimeApp {
                     kind: WriteKind::Power, mode, frame: Vec::new(), label: "auto-ac-switch".into(),
                 }));
             }
-            // 曲线写入并读回一致后解除编辑锁（仅认「最后一次编辑」之后的 Curve 成功结果，防队列中间态误判）
+            // 曲线写入并读回一致后解除编辑锁（记录最近一次成功确认时刻，不被后续其它写覆盖）
             let last_write = self.worker.as_ref().and_then(|w| w.last_write.lock().unwrap().clone());
-            let curve_confirmed = last_write.as_ref().map(|r| {
-                r.kind == WriteKind::Curve && r.ok
-                    && st.curve_last_edit_at.map(|t| r.at >= t).unwrap_or(true)
-            }).unwrap_or(false);
+            if let Some(r) = last_write.as_ref().filter(|r| r.kind == WriteKind::Curve) {
+                st.confirm_curve_write(r.at, r.ok);
+            }
+            let curve_confirmed = st.curve_confirmed_at.zip(st.curve_last_edit_at)
+                .map(|(c, e)| c >= e).unwrap_or(false);
             if last_write.as_ref().map(|r| r.kind == WriteKind::Boost && !r.ok).unwrap_or(false) {
                 st.curve_dirty = false; // 强冷超时已还原风扇，解除编辑锁
             }

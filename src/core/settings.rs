@@ -4,6 +4,13 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// 检测顶层是否存在仅大小写不同的重复键（PowerShell ConvertFrom-Json 会报错）
+pub fn has_case_duplicate_keys(v: &serde_json::Value) -> bool {
+    let Some(obj) = v.as_object() else { return false; };
+    let mut seen = std::collections::HashSet::new();
+    obj.keys().any(|k| !seen.insert(k.to_ascii_lowercase()))
+}
+
 fn pascal_case(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for part in s.split('_') {
@@ -112,9 +119,13 @@ impl Default for Settings {
 impl Settings {
     pub fn load(path: &Path) -> Self {
         if let Ok(txt) = std::fs::read_to_string(path) {
-            if let Ok(mut s) = serde_json::from_str::<Self>(&txt) {
-                s.sanitize();
-                return s;
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                if !has_case_duplicate_keys(&val) {
+                    if let Ok(mut s) = serde_json::from_value::<Self>(val) {
+                        s.sanitize();
+                        return s;
+                    }
+                }
             }
         }
         Self::default()
@@ -124,6 +135,11 @@ impl Settings {
     /// 又能让 Rust v2.0 通过 serde alias 无损读取，回滚/前进双向兼容。
     pub fn save(&self, path: &Path) -> Result<(), String> {
         if let Some(p) = path.parent() { let _ = std::fs::create_dir_all(p); }
+        std::fs::write(path, self.to_canonical_string()?).map_err(|e| e.to_string())
+    }
+
+    /// 序列化为唯一 PascalCase 键的规范 JSON（v1.5 PowerShell 可直接读取，无大小写重复键）
+    pub fn to_canonical_string(&self) -> Result<String, String> {
         let mut v = serde_json::to_value(self).map_err(|e| e.to_string())?;
         if let Some(obj) = v.as_object_mut() {
             let keys: Vec<(String, serde_json::Value)> = obj.iter()
@@ -131,10 +147,9 @@ impl Settings {
             obj.clear();
             for (k, val) in keys { obj.insert(k, val); }
         }
-        std::fs::write(path, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())
+        serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
     }
-    fn sanitize(&mut self) {
+    pub fn sanitize(&mut self) {
         if self.theme != "dark" && self.theme != "light" { self.theme = "dark".into(); }
         if self.mini_layout != "row" && self.mini_layout != "column" { self.mini_layout = "row".into(); }
         self.mini_opacity = self.mini_opacity.clamp(20, 100);
@@ -191,6 +206,30 @@ mod tests {
         s2.sanitize();
         assert_eq!(s2.mini_pos_x, None);
         assert_eq!(s2.mini_pos_y, None);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn mixed_case_duplicate_keys_are_rejected() {
+        let p = tmp_path("dupkeys");
+        std::fs::write(&p, r#"{"Theme":"light","theme":"dark"}"#).unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.theme, "dark"); // 默认（拒绝损坏文件）
+        assert!(super::has_case_duplicate_keys(&serde_json::json!({"Theme":1,"theme":2})));
+        assert!(!super::has_case_duplicate_keys(&serde_json::json!({"Theme":1,"MiniOpacity":2})));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn fan_curve_roundtrips_in_pascal_case() {
+        let p = tmp_path("curve");
+        let mut s = Settings::default();
+        s.fan_curve = Some(serde_json::json!({ "t2": 65, "d2": 50, "t3": 90, "d3": 70 }));
+        s.save(&p).unwrap();
+        let txt = std::fs::read_to_string(&p).unwrap();
+        assert!(txt.contains("\"FanCurve\""));
+        let loaded = Settings::load(&p);
+        assert_eq!(loaded.fan_curve.unwrap()["t2"], 65);
         let _ = std::fs::remove_file(&p);
     }
 

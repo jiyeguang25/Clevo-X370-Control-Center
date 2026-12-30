@@ -111,6 +111,32 @@ impl Worker {
     pub fn sender(&self) -> Sender<WriteCommand> { self.tx.clone() }
 }
 
+fn settings_dir() -> std::path::PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper"))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
+/// 导入配置强类型校验：剥离导出元数据，按 Settings 默认值补齐并规范为 PascalCase
+fn canonicalize_import(data: &[u8]) -> Result<String, String> {
+    let mut val: serde_json::Value = serde_json::from_slice(data)
+        .map_err(|_| "不是合法 JSON".to_string())?;
+    if !val.is_object() { return Err("配置顶层必须是 JSON 对象".into()); }
+    if super::settings::has_case_duplicate_keys(&val) {
+        return Err("配置含大小写重复键，可能被 PowerShell 拒绝".into());
+    }
+    if let Some(obj) = val.as_object_mut() {
+        obj.remove("ExportVersion");
+        obj.remove("ExportedBy");
+        obj.remove("export_version");
+        obj.remove("exported_by");
+    }
+    let mut s: super::settings::Settings = serde_json::from_value(val)
+        .map_err(|_| "字段类型与 settings.json 不兼容".to_string())?;
+    s.sanitize();
+    s.to_canonical_string()
+}
+
 /// 写前参数白名单：拦截越界模式/温度/充电窗口，避免异常帧进入 EC/HID
 fn validate_cmd(cmd: &WriteCommand) -> Result<(), String> {
     match cmd.kind {
@@ -172,6 +198,25 @@ mod tests {
         assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f.clone())).is_err());
         f[4] = 120;
         assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f)).is_err());
+    }
+
+    #[test]
+    fn import_strips_metadata_and_outputs_canonical_pascal_case() {
+        let raw = br#"{"Theme":"light","MiniOpacity":75,"ExportVersion":"2.0.0","ExportedBy":"ClevoHelper Rust"}"#;
+        let out = super::canonicalize_import(raw).unwrap();
+        assert!(out.contains("\"Theme\": \"light\""));
+        assert!(out.contains("\"MiniOpacity\": 75"));
+        assert!(!out.contains("ExportVersion"));
+        assert!(!out.contains("ExportedBy"));
+        assert!(!out.contains("\"theme\""));
+    }
+
+    #[test]
+    fn import_rejects_invalid_json_and_wrong_types() {
+        assert!(super::canonicalize_import(b"not json").is_err());
+        assert!(super::canonicalize_import(br#"[]"#).is_err());
+        assert!(super::canonicalize_import(br#"{"Theme":12345}"#).is_err());
+        assert!(super::canonicalize_import(br#"{"Theme":"light","theme":"dark"}"#).is_err());
     }
 }
 
@@ -336,14 +381,16 @@ fn execute(
             Err(e) => mk(false, e),
         },
         WriteKind::ExportConfig => {
-            let dir = std::env::var_os("LOCALAPPDATA")
-                .map(|p| std::path::PathBuf::from(p).join("ClevoHelper"))
-                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let dir = settings_dir();
             let _ = std::fs::create_dir_all(&dir);
             let p = dir.join("settings-export.json");
             let src = dir.join("settings.json");
-            let data = std::fs::read(&src).unwrap_or_else(|_| b"{}".to_vec());
-            let mut val: serde_json::Value = serde_json::from_slice(&data).unwrap_or_else(|_| serde_json::json!({}));
+            let settings = super::settings::Settings::load(&src);
+            let canonical = match settings.to_canonical_string() {
+                Ok(s) => s,
+                Err(e) => return mk(false, format!("配置规范化失败：{}", e)),
+            };
+            let mut val: serde_json::Value = serde_json::from_str(&canonical).unwrap_or(serde_json::json!({}));
             if let Some(obj) = val.as_object_mut() {
                 obj.insert("ExportVersion".into(), serde_json::json!(env!("CARGO_PKG_VERSION")));
                 obj.insert("ExportedBy".into(), serde_json::json!("ClevoHelper Rust"));
@@ -352,23 +399,21 @@ fn execute(
             mk(ok, format!("配置已导出（v{}）：{}", env!("CARGO_PKG_VERSION"), p.display()))
         }
         WriteKind::ImportConfig => {
-            let dir = std::env::var_os("LOCALAPPDATA")
-                .map(|p| std::path::PathBuf::from(p).join("ClevoHelper"))
-                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let dir = settings_dir();
             let src = dir.join("settings-export.json");
             let dst = dir.join("settings.json");
             match std::fs::read(&src) {
-                Ok(data) => match serde_json::from_slice::<serde_json::Value>(&data) {
-                    Ok(val) if val.is_object() => {
+                Ok(data) => match canonicalize_import(&data) {
+                    Ok(canonical) => {
                         if let Ok(old) = std::fs::read(&dst) {
                             let _ = std::fs::write(dir.join("settings.json.bak"), old);
                         }
-                        match std::fs::write(&dst, &data) {
-                            Ok(_) => mk(true, "配置已校验并导入（原配置已备份 .bak），重启面板后生效".into()),
+                        match std::fs::write(&dst, canonical) {
+                            Ok(_) => mk(true, "配置已强类型校验并规范化导入（原配置已备份 .bak），重启面板后生效".into()),
                             Err(e) => mk(false, format!("写入配置失败：{}", e)),
                         }
                     }
-                    _ => mk(false, "导入失败：settings-export.json 不是合法 JSON 对象".into()),
+                    Err(e) => mk(false, format!("导入失败：{}", e)),
                 },
                 Err(e) => mk(false, format!("读取导出文件失败：{}", e)),
             }
