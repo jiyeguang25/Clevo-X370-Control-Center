@@ -95,12 +95,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
             snap.battery_percent.unwrap_or(70.0).round(), st.charge_stop),
         10.5, p.text, false, Align2::LEFT_CENTER,
         "本机不报循环次数，寿命按容量比（满充/设计）判断；设计 103056 mWh，满充 91352 mWh。");
-    let remain = match snap.battery_minutes {
-        Some(m) if m >= 60 => format!("续航约 {} 小时 {} 分", m / 60, m % 60),
-        Some(m) => format!("续航约 {} 分钟", m),
-        None if snap.on_ac => "接电源中".into(),
-        None => "续航估算 --".into(),
-    };
+    let remain = format_remaining(snap.battery_minutes, snap.on_ac);
     c.text_tip("sys.health.remain", LX + LW - 160.0, 452, 146.0, 18,
         &remain, 10.5, p.accent_blue, false, Align2::RIGHT_CENTER,
         "来自 Windows GetSystemPowerStatus 的剩余续航估算；仅电池供电时显示，接电源或未知时降级。");
@@ -151,11 +146,15 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     }
     let pdh_ok = snap.cpu_mhz.is_some() || snap.cpu_watts.is_some();
     let nvml_ok = snap.gpu_mhz.is_some() || snap.gpu_watts.is_some();
+    let ec_err = snap.err.as_deref().unwrap_or("");
     c.text_tip("sys.metric.left", RX + 14.0, 284, 200, 20,
-        &format!("已运行 {} 秒 · {} / {}", st.runtime_sec,
-            if pdh_ok { "PDH✓" } else { "PDH--" }, if nvml_ok { "NVML✓" } else { "NVML--" }),
-        10.5, if pdh_ok && nvml_ok { p.muted } else { p.accent_orange }, false, Align2::LEFT_CENTER,
-        "遥测源状态：PDH 提供 CPU 频率/负载/功耗，NVML 提供 GPU 频率/负载/功耗；缺失时对应数值显示 --，不会伪造 0");
+        &format!("已运行 {} 秒 · {} / {}{}", st.runtime_sec,
+            if pdh_ok { "PDH✓" } else { "PDH--" }, if nvml_ok { "NVML✓" } else { "NVML--" },
+            if ec_err.is_empty() { "" } else { " · EC!" }),
+        10.5, if pdh_ok && nvml_ok && ec_err.is_empty() { p.muted } else { p.accent_orange },
+        false, Align2::LEFT_CENTER,
+        &format!("遥测源状态：PDH 提供 CPU 频率/负载/功耗，NVML 提供 GPU 频率/负载/功耗；缺失时对应数值显示 --，不会伪造 0{}",
+            if ec_err.is_empty() { String::new() } else { format!("；{}", ec_err) }));
     c.text("sys.metric.right", RX + 220.0, 284, RW - 234.0, 20,
         &format!("采样 每 1 秒 · 重画每 {} 毫秒{}",
             if st.sys_toggles[3] { 1000 } else { 400 },
@@ -223,6 +222,15 @@ fn on_toggle(idx: usize, st: &mut MainState) {
     }
 }
 
+fn format_remaining(minutes: Option<u32>, on_ac: bool) -> String {
+    match minutes {
+        Some(m) if m >= 60 => format!("续航约 {} 小时 {} 分", m / 60, m % 60),
+        Some(m) => format!("续航约 {} 分钟", m),
+        None if on_ac => "接电源中".into(),
+        None => "续航估算 --".into(),
+    }
+}
+
 fn toggle_tip(idx: usize, on: bool) -> String {
     let desc = match idx {
         0 => "开机自启：随 Windows 登录自动启动（写入启动项）",
@@ -237,6 +245,19 @@ fn toggle_tip(idx: usize, on: bool) -> String {
         _ => "系统开关",
     };
     format!("当前：{} · {}", if on { "开" } else { "关" }, desc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_remaining;
+
+    #[test]
+    fn remaining_time_formats_and_degrades() {
+        assert_eq!(format_remaining(Some(135), false), "续航约 2 小时 15 分");
+        assert_eq!(format_remaining(Some(45), false), "续航约 45 分钟");
+        assert_eq!(format_remaining(None, true), "接电源中");
+        assert_eq!(format_remaining(None, false), "续航估算 --");
+    }
 }
 
 

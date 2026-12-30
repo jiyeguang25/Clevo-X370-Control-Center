@@ -26,7 +26,7 @@ pub struct Nvml {
 
 impl Nvml {
     pub fn open() -> Option<Self> {
-        let lib: &'static Library = Box::leak(Box::new(unsafe { Library::new(r"C:\Windows\System32\nvml.dll").ok()? }));
+        let lib = unsafe { Library::new(r"C:\Windows\System32\nvml.dll").ok()? };
         unsafe {
             let init: libloading::Symbol<NvmlInit> = lib.get(b"nvmlInit_v2\0").ok()?;
             let shutdown: libloading::Symbol<NvmlShutdown> = lib.get(b"nvmlShutdown\0").ok()?;
@@ -35,10 +35,17 @@ impl Nvml {
             let clock: libloading::Symbol<NvmlClock> = lib.get(b"nvmlDeviceGetClockInfo\0").ok()?;
             let power: libloading::Symbol<NvmlPower> = lib.get(b"nvmlDeviceGetPowerUsage\0").ok()?;
             let util: libloading::Symbol<NvmlUtil> = lib.get(b"nvmlDeviceGetUtilizationRates\0").ok()?;
+            let shutdown_fn = *shutdown;
+            let (clock_fn, power_fn, util_fn) = (*clock, *power, *util);
             if init() != 0 { return None; }
             let mut h = std::ptr::null_mut();
-            if get_handle(0, &mut h) != 0 { return None; }
-            Some(Self { _lib: lib, shutdown: *shutdown, handle: h, clock: *clock, power: *power, util: *util })
+            if get_handle(0, &mut h) != 0 {
+                let _ = shutdown_fn();
+                return None;
+            }
+            let lib: &'static Library = Box::leak(Box::new(lib));
+            Some(Self { _lib: lib, shutdown: shutdown_fn, handle: h,
+                clock: clock_fn, power: power_fn, util: util_fn })
         }
     }
 
@@ -48,12 +55,20 @@ impl Nvml {
             let _ = (self.clock)(self.handle, 0, &mut mhz);
             let _ = (self.power)(self.handle, &mut mw);
             let _ = (self.util)(self.handle, &mut u);
-            GpuSample {
-                mhz: if mhz > 0 { Some(mhz as f64) } else { None },
-                watts: if mw > 0 { Some(mw as f64 / 1000.0) } else { None },
-                util: Some(u.gpu as f64),
-            }
+            sane_gpu_sample(
+                if mhz > 0 { Some(mhz as f64) } else { None },
+                if mw > 0 { Some(mw as f64 / 1000.0) } else { None },
+                Some(u.gpu as f64),
+            )
         }
+    }
+}
+
+fn sane_gpu_sample(mhz: Option<f64>, watts: Option<f64>, util: Option<f64>) -> GpuSample {
+    GpuSample {
+        mhz: mhz.filter(|&v| v.is_finite() && (0.0..=10000.0).contains(&v)),
+        watts: watts.filter(|&v| v.is_finite() && (0.0..=1000.0).contains(&v)),
+        util: util.filter(|&v| v.is_finite() && (0.0..=100.0).contains(&v)),
     }
 }
 
@@ -73,14 +88,31 @@ pub fn sample_gpu(nvml: Option<&Nvml>) -> GpuSample {
         let s = String::from_utf8_lossy(&out.stdout);
         let parts: Vec<&str> = s.lines().next().unwrap_or("").split(',').map(|p| p.trim()).collect();
         if parts.len() >= 3 {
-            return GpuSample {
-                mhz: parts[0].parse().ok(),
-                watts: parts[1].parse().ok(),
-                util: parts[2].parse().ok(),
-            };
+            return sane_gpu_sample(
+                parts[0].parse().ok(),
+                parts[1].parse().ok(),
+                parts[2].parse().ok(),
+            );
         }
     }
     GpuSample { mhz: None, watts: None, util: None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sane_gpu_sample;
+
+    #[test]
+    fn gpu_sample_filters_out_of_range_values() {
+        let s = sane_gpu_sample(Some(1800.0), Some(120.5), Some(72.0));
+        assert_eq!(s.mhz, Some(1800.0));
+        assert_eq!(s.watts, Some(120.5));
+        assert_eq!(s.util, Some(72.0));
+        let bad = sane_gpu_sample(Some(f64::NAN), Some(9999.0), Some(150.0));
+        assert_eq!(bad.mhz, None);
+        assert_eq!(bad.watts, None);
+        assert_eq!(bad.util, None);
+    }
 }
 
 

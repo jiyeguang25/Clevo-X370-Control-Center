@@ -93,6 +93,11 @@ pub fn sample_snapshot_for_diag(
     s
 }
 
+/// EC 温度字节护栏：>125°C 视作传感器异常，显示 `--` 而非伪造高温
+fn sane_ec_temp(raw: u8) -> Option<f64> {
+    if raw <= 125 { Some(raw as f64) } else { None }
+}
+
 fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounters>, nvml: Option<&Nvml>, health: (f64, f64)) -> TelemetrySnapshot {
     let mut s = TelemetrySnapshot::empty();
     let (batt, on_ac) = os::battery_state();
@@ -115,10 +120,12 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
         let gpu_rpm = fan_raw_to_rpm(u16be(4)) as f64;
         s.cpu_fan_rpm = smoother.smooth_opt("cpuR", Some(cpu_rpm), 30.0);
         s.gpu_fan_rpm = smoother.smooth_opt("gpuR", Some(gpu_rpm), 30.0);
-        s.cpu_temp = smoother.smooth_opt("cpuT", Some(b12[18] as f64), 1.0);
-        s.gpu_temp = smoother.smooth_opt("gpuT", Some(b12[21] as f64), 1.0);
+        s.cpu_temp = smoother.smooth_opt("cpuT", sane_ec_temp(b12[18]), 1.0);
+        s.gpu_temp = smoother.smooth_opt("gpuT", sane_ec_temp(b12[21]), 1.0);
         s.cpu_fan_duty = Some(duty_raw_to_pct(b12[16]) as f64);
         s.gpu_fan_duty = Some(duty_raw_to_pct(b12[19]) as f64);
+    } else {
+        s.err = Some("EC block 12 读取失败".into());
     }
 
     // AppSettings page 4 [5]=FanMode [7]=FanOffset [8]=TurboFan；page 1 [1]=PowerMode [16]=ACPowerMode
@@ -199,10 +206,37 @@ pub fn start_sampler(
             } else {
                 s.brightness = shared.lock().unwrap().brightness;
             }
+            let degraded = s.err.is_some() || (s.cpu_temp.is_none() && s.cpu_mhz.is_none());
             *shared.lock().unwrap() = s;
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(Duration::from_secs(if degraded { 2 } else { 1 }));
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sane_ec_temp;
+
+    #[test]
+    fn ec_temp_rejects_sensor_error_byte() {
+        assert_eq!(sane_ec_temp(0), Some(0.0));
+        assert_eq!(sane_ec_temp(94), Some(94.0));
+        assert_eq!(sane_ec_temp(125), Some(125.0));
+        assert_eq!(sane_ec_temp(126), None);
+        assert_eq!(sane_ec_temp(255), None);
+    }
+
+    #[test]
+    fn empty_and_stress_snapshots_are_finite() {
+        let e = super::TelemetrySnapshot::empty();
+        assert!(e.cpu_temp.is_none() && e.cpu_watts.is_none());
+        assert!(e.battery_minutes.is_none());
+        let s = super::TelemetrySnapshot::stress();
+        assert_eq!(s.cpu_temp, Some(100.0));
+        assert_eq!(s.cpu_fan_rpm, Some(9999.0));
+        assert_eq!(s.battery_percent, Some(100.0));
+        assert_eq!(s.runtime_t, vec![40, 28, 60, 45, 85, 60, 100, 100]);
+    }
 }
 
 

@@ -30,7 +30,7 @@ unsafe fn double_of(c: *mut c_void) -> Option<f64> {
     let mut ty = 0u32;
     if c.is_null() { return None; }
     let rc = PdhGetFormattedCounterValue(c, PDH_FMT_DOUBLE, &mut ty, &mut v);
-    if rc != 0 || v.format != 0 { return None; }
+    if rc != 0 || v.format != 0 || !v.value.is_finite() { return None; }
     Some(v.value)
 }
 
@@ -40,6 +40,7 @@ pub struct PdhCounters {
     util: *mut c_void,
     rapl: *mut c_void,
     warmed: bool,
+    fail_streak: u32,
 }
 
 impl PdhCounters {
@@ -56,18 +57,25 @@ impl PdhCounters {
             let _ = PdhAddEnglishCounterW(q, wide(r"\Processor Information(_Total)\% Processor Utility").as_ptr(), 0, &mut util);
             let _ = PdhAddEnglishCounterW(q, wide(r"\Energy Meter(rapl_package0_pkg)\Power").as_ptr(), 0, &mut rapl);
             let _ = PdhCollectQueryData(q);
-            Some(Self { query: q, perf, util, rapl, warmed: false })
+            Some(Self { query: q, perf, util, rapl, warmed: false, fail_streak: 0 })
         }
     }
 
     /// 返回 (CPU 等效 MHz, 利用率 %, 封装功耗 W)
     pub fn sample(&mut self, base_mhz: f64) -> (Option<f64>, Option<f64>, Option<f64>) {
         unsafe {
-            if PdhCollectQueryData(self.query) != 0 { return (None, None, None); }
+            if PdhCollectQueryData(self.query) != 0 {
+                self.fail_streak += 1;
+                if self.fail_streak >= 5 {
+                    if let Some(fresh) = Self::open() { *self = fresh; } // 自动关闭旧 query
+                }
+                return (None, None, None);
+            }
+            self.fail_streak = 0;
             if !self.warmed { self.warmed = true; return (None, None, None); }
-            let perf = double_of(self.perf).filter(|&v| v > 0.0);
-            let util = if self.util.is_null() { None } else { double_of(self.util).filter(|&v| v > 0.0) };
-            let rapl = if self.rapl.is_null() { None } else { double_of(self.rapl).filter(|&v| v > 0.0) };
+            let perf = double_of(self.perf).filter(|&v| v > 0.0 && v <= 1000.0);
+            let util = if self.util.is_null() { None } else { double_of(self.util).filter(|&v| (0.0..=100.0).contains(&v)) };
+            let rapl = if self.rapl.is_null() { None } else { double_of(self.rapl).filter(|&v| (0.0..=100000.0).contains(&v)) };
             let mhz = perf.map(|p| base_mhz * p / 100.0);
             let watts = rapl.map(|w| w / 1000.0);
             (mhz, util, watts)
