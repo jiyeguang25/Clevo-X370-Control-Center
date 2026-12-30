@@ -111,6 +111,32 @@ impl Worker {
     pub fn sender(&self) -> Sender<WriteCommand> { self.tx.clone() }
 }
 
+/// 写前参数白名单：拦截越界模式/温度/充电窗口，避免异常帧进入 EC/HID
+fn validate_cmd(cmd: &WriteCommand) -> Result<(), String> {
+    match cmd.kind {
+        WriteKind::Power if !(0..=3).contains(&cmd.mode) => Err(format!("电源模式越界：{}", cmd.mode)),
+        WriteKind::Fan if !(0..=6).contains(&cmd.mode) => Err(format!("风扇模式越界：{}", cmd.mode)),
+        WriteKind::PowerPlan if !(0..=2).contains(&cmd.mode) => Err(format!("电源计划越界：{}", cmd.mode)),
+        WriteKind::Gpu if !(0..=4).contains(&cmd.mode) => Err(format!("显卡模式越界：{}", cmd.mode)),
+        WriteKind::Brightness if !(0..=100).contains(&cmd.mode) => Err(format!("亮度越界：{}%", cmd.mode)),
+        WriteKind::FlexiCharger => {
+            let start = cmd.frame.first().copied().unwrap_or(0) as i32;
+            let stop = cmd.frame.get(1).copied().unwrap_or(0) as i32;
+            if !(40..=95).contains(&start) || !(60..=100).contains(&stop) || start >= stop {
+                Err(format!("充电窗口非法：{}%→{}%", start, stop))
+            } else { Ok(()) }
+        }
+        WriteKind::Curve if cmd.frame.len() >= 24 => {
+            let t2 = cmd.frame[2] as i32;
+            let t3 = cmd.frame[4] as i32;
+            if !(40..=100).contains(&t2) || !(40..=100).contains(&t3) || t3 <= t2 {
+                Err(format!("曲线温度节点非法：{}°C / {}°C", t2, t3))
+            } else { Ok(()) }
+        }
+        _ => Ok(()),
+    }
+}
+
 fn execute(
     dchu: &Dchu, cmd: &WriteCommand,
     boost: &Arc<Mutex<bool>>,
@@ -121,6 +147,7 @@ fn execute(
     let at = Instant::now();
     let mk = |ok, message: String| LastWriteResult { ok, message, at, kind: cmd.kind.clone() };
     if let Err(e) = dchu.guard.ensure_write() { return mk(false, e); }
+    if let Err(e) = validate_cmd(cmd) { return mk(false, e); }
 
     match cmd.kind {
         WriteKind::Power => match protocol::write_wmi_mode(dchu, SUB_POWER_MODE, cmd.mode, 1, 1) {
