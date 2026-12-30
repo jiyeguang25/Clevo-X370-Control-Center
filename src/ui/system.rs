@@ -152,7 +152,10 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.metric.left", RX + 14.0, 284, 200, 20,
         &format!("已运行 {} 秒", st.runtime_sec), 10.5, p.muted, false, Align2::LEFT_CENTER);
     c.text("sys.metric.right", RX + 220.0, 284, RW - 234.0, 20,
-        "采样 每 1 秒 · 重画每 400 毫秒", 10.5, p.muted, false, Align2::RIGHT_CENTER);
+        &format!("采样 每 1 秒 · 重画每 {} 毫秒{}",
+            if st.sys_toggles[3] { 1000 } else { 400 },
+            if st.sys_toggles[3] { "（空闲省电）" } else { "" }),
+        10.5, p.muted, false, Align2::RIGHT_CENTER);
     c.text("sys.metric.log", RX + 14.0, 306, 200, 20,
         &format!("日志 {} KB", st.log_kb), 10.5, p.muted, false, Align2::LEFT_CENTER);
     c.text_tip("sys.metric.path", RX + 220.0, 306, RW - 234.0, 20,
@@ -178,7 +181,18 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.line(egui::Pos2::new(RX + 14.0, 486.0), egui::Pos2::new(RX + RW - 14.0, 486.0), p.border, 0.8);
     c.text("sys.about.hwtitle", RX + 14.0, 492, 100, 18, "硬件摘要", 11.0, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("sys.about.copy", RX + RW - 114.0, 492, 100, 24, "一键复制配置") {
-        st.log("硬件摘要与配置已复制到剪贴板（脱敏）");
+        let raw = format!(
+            "ClevoHelper v2.0 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
+            snap.cpu_temp.map(|v| v.round()), snap.gpu_temp.map(|v| v.round()),
+            snap.battery_percent.map(|v| v.round()), st.power_mode, st.fan_mode,
+            st.charge_start, st.charge_stop, if st.dark { "dark" } else { "light" },
+            st.sys_toggles[2], st.sys_toggles[0]
+        );
+        let redacted = crate::core::os::redact_text(&raw, "");
+        match crate::core::os::set_clipboard_text(&redacted) {
+            Ok(()) => st.log("脱敏硬件摘要已复制到剪贴板"),
+            Err(e) => st.log(format!("复制失败：{}", e)),
+        }
     }
     c.text("sys.about.cpu", RX + 14.0, 518, RW - 28.0, 16,
         "CPU 13th Gen Intel(R) Core(TM) i9-13900HX  ·  内存 32 GB", 9.5, p.text, false, Align2::LEFT_CENTER);

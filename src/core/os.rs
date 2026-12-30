@@ -49,6 +49,37 @@ pub fn battery_state() -> (Option<f64>, bool) {
     }
 }
 
+/// 写入 Unicode 剪贴板（CF_UNICODETEXT），用于「一键复制配置」
+pub fn set_clipboard_text(text: &str) -> Result<(), String> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn OpenClipboard(hWnd: *mut c_void) -> i32;
+        fn EmptyClipboard() -> i32;
+        fn SetClipboardData(uFormat: u32, hMem: *mut c_void) -> *mut c_void;
+        fn CloseClipboard() -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GlobalAlloc(uFlags: u32, dwBytes: usize) -> *mut c_void;
+        fn GlobalLock(hMem: *mut c_void) -> *mut c_void;
+        fn GlobalUnlock(hMem: *mut c_void) -> i32;
+    }
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 { return Err("打开剪贴板失败".into()); }
+        if EmptyClipboard() == 0 { CloseClipboard(); return Err("清空剪贴板失败".into()); }
+        let h = GlobalAlloc(0x0002, wide.len() * 2);
+        if h.is_null() { CloseClipboard(); return Err("分配剪贴板内存失败".into()); }
+        let p = GlobalLock(h) as *mut u16;
+        if p.is_null() { CloseClipboard(); return Err("锁定剪贴板内存失败".into()); }
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
+        GlobalUnlock(h);
+        let ok = !SetClipboardData(13, h).is_null();
+        CloseClipboard();
+        if ok { Ok(()) } else { Err("写入剪贴板失败".into()) }
+    }
+}
+
 /// 现有 Startup 快捷方式是否存在（与 v1.5 autostart.ps1 同一位置）
 pub fn autostart_enabled() -> bool {
     std::env::var_os("APPDATA")
@@ -306,7 +337,7 @@ pub fn set_power_plan(plan: i32) -> Result<(), String> {
 }
 
 /// 脱敏文本：序列号（含守卫读不到时的兜底模式）、邮箱、用户目录与用户名
-fn redact_text(info: &str, serial: &str) -> String {
+pub fn redact_text(info: &str, serial: &str) -> String {
     let mut s = if serial.is_empty() { info.to_string() } else { info.replace(serial, "[REDACTED-SN]") };
     // 兜底：即使守卫读不到序列号，也按 X370SN 序列格式遮蔽
     let bytes = s.as_bytes().to_vec();
