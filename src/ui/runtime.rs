@@ -91,7 +91,10 @@ impl RuntimeApp {
 
     pub fn handle_action(&mut self, action: TrayAction, ctx: &egui::Context) {
         match action {
-            TrayAction::ShowMini => { *self.mini_open.lock().unwrap() = true; }
+            TrayAction::ShowMini => {
+                *self.mini_open.lock().unwrap() = true;
+                self.main_state.lock().unwrap().sys_toggles[2] = true;
+            }
             TrayAction::ShowMain => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -265,6 +268,8 @@ impl eframe::App for RuntimeApp {
                 self.settings.mini_fullscreen_only = ms.fullscreen_only as i32;
                 self.settings.mini_layout = if ms.layout == crate::ui::mini::MiniLayout::Column { "column" } else { "row" }.into();
                 self.settings.watcher_engine = st.sys_toggles[8] as i32;
+                self.settings.mini_window = if *self.mini_open.lock().unwrap() { 1 } else { 0 };
+                self.settings.hotkeys = serde_json::json!({ "Enabled": if st.sys_toggles[6] { 1 } else { 0 } });
                 let path = std::env::var_os("LOCALAPPDATA")
                     .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
                     .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
@@ -312,6 +317,7 @@ impl eframe::App for RuntimeApp {
             let mini_state = self.mini_state.clone();
             let mini_pos = self.mini_pos.clone();
             let mini_open = self.mini_open.clone();
+            let main_state = self.main_state.clone();
             let last_style = Arc::new(Mutex::new(None::<(i32, bool)>));
             let last_vis = Arc::new(Mutex::new(false));
             let layout = self.mini_state.lock().unwrap().layout;
@@ -345,6 +351,7 @@ impl eframe::App for RuntimeApp {
                     }
                     if out.exit_clicked {
                         *mini_open.lock().unwrap() = false;
+                        main_state.lock().unwrap().sys_toggles[2] = false;
                         *last_vis.lock().unwrap() = false;
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                     } else if !*last_vis.lock().unwrap() {

@@ -216,6 +216,7 @@ fn main() {
         };
         let mini_pos = Arc::new(Mutex::new(settings.mini_pos_x.zip(settings.mini_pos_y).map(|(x, y)| [x, y])));
         let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender()));
+        let mini_initially_open = settings.mini_window != 0;
         let app = ui::runtime::RuntimeApp {
             shared,
             main_state: Arc::new(Mutex::new(state)),
@@ -226,7 +227,7 @@ fn main() {
             _hotkeys: hk,
             hotkey_rx: hk_rx,
             watcher,
-            mini_open: Arc::new(Mutex::new(false)),
+            mini_open: Arc::new(Mutex::new(mini_initially_open)),
             started_at: std::time::Instant::now(),
             last_write_at: None,
             last_settings_sig: 0,

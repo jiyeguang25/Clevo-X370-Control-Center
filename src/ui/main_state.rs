@@ -79,6 +79,7 @@ impl MainState {
         if let Some(cfg) = &s.led {
             st.apply_led_config(cfg);
         }
+        st.sys_toggles[2] = s.mini_window != 0;
         st.sys_toggles[6] = s.hotkeys.get("Enabled").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
         if let Some(fc) = &s.fan_curve {
             let snap5 = |v: i32| -> i32 { ((v + 2) / 5 * 5).clamp(45, 95) };
