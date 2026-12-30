@@ -110,6 +110,29 @@ impl ModelGuard {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::ModelGuard;
+
+    fn guard(allowed: bool, forced: bool) -> ModelGuard {
+        ModelGuard { allowed, forced, serial: "NKX370SN0001".into(), reason: "test".into() }
+    }
+
+    #[test]
+    fn non_clevo_serial_blocks_write() {
+        let g = guard(false, false);
+        let err = g.ensure_write().unwrap_err();
+        assert!(err.contains("机型守卫拒绝写入"));
+        assert!(err.contains("只读监控仍可用"));
+    }
+
+    #[test]
+    fn allowed_or_forced_permits_write() {
+        assert!(guard(true, false).ensure_write().is_ok());
+        assert!(guard(true, true).ensure_write().is_ok());
+    }
+}
+
 
 
 

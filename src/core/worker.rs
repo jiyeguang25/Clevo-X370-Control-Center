@@ -137,6 +137,44 @@ fn validate_cmd(cmd: &WriteCommand) -> Result<(), String> {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{validate_cmd, WriteCommand, WriteKind};
+
+    fn cmd(kind: WriteKind, mode: i32, frame: Vec<u8>) -> WriteCommand {
+        WriteCommand { kind, mode, frame, label: "test".into() }
+    }
+
+    #[test]
+    fn mode_bounds_are_enforced() {
+        assert!(validate_cmd(&cmd(WriteKind::Power, 2, vec![])).is_ok());
+        assert!(validate_cmd(&cmd(WriteKind::Power, 9, vec![])).is_err());
+        assert!(validate_cmd(&cmd(WriteKind::Fan, 6, vec![])).is_ok());
+        assert!(validate_cmd(&cmd(WriteKind::Fan, -1, vec![])).is_err());
+        assert!(validate_cmd(&cmd(WriteKind::Brightness, 100, vec![])).is_ok());
+        assert!(validate_cmd(&cmd(WriteKind::Brightness, 101, vec![])).is_err());
+    }
+
+    #[test]
+    fn charger_window_requires_start_before_stop() {
+        assert!(validate_cmd(&cmd(WriteKind::FlexiCharger, 1, vec![70, 80])).is_ok());
+        assert!(validate_cmd(&cmd(WriteKind::FlexiCharger, 1, vec![80, 70])).is_err());
+        assert!(validate_cmd(&cmd(WriteKind::FlexiCharger, 1, vec![30, 80])).is_err());
+        assert!(validate_cmd(&cmd(WriteKind::FlexiCharger, 1, vec![70, 110])).is_err());
+    }
+
+    #[test]
+    fn curve_frame_temperature_nodes_are_validated() {
+        let mut f = vec![0u8; 24];
+        f[2] = 60; f[4] = 85;
+        assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f.clone())).is_ok());
+        f[4] = 50;
+        assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f.clone())).is_err());
+        f[4] = 120;
+        assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f)).is_err());
+    }
+}
+
 fn execute(
     dchu: &Dchu, cmd: &WriteCommand,
     boost: &Arc<Mutex<bool>>,

@@ -139,6 +139,67 @@ impl Settings {
         if self.mini_layout != "row" && self.mini_layout != "column" { self.mini_layout = "row".into(); }
         self.mini_opacity = self.mini_opacity.clamp(20, 100);
         self.boost_watchdog_sec = self.boost_watchdog_sec.clamp(3, 600);
+        if self.mini_pos_x.map(|v| !v.is_finite()).unwrap_or(false) { self.mini_pos_x = None; }
+        if self.mini_pos_y.map(|v| !v.is_finite()).unwrap_or(false) { self.mini_pos_y = None; }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+    use std::path::PathBuf;
+
+    fn tmp_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("clevohelper-test-{}.json", name))
+    }
+
+    #[test]
+    fn save_uses_pascal_case_keys() {
+        let p = tmp_path("pascal");
+        let s = Settings::default();
+        s.save(&p).unwrap();
+        let txt = std::fs::read_to_string(&p).unwrap();
+        assert!(txt.contains("\"Theme\""));
+        assert!(txt.contains("\"MiniOpacity\""));
+        assert!(!txt.contains("\"theme\""));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn legacy_pascal_json_loads_without_duplicate_keys() {
+        let p = tmp_path("legacy");
+        std::fs::write(&p, r#"{"Theme":"light","MiniOpacity":75,"BoostWatchdogSec":9999,"MiniPosX":null}"#).unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.theme, "light");
+        assert_eq!(s.mini_opacity, 75);
+        assert_eq!(s.boost_watchdog_sec, 600);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn invalid_values_are_sanitized() {
+        let p = tmp_path("sanitize");
+        std::fs::write(&p, r#"{"Theme":"neon","MiniLayout":"diagonal","MiniOpacity":-20,"MiniPosX":1e30}"#).unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.theme, "dark");
+        assert_eq!(s.mini_layout, "row");
+        assert_eq!(s.mini_opacity, 20);
+        assert_eq!(s.mini_pos_x, Some(1e30));
+        let mut s2 = Settings::default();
+        s2.mini_pos_x = Some(f32::NAN);
+        s2.mini_pos_y = Some(f32::INFINITY);
+        s2.sanitize();
+        assert_eq!(s2.mini_pos_x, None);
+        assert_eq!(s2.mini_pos_y, None);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn default_watchers_contain_one_rule() {
+        let s = Settings::default();
+        assert_eq!(s.watchers.as_array().map(|a| a.len()), Some(1));
+        assert!(!s.auto_switch);
+        assert!(s.start_to_tray);
     }
 }
 

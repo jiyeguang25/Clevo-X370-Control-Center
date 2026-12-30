@@ -265,6 +265,34 @@ fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, si
     audit.push(name, r);
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{fmt_batt, fmt_mhz, fmt_temp, MiniLayout, MiniState};
+
+    #[test]
+    fn layout_and_opacity_cycle() {
+        let mut st = MiniState::default();
+        assert_eq!(st.layout, MiniLayout::Row);
+        st.toggle_layout();
+        assert_eq!(st.layout, MiniLayout::Column);
+        st.toggle_layout();
+        assert_eq!(st.layout, MiniLayout::Row);
+        assert_eq!(st.opacity_pct, 100);
+        st.cycle_opacity(); st.cycle_opacity(); st.cycle_opacity();
+        assert_eq!(st.opacity_pct, 30);
+        st.cycle_opacity();
+        assert_eq!(st.opacity_pct, 100);
+    }
+
+    #[test]
+    fn missing_telemetry_formats_as_dashes() {
+        assert_eq!(fmt_temp(None), "  -- °C");
+        assert_eq!(fmt_mhz(None), "--MHz");
+        assert_eq!(fmt_batt(None), "--%");
+        assert_eq!(fmt_batt(Some(76.4)), "76%");
+    }
+}
+
 
 
 

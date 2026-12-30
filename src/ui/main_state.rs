@@ -269,4 +269,55 @@ pub const LED_KEY_IDS: &[u8] = &[
     0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF,0xB0,0xB1,0xB2,0xB3,
 ];
 
+#[cfg(test)]
+mod tests {
+    use super::MainState;
+    use crate::core::settings::LedConfig;
+    use crate::core::telemetry::TelemetrySnapshot;
+    use std::time::Instant;
+
+    #[test]
+    fn led_config_clamps_fields() {
+        let mut st = MainState::default();
+        let cfg = LedConfig {
+            mode: "wave".into(), color: 99, rainbow: false, use_custom: true,
+            r: 1, g: 2, b: 3, bright: 50, speed: -5,
+        };
+        st.apply_led_config(&cfg);
+        assert_eq!(st.led_mode, 2);
+        assert_eq!(st.led_swatch, 5);
+        assert_eq!(st.led_bright, 2);
+        assert_eq!(st.led_speed, 0);
+        assert_eq!(st.led_rgb, [1, 2, 3]);
+    }
+
+    #[test]
+    fn power_edit_hold_prevents_stale_snapshot_override() {
+        let mut st = MainState::default();
+        st.power_edit_at = Some(Instant::now());
+        st.power_mode = 2;
+        let mut snap = TelemetrySnapshot::empty();
+        snap.power_mode = 1;
+        st.sync_from_snapshot(&snap);
+        assert_eq!(st.power_mode, 2);
+        assert!(st.power_edit_at.is_some());
+        st.power_edit_at = Some(Instant::now() - std::time::Duration::from_secs(5));
+        st.sync_from_snapshot(&snap);
+        assert_eq!(st.power_mode, 1);
+        assert!(st.power_edit_at.is_none());
+    }
+
+    #[test]
+    fn curve_dirty_prevents_snapshot_overwrite() {
+        let mut st = MainState::default();
+        st.t2 = 65; st.d2 = 55; st.t3 = 90; st.d3 = 70;
+        st.curve_dirty = true;
+        let mut snap = TelemetrySnapshot::empty();
+        snap.runtime_t = vec![40, 60, 80, 100];
+        snap.runtime_raw = vec![71, 115, 165, 255];
+        st.sync_from_snapshot(&snap);
+        assert_eq!((st.t2, st.d2, st.t3, st.d3), (65, 55, 90, 70));
+    }
+}
+
 

@@ -58,4 +58,65 @@ impl WatcherEngine {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::WatcherEngine;
+    use crate::core::telemetry::TelemetrySnapshot;
+    use crate::core::worker::{WriteCommand, WriteKind};
+    use crossbeam_channel::unbounded;
+    use serde_json::json;
+
+    fn snap_with_cpu_temp(v: f64) -> TelemetrySnapshot {
+        let mut s = TelemetrySnapshot::empty();
+        s.cpu_temp = Some(v);
+        s
+    }
+
+    #[test]
+    fn disabled_engine_never_fires() {
+        let (tx, rx) = unbounded::<WriteCommand>();
+        let mut w = WatcherEngine::new(tx);
+        let rules = json!([{"when": "cpu_temp>", "value": 90, "action": "boost"}]);
+        let fired = w.tick(false, &snap_with_cpu_temp(98.0), &rules);
+        assert!(fired.is_empty());
+        assert!(rx.is_empty());
+    }
+
+    #[test]
+    fn threshold_rule_fires_once_then_cools_down() {
+        let (tx, rx) = unbounded::<WriteCommand>();
+        let mut w = WatcherEngine::new(tx);
+        let rules = json!([{"when": "cpu_temp>", "value": 92, "action": "boost"}]);
+        let snap = snap_with_cpu_temp(94.0);
+        let first = w.tick(true, &snap, &rules);
+        assert_eq!(first.len(), 1);
+        assert!(first[0].contains("自动规则触发"));
+        let cmd = rx.recv().unwrap();
+        assert_eq!(cmd.kind, WriteKind::Boost);
+        assert_eq!(cmd.mode, 1);
+        assert!(w.tick(true, &snap, &rules).is_empty());
+        assert!(rx.is_empty());
+    }
+
+    #[test]
+    fn below_threshold_does_not_fire() {
+        let (tx, rx) = unbounded::<WriteCommand>();
+        let mut w = WatcherEngine::new(tx);
+        let rules = json!([{"when": "cpu_temp>", "value": 92, "action": "boost"}]);
+        assert!(w.tick(true, &snap_with_cpu_temp(80.0), &rules).is_empty());
+        assert!(rx.is_empty());
+    }
+
+    #[test]
+    fn invalid_rules_are_ignored_safely() {
+        let (tx, rx) = unbounded::<WriteCommand>();
+        let mut w = WatcherEngine::new(tx);
+        let snap = snap_with_cpu_temp(98.0);
+        assert!(w.tick(true, &snap, &json!({})).is_empty());
+        assert!(w.tick(true, &snap, &json!([{"when": "unknown", "value": 1, "action": "boost"}])).is_empty());
+        assert!(w.tick(true, &snap, &json!([{"when": "cpu_temp>", "value": 1, "action": "unknown"}])).is_empty());
+        assert!(rx.is_empty());
+    }
+}
+
 

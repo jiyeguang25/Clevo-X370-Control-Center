@@ -116,12 +116,32 @@ pub fn font(size: f32, mono: bool) -> FontId {
 pub fn ellipsis_middle(s: &str, max_chars: usize) -> String {
     let chars: Vec<char> = s.chars().collect();
     if chars.len() <= max_chars { return s.to_owned(); }
-    let head = max_chars.saturating_sub(3) / 2;
-    let tail = max_chars.saturating_sub(3) - head;
+    if max_chars <= 3 { return "...".chars().take(max_chars).collect(); }
+    let head = (max_chars - 3) / 2;
+    let tail = (max_chars - 3) - head;
     let mut out: String = chars[..head].iter().collect();
     out.push_str("...");
     out.extend(chars[chars.len() - tail..].iter());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ellipsis_middle, from_hex, Palette};
+
+    #[test]
+    fn ellipsis_respects_max_chars() {
+        assert_eq!(ellipsis_middle("短文本", 18), "短文本");
+        assert_eq!(ellipsis_middle("abcdefghijklmnopqrst", 10).chars().count(), 10);
+        assert_eq!(ellipsis_middle("abcdefghij", 2), "..");
+        assert_eq!(ellipsis_middle("abcdefghij", 0), "");
+    }
+
+    #[test]
+    fn palettes_have_distinct_backgrounds() {
+        assert_ne!(Palette::dark().bg, Palette::light().bg);
+        assert_eq!(from_hex(0xFF8040), egui::Color32::from_rgb(0xFF, 0x80, 0x40));
+    }
 }
 
 

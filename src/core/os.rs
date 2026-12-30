@@ -404,6 +404,33 @@ pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::redact_text;
+
+    #[test]
+    fn redacts_serial_even_when_guard_serial_is_empty() {
+        let s = redact_text("SN=NKX370SN123456789", "");
+        assert!(!s.contains("NKX370SN"));
+        assert!(s.contains("[REDACTED-SN]"));
+    }
+
+    #[test]
+    fn redacts_email_and_user_path() {
+        let s = redact_text(r"contact yeguang225@outlook.com at C:\Users\yeguang\AppData\Local", "");
+        assert!(!s.contains("outlook.com"));
+        assert!(!s.contains(r"C:\Users\yeguang"));
+        assert!(s.contains("[REDACTED-MAIL]"));
+        assert!(s.contains("[REDACTED-USER]"));
+    }
+
+    #[test]
+    fn redacts_explicit_serial() {
+        let s = redact_text("MY-SERIAL-42 present", "MY-SERIAL-42");
+        assert_eq!(s, "[REDACTED-SN] present");
+    }
+}
+
 
 
 

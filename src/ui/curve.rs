@@ -188,5 +188,30 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
         "显卡模式是 pre-boot 暂存值，在线读回不反映暂存结果；本面板不会自动重启。", 10.5, p.muted, false, Align2::LEFT_CENTER);
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{duty_at, x_of_temp, y_of_duty};
+
+    #[test]
+    fn duty_interpolation_is_monotonic_and_clamped() {
+        let nodes = [(40.0, 28.0), (60.0, 45.0), (85.0, 60.0), (100.0, 100.0)];
+        assert_eq!(duty_at(&nodes, 20.0), 28.0);
+        assert_eq!(duty_at(&nodes, 60.0), 45.0);
+        assert_eq!(duty_at(&nodes, 85.0), 60.0);
+        assert_eq!(duty_at(&nodes, 120.0), 100.0);
+        assert!((duty_at(&nodes, 72.5) - 52.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn chart_coordinates_stay_in_bounds() {
+        assert_eq!(x_of_temp(40.0), 488.0);
+        assert_eq!(x_of_temp(100.0), 920.0);
+        assert_eq!(y_of_duty(100.0), 374.0);
+        assert_eq!(y_of_duty(0.0), 428.0);
+        assert_eq!(x_of_temp(200.0), 920.0);
+        assert_eq!(y_of_duty(-50.0), 428.0);
+    }
+}
+
 
 

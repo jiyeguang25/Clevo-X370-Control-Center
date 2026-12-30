@@ -45,7 +45,7 @@ pub fn fan_slope(t_lo: i32, d_lo: i32, t_hi: i32, d_hi: i32) -> i32 {
     (((d_hi - d_lo) as f64 / (t_hi - t_lo) as f64) * 2.55 * 16.0).round() as i32
 }
 
-/// 构造真实 256 字节 block-14 曲线帧（CPU/GPU1/GPU2 同表，斜率高字节在前）。
+/// 构造真实 256 字节 block-14 曲线帧（仅写 CPU 风扇组 0，GPU 槽位保留 0；斜率高字节在前）。
 /// T1/D1=40/28%、T4/D4=100/100% 由 EC 固定，仅 T2/D2、T3/D3 可调。
 pub fn build_curve_frame(t2: i32, d2: i32, t3: i32, d3: i32) -> Vec<u8> {
     let mut f = vec![0u8; 256];
@@ -230,5 +230,52 @@ pub fn patch_led_mirror(p2: &[u8], mode: &str, rgb: [u8; 3], bright: i32, speed:
         p[o] = rgb[0]; p[o + 1] = rgb[1]; p[o + 2] = rgb[2];
     }
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duty_conversion_roundtrips() {
+        for pct in [0, 20, 28, 45, 50, 60, 75, 100] {
+            assert_eq!(duty_raw_to_pct(duty_pct_to_raw(pct)), pct);
+        }
+        assert_eq!(duty_pct_to_raw(-50), 0);
+        assert_eq!(duty_pct_to_raw(150), 255);
+    }
+
+    #[test]
+    fn fan_slope_and_rpm_are_safe() {
+        assert_eq!(fan_slope(60, 45, 60, 60), 0);
+        assert_eq!(fan_slope(80, 60, 60, 45), 0);
+        assert!(fan_slope(40, 28, 60, 45) > 0);
+        assert_eq!(fan_raw_to_rpm(0), 0);
+        assert!(fan_raw_to_rpm(100) > fan_raw_to_rpm(200));
+    }
+
+    #[test]
+    fn curve_frame_writes_cpu_group_and_keeps_gpu_slots_zero() {
+        let f = build_curve_frame(60, 45, 85, 60);
+        assert_eq!(f.len(), 256);
+        assert!(f.iter().any(|&b| b != 0));
+        assert_eq!(f[0x02], 60);
+        assert_eq!(f[0x03], duty_pct_to_raw(45));
+        assert_eq!(f[0x04], 85);
+        assert_eq!(f[0x05], duty_pct_to_raw(60));
+        assert_eq!(&f[0x06..0x0E], &[0u8; 8]);
+    }
+
+    #[test]
+    fn led_mirror_patch_and_parse_roundtrip() {
+        let m = patch_led_mirror(&[], "wave", [232, 60, 60], 6, 5);
+        assert_eq!(m.len(), 256);
+        let parsed = led_mode_from_mirror(&m).unwrap();
+        assert_eq!(parsed.mode, "wave");
+        assert_eq!(parsed.rgb, [232, 60, 60]);
+        assert_eq!(parsed.bright, 6);
+        assert_eq!(parsed.speed, 5);
+        assert!(led_mode_from_mirror(&[0u8; 8]).is_none());
+    }
 }
 
