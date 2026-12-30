@@ -231,6 +231,7 @@ fn main() {
             started_at: std::time::Instant::now(),
             last_write_at: None,
             last_settings_save_at: None,
+            last_activity_at: None,
             last_settings_sig: 0,
             led_injected: false,
             last_tick: std::time::Instant::now(),

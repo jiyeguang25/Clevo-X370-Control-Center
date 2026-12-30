@@ -32,6 +32,7 @@ pub struct RuntimeApp {
     pub started_at: std::time::Instant,
     pub last_write_at: Option<Instant>,
     pub last_settings_save_at: Option<Instant>,
+    pub last_activity_at: Option<Instant>,
     pub last_settings_sig: u64,
     pub led_injected: bool,
     pub last_tick: Instant,
@@ -142,6 +143,12 @@ impl RuntimeApp {
 
 impl eframe::App for RuntimeApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !ctx.input(|i| i.events.is_empty()) {
+            self.last_activity_at = Some(Instant::now());
+        }
+        let power_save = self.main_state.lock().unwrap().sys_toggles[3]
+            && self.last_activity_at.map(|t| t.elapsed() >= std::time::Duration::from_secs(30)).unwrap_or(false);
+        let repaint_ms = if power_save { 1000 } else { 400 };
         if self.start_hidden {
             self.start_hidden = false;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -355,6 +362,7 @@ impl eframe::App for RuntimeApp {
             let main_state = self.main_state.clone();
             let last_style = Arc::new(Mutex::new(None::<(i32, bool)>));
             let last_vis = Arc::new(Mutex::new(false));
+            let repaint_ms = if power_save { 1000 } else { 400 };
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
             let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
@@ -400,7 +408,7 @@ impl eframe::App for RuntimeApp {
                         *last_style.lock().unwrap() = Some((op, top));
                         apply_window_style(crate::ui::app::MINI_TITLE, op, top);
                     }
-                    vctx.request_repaint_after(std::time::Duration::from_millis(400));
+                    vctx.request_repaint_after(std::time::Duration::from_millis(repaint_ms));
                 });
         }
         // 关闭按钮：收进托盘开关开启时隐藏主窗，否则立即停采样、还原强冷风扇、退出
@@ -416,7 +424,7 @@ impl eframe::App for RuntimeApp {
                 std::process::exit(0);
             }
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(400));
+        ctx.request_repaint_after(std::time::Duration::from_millis(repaint_ms));
     }
 }
 
