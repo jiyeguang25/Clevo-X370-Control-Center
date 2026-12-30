@@ -299,6 +299,7 @@ impl eframe::App for RuntimeApp {
             let mini_state = self.mini_state.clone();
             let mini_pos = self.mini_pos.clone();
             let mini_open = self.mini_open.clone();
+            let last_style = Arc::new(Mutex::new(None::<(i32, bool)>));
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
             let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
@@ -325,6 +326,9 @@ impl eframe::App for RuntimeApp {
                     let mut st = mini_state.lock().unwrap();
                     let mut audit = Audit::new("runtime-mini", st.layout.size(), vctx.pixels_per_point());
                     let out = paint_mini(vctx, &mut st, &snap, &pal_c, &mut audit);
+                    if out.drag_requested {
+                        vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
                     if out.exit_clicked {
                         *mini_open.lock().unwrap() = false;
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -333,7 +337,11 @@ impl eframe::App for RuntimeApp {
                     }
                     let op = st.opacity_pct;
                     let top = st.topmost;
-                    apply_window_style(crate::ui::app::MINI_TITLE, op, top);
+                    let changed = last_style.lock().unwrap().map(|(o, t)| o != op || t != top).unwrap_or(true);
+                    if changed {
+                        *last_style.lock().unwrap() = Some((op, top));
+                        apply_window_style(crate::ui::app::MINI_TITLE, op, top);
+                    }
                     vctx.request_repaint_after(std::time::Duration::from_millis(250));
                 });
         }

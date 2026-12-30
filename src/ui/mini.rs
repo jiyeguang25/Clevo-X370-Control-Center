@@ -33,7 +33,7 @@ impl Default for MiniState {
     fn default() -> Self {
         Self {
             layout: MiniLayout::Row, opacity_pct: 100, topmost: true,
-            fullscreen_only: false, dark: true, exit: false, 
+            fullscreen_only: false, dark: true, exit: false,
         }
     }
 }
@@ -54,6 +54,7 @@ impl MiniState {
 
 pub struct MiniUiOutcome {
     pub exit_clicked: bool,
+    pub drag_requested: bool,
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -117,8 +118,9 @@ fn fan_name(mode: i32) -> &'static str {
     match mode { 0 => "自动", 1 => "最大", 6 => "自定义", _ => "自动" }
 }
 
-fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect, _out: &mut MiniUiOutcome) {
+fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect, out: &mut MiniUiOutcome) {
     let resp = ui.allocate_rect(r, Sense::click() | Sense::drag());
+    if resp.drag_started() { out.drag_requested = true; }
     resp.clone().on_hover_text("拖动调整小窗位置");
     ui.painter().circle_filled(Pos2::new(r.min.x + 12.0, r.center().y), 4.0, pal.accent_blue);
     let f = font(12.0, false);
@@ -150,7 +152,7 @@ pub fn paint(
     ctx: &egui::Context, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit,
 ) -> MiniUiOutcome {
-    let mut outcome = MiniUiOutcome { exit_clicked: false };
+    let mut outcome = MiniUiOutcome { exit_clicked: false, drag_requested: false };
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(pal.bg))
         .show(ctx, |ui| {
@@ -246,5 +248,6 @@ fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, si
         align, s, f, color);
     audit.push(name, r);
 }
+
 
 
