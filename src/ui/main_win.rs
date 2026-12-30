@@ -199,15 +199,16 @@ pub fn run_stress_parent(args: &[String]) -> i32 {
                         .env("EFRAME_SCREENSHOT_TO", &png)
                         .creation_flags(crate::core::process::CREATE_NO_WINDOW)
                 .env_remove("CLEVOHELPER_CLI_OUT")
-                .status()
-                        .expect("启动子进程失败");
+                .status();
                     let report = std::fs::read_to_string(&rep).ok()
                         .and_then(|t| serde_json::from_str::<AuditReport>(&t).ok());
-                    let ok = status.success() && png.exists() && report.as_ref().map(|r| r.pass).unwrap_or(false);
+                    let exit_code = status.as_ref().ok().and_then(|s| s.code());
+                    let ok = status.map(|s| s.success()).unwrap_or(false)
+                        && png.exists() && report.as_ref().map(|r| r.pass).unwrap_or(false);
                     if !ok {
                         failures += 1;
                         let errs = report.map(|r| r.errors.join("; ")).unwrap_or_else(|| "无报告/截图".into());
-                        crate::cli_println!("FAIL [{}] exit={:?} {}", name, status.code(), errs);
+                        crate::cli_println!("FAIL [{}] exit={:?} {}", name, exit_code, errs);
                     } else {
                         crate::cli_println!("RENDER {}.png  issues=0", name);
                     }
@@ -227,7 +228,8 @@ pub fn run_stress_one(args: &[String]) -> i32 {
     let theme = arg(args, "--theme").unwrap_or_else(|| "dark".into());
     let tab: usize = arg(args, "--tab").unwrap_or_else(|| "0".into()).parse().unwrap_or(0);
     let seg: usize = arg(args, "--seg").unwrap_or_else(|| "0".into()).parse().unwrap_or(0);
-    let scale: f32 = arg(args, "--scale").unwrap_or_else(|| "100".into()).parse::<f32>().unwrap_or(100.0) / 100.0;
+    let scale: f32 = (arg(args, "--scale").unwrap_or_else(|| "100".into())
+        .parse::<f32>().unwrap_or(100.0) / 100.0).clamp(0.5, 3.0);
     let report_path = arg(args, "--report").map(std::path::PathBuf::from);
     let dark = theme != "light";
     let pal = if dark { Palette::dark() } else { Palette::light() };

@@ -28,7 +28,8 @@ pub fn cmd4(dchu: &Dchu, sub: u8, params: &[u8]) -> Result<Vec<u8>, String> {
 
 pub fn fan_raw_to_rpm(raw: u16) -> i32 {
     if raw == 0 { return 0; }
-    (60.0 / (raw as f64 * 5.565217391304348E-05) * 2.0).round() as i32
+    let rpm = (60.0 / (raw as f64 * 5.565217391304348E-05) * 2.0).round() as i32;
+    rpm.min(30000) // 异常原始字节不产生百万 RPM 假读数
 }
 
 pub fn duty_pct_to_raw(pct: i32) -> u8 {
@@ -258,6 +259,7 @@ mod tests {
         assert!(fan_slope(40, 28, 60, 45) > 0);
         assert_eq!(fan_raw_to_rpm(0), 0);
         assert!(fan_raw_to_rpm(100) > fan_raw_to_rpm(200));
+        assert_eq!(fan_raw_to_rpm(1), 30000);
     }
 
     #[test]

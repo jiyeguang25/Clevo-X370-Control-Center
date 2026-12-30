@@ -12,7 +12,7 @@ use crate::ui::theme::{configure_fonts, Palette};
 
 pub fn stress_snapshot() -> TelemetrySnapshot {
     let mut s = TelemetrySnapshot::stress();
-    s.err = Some(r"C:\Users\yeguang\AppData\Local\ClevoHelper\logs\InsydeDCHU-AcpiBridge-DSM-CLV0001-2026-12-29-diagnostics-verbose-export.log".into());
+    s.err = Some(r"C:\Users\[REDACTED-USER]\AppData\Local\ClevoHelper\logs\InsydeDCHU-AcpiBridge-DSM-CLV0001-diagnostics.log".into());
     s
 }
 
@@ -47,15 +47,16 @@ pub fn run_parent(args: &[String]) -> i32 {
                     .env("EFRAME_SCREENSHOT_TO", &png)
                     .creation_flags(crate::core::process::CREATE_NO_WINDOW)
                 .env_remove("CLEVOHELPER_CLI_OUT")
-                .status()
-                    .expect("启动 stress 子进程失败");
+                .status();
                 let rep = std::fs::read_to_string(&report).ok()
                     .and_then(|t| serde_json::from_str::<AuditReport>(&t).ok());
-                let ok = status.success() && png.exists() && rep.as_ref().map(|r| r.pass).unwrap_or(false);
+                let exit_code = status.as_ref().ok().and_then(|s| s.code());
+                let ok = status.map(|s| s.success()).unwrap_or(false)
+                    && png.exists() && rep.as_ref().map(|r| r.pass).unwrap_or(false);
                 if !ok {
                     failures += 1;
                     let errs = rep.map(|r| r.errors.join("; ")).unwrap_or_else(|| "无审计报告/截图".into());
-                    crate::cli_println!("FAIL [{}] exit={:?} png={} {}", name, status.code(), png.exists(), errs);
+                    crate::cli_println!("FAIL [{}] exit={:?} png={} {}", name, exit_code, png.exists(), errs);
                 } else {
                     crate::cli_println!("RENDER {}.png  issues=0", name);
                 }
@@ -76,7 +77,8 @@ pub fn run_one(args: &[String]) -> i32 {
         Some("column") => MiniLayout::Column,
         _ => MiniLayout::Row,
     };
-    let scale: f32 = arg_value(args, "--scale").unwrap_or_else(|| "100".into()).parse::<f32>().unwrap_or(100.0) / 100.0;
+    let scale: f32 = (arg_value(args, "--scale").unwrap_or_else(|| "100".into())
+        .parse::<f32>().unwrap_or(100.0) / 100.0).clamp(0.5, 3.0);
     let report_path = arg_value(args, "--report").map(PathBuf::from);
     let name = format!("mini-{}-{}-{}", theme, if layout == MiniLayout::Row { "row" } else { "column" }, (scale * 100.0) as u32);
     let logical = layout.size();

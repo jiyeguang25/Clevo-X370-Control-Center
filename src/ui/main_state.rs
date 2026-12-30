@@ -127,7 +127,7 @@ impl MainState {
         crate::core::settings::LedConfig {
             mode: ["off", "static", "wave", "breath", "cycle"][self.led_mode.clamp(0, 4) as usize].into(),
             color: self.led_swatch,
-            rainbow: self.led_swatch < 0,
+            rainbow: self.led_swatch == -1,
             use_custom: self.led_swatch == -2,
             r: self.led_rgb[0], g: self.led_rgb[1], b: self.led_rgb[2],
             bright: self.led_bright, speed: self.led_speed,
@@ -320,6 +320,21 @@ mod tests {
         assert!(st.status_log[0].starts_with('['));
         assert!(st.status_log[0].contains("事件 19"));
         assert_eq!(st.status_text, "事件 19");
+    }
+
+    #[test]
+    fn custom_led_color_roundtrips_without_becoming_rainbow() {
+        let mut st = MainState::default();
+        st.led_swatch = -2;
+        st.led_rgb = [232, 60, 60];
+        let cfg = st.led_config();
+        assert!(!cfg.rainbow);
+        assert!(cfg.use_custom);
+        assert_eq!(cfg.color, -2);
+        let mut restored = MainState::default();
+        restored.apply_led_config(&cfg);
+        assert_eq!(restored.led_swatch, -2);
+        assert_eq!(restored.led_rgb, [232, 60, 60]);
     }
 
     #[test]

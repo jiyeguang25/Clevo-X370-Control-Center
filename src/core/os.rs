@@ -75,6 +75,7 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
         fn GlobalAlloc(uFlags: u32, dwBytes: usize) -> *mut c_void;
         fn GlobalLock(hMem: *mut c_void) -> *mut c_void;
         fn GlobalUnlock(hMem: *mut c_void) -> i32;
+        fn GlobalFree(hMem: *mut c_void) -> *mut c_void;
     }
     let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
@@ -83,10 +84,15 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
         let h = GlobalAlloc(0x0002, wide.len() * 2);
         if h.is_null() { CloseClipboard(); return Err("分配剪贴板内存失败".into()); }
         let p = GlobalLock(h) as *mut u16;
-        if p.is_null() { CloseClipboard(); return Err("锁定剪贴板内存失败".into()); }
+        if p.is_null() {
+            GlobalFree(h);
+            CloseClipboard();
+            return Err("锁定剪贴板内存失败".into());
+        }
         std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
         GlobalUnlock(h);
         let ok = !SetClipboardData(13, h).is_null();
+        if !ok { GlobalFree(h); } // 成功时系统接管 h，失败时自行释放
         CloseClipboard();
         if ok { Ok(()) } else { Err("写入剪贴板失败".into()) }
     }

@@ -206,8 +206,8 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
         center.y - s * radius * (h.to_radians()).sin());
     c.circle(marker, 5.0, Color32::from_rgb(rr, gg, bb), Some(Color32::WHITE));
 
-    if c.ui.interact(disc_rect, c.ui.id().with("rgb.hsv.disc"), Sense::click() | Sense::drag()).dragged_by(egui::PointerButton::Primary) ||
-       c.ui.interact(disc_rect, c.ui.id().with("rgb.hsv.disc2"), Sense::click()).clicked() {
+    let disc_resp = c.ui.interact(disc_rect, c.ui.id().with("rgb.hsv.disc"), Sense::click() | Sense::drag());
+    if disc_resp.dragged_by(egui::PointerButton::Primary) || disc_resp.clicked() {
         if let Some(pos) = c.ui.input(|i| i.pointer.interact_pos()) {
             let dx = pos.x - center.x;
             let dy = pos.y - center.y;

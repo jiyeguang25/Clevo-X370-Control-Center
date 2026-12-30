@@ -310,7 +310,7 @@ fn execute(
             // 切自定义风扇模式并校验（v6.1：不镜像 page 4 曲线表）
             if !protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 6, 4, 5).unwrap_or(false) {
                 let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 0, 4, 5);
-                return mk(false, "切换自定义风扇模式失败，已交回 EC Auto".into());
+                return mk(false, "切换自定义风扇模式失败，已尝试交回 EC Auto（如未恢复请手动切回自动）".into());
             }
             std::thread::sleep(Duration::from_millis(450));
             let b13 = dchu.get_buffer(13, 256);
@@ -323,7 +323,7 @@ fn execute(
                 && b13[21] == cmd.frame[5];
             if !ok {
                 let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 0, 4, 5);
-                return mk(false, "曲线写回读回不一致，已自动交回 EC Auto".into());
+                return mk(false, "曲线写回读回不一致，已尝试交回 EC Auto（如未恢复请手动切回自动）".into());
             }
             mk(true, format!("曲线「{}」写入并读回一致（节点2 {}°C/{}%，节点3 {}°C/{}%）",
                 cmd.label, cmd.frame[2], (cmd.frame[3] as f64 * 100.0 / 255.0).round(),

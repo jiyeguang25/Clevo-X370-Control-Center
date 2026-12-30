@@ -172,9 +172,13 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         10.5, p.muted, false, Align2::RIGHT_CENTER);
     c.text("sys.metric.log", RX + 14.0, 306, 200, 20,
         &format!("日志 {} KB", st.log_kb), 10.5, p.muted, false, Align2::LEFT_CENTER);
+    let log_path = std::env::var_os("LOCALAPPDATA")
+        .map(|p| std::path::PathBuf::from(p).join(r"ClevoHelper\artifacts\monitor-debug.log"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| r"C:\Users\[REDACTED-USER]\AppData\Local\ClevoHelper\artifacts\monitor-debug.log".into());
     c.text_tip("sys.metric.path", RX + 220.0, 306, RW - 234.0, 20,
         "日志路径 …\\artifacts\\monitor-debug.log", 10.0, p.muted, false, Align2::RIGHT_CENTER,
-        r"C:\Users\yeguang\AppData\Local\ClevoHelper\artifacts\monitor-debug.log");
+        &log_path);
 
     // 右下：极夜光名片
     c.panel(RX, 340.0, RW, 244.0, None);

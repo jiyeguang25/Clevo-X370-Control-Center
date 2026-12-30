@@ -31,15 +31,14 @@ unsafe extern "system" {
 const EMBEDDED_DCHU: &[u8] = include_bytes!("../src/lib/InsydeDCHU.dll");
 
 fn find_dchu_dll() -> Option<PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty())?;
+    let dir = PathBuf::from(local).join("ClevoHelper/lib");
     let candidates = [
         PathBuf::from("InsydeDCHU.dll"),
-        PathBuf::from(r"C:\Users\yeguang\DSH\ClevoHelper\src\lib\InsydeDCHU.dll"),
-        PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default())
-            .join("ClevoHelper/lib/InsydeDCHU.dll"),
+        dir.join("InsydeDCHU.dll"),
     ];
     if let Some(p) = candidates.iter().find(|p| p.exists()) { return Some(p.clone()); }
     // 单文件 EXE 首次运行：释放内嵌 DLL 到用户目录
-    let dir = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("ClevoHelper/lib");
     let target = dir.join("InsydeDCHU.dll");
     if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&target, EMBEDDED_DCHU).is_ok() {
         return Some(target);
@@ -68,6 +67,10 @@ fn main() {
     crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, mask_serial(&guard.serial));
     crate::cli_println!("GUARD reason={}", core::os::redact_text(&guard.reason, &guard.serial));
 
+    if args.iter().any(|a| a == "--guard") {
+        crate::cli_println!("GUARD-CHECK {}", if guard.allowed { "PASS" } else { "BLOCKED" });
+        std::process::exit(if guard.allowed { 0 } else { 1 });
+    }
     if args.iter().any(|a| a == "--mock-stress-main-one") {
         std::process::exit(ui::main_win::run_stress_one(&args));
     }
@@ -270,7 +273,7 @@ fn main() {
         }));
     }
     *stop.lock().unwrap() = true;
-    crate::cli_println!("用法: clevohelper [--self-test --readonly] [--probe] [--dump-snapshot] [--guard] [--smoke] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only]");
+    crate::cli_println!("用法: clevohelper [--self-test --readonly] [--probe] [--dump-snapshot] [--guard] [--smoke] [--functional-test --apply] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only] [(--tray)]");
 }
 
 fn check(name: &str, ok: bool) -> i32 {
