@@ -38,14 +38,17 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     c.chip("main.version", 160.0, 16, 42, 20, "v2.0", true, Some(p.accent), Some(p.accent_text));
     c.text_tip("main.model", 212.0, 12, 140, 28, "X17 Pro Max", 12.0, p.muted, false,
         Align2::LEFT_CENTER, "COLORFUL X17 Pro Max · Clevo X370SN · BIOS 1.07.10TCOLO");
-    c.circle(Pos2::new(742.0, 26.0), 3.0, p.accent_blue, None);
+    let ec_bad = snap.err.is_some();
+    c.circle(Pos2::new(742.0, 26.0), 3.0, if ec_bad { p.accent_orange } else { p.accent_blue }, None);
     c.text_tip("main.head.cpu", 752.0, 12, 62, 28,
         &snap.cpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()),
-        11.0, p.accent_blue, true, Align2::LEFT_CENTER, "CPU 温度（蓝色圆点）；EC 传感器异常时显示 --°");
-    c.circle(Pos2::new(826.0, 26.0), 3.0, p.accent_green, None);
+        11.0, if ec_bad { p.accent_orange } else { p.accent_blue }, true, Align2::LEFT_CENTER,
+        "CPU 温度（蓝色圆点）；EC 异常或传感器失效时显示 --° 并转橙色");
+    c.circle(Pos2::new(826.0, 26.0), 3.0, if ec_bad { p.accent_orange } else { p.accent_green }, None);
     c.text_tip("main.head.gpu", 836.0, 12, 62, 28,
         &snap.gpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()),
-        11.0, p.accent_green, true, Align2::LEFT_CENTER, "GPU 温度（绿色圆点）；EC 传感器异常时显示 --°");
+        11.0, if ec_bad { p.accent_orange } else { p.accent_green }, true, Align2::LEFT_CENTER,
+        "GPU 温度（绿色圆点）；EC 异常或传感器失效时显示 --° 并转橙色");
     if c.chip("main.min", 916.0, 14, 22, 22, "−", false, None, None) {
         c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }

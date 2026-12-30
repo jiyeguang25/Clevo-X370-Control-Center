@@ -388,23 +388,25 @@ impl eframe::App for RuntimeApp {
             let main_state = self.main_state.clone();
             let last_style = Arc::new(Mutex::new(None::<(i32, bool)>));
             let last_vis = Arc::new(Mutex::new(false));
+            let cached_builder = Arc::new(Mutex::new(None::<egui::ViewportBuilder>));
             let repaint_ms = if power_save { 1000 } else { 400 };
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
             let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
-            let mut builder = egui::ViewportBuilder::default()
-                .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
-                .with_title(crate::ui::app::MINI_TITLE)
-                .with_inner_size(layout.size())
-                .with_resizable(false)
-                .with_decorations(false)
-                .with_transparent(true);
-            if let Some(pos) = *mini_pos.lock().unwrap() {
-                builder = builder.with_position(pos);
-            }
-            if self.mini_state.lock().unwrap().topmost {
-                builder = builder.with_always_on_top();
-            }
+            let builder = cached_builder.lock().unwrap().clone();
+            let builder = builder.unwrap_or_else(|| {
+                let mut b = egui::ViewportBuilder::default()
+                    .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
+                    .with_title(crate::ui::app::MINI_TITLE)
+                    .with_inner_size(layout.size())
+                    .with_resizable(false)
+                    .with_decorations(false)
+                    .with_transparent(true);
+                if let Some(pos) = *mini_pos.lock().unwrap() { b = b.with_position(pos); }
+                if self.mini_state.lock().unwrap().topmost { b = b.with_always_on_top(); }
+                *cached_builder.lock().unwrap() = Some(b.clone());
+                b
+            });
             ctx.show_viewport_deferred(ViewportId::from_hash_of("clevo-mini"), builder,
                 move |vctx, _class| {
                     pal_c.apply(vctx);
@@ -421,6 +423,7 @@ impl eframe::App for RuntimeApp {
                     // 「仅全屏」：仅前景全屏游戏时显示小窗；退出点击强制隐藏
                     let want_vis = if out.exit_clicked {
                         *mini_open.lock().unwrap() = false;
+                        *cached_builder.lock().unwrap() = None;
                         main_state.lock().unwrap().sys_toggles[2] = false;
                         false
                     } else if st.fullscreen_only {

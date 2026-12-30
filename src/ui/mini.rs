@@ -120,15 +120,21 @@ fn fan_name(mode: i32) -> &'static str {
     match mode { 0 => "自动", 1 => "最大", 6 => "自定义", _ => "自动" }
 }
 
-fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect, out: &mut MiniUiOutcome) {
+fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect,
+             snap: &TelemetrySnapshot, out: &mut MiniUiOutcome) {
     let resp = ui.allocate_rect(r, Sense::click() | Sense::drag());
     if resp.drag_started() { out.drag_requested = true; }
-    resp.clone().on_hover_text("拖动调整小窗位置（位置自动保存）");
+    let degraded = !snap.pdh_ok || !snap.nvml_ok || snap.err.is_some();
+    resp.clone().on_hover_text(if degraded {
+        "拖动调整小窗位置（位置自动保存）· 遥测源降级，缺失项显示 --"
+    } else { "拖动调整小窗位置（位置自动保存）" });
     if resp.dragged() {
         ui.painter().rect_filled(r, 8.0, pal.accent_soft);
     }
     ui.painter().circle_filled(Pos2::new(r.min.x + 12.0, r.center().y), 4.0,
-        if resp.dragged() { pal.accent } else { pal.accent_blue });
+        if resp.dragged() { pal.accent }
+        else if degraded { pal.accent_orange }
+        else { pal.accent_blue });
     let f = font(12.0, false);
     audit.check_text("mini.title", "ClevoHelper · 性能监控", f.clone(), r.width() - 24.0, ui.ctx());
     ui.painter().text(Pos2::new(r.min.x + 22.0, r.center().y), Align2::LEFT_CENTER,
@@ -172,7 +178,7 @@ fn paint_row(
     ui: &mut egui::Ui, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
-    title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), out);
+    title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), snap, out);
     if draw_button(ui, audit, pal, "mini.vert", rect(246.0, 8.0, 44.0, 24.0), "竖排", false,
         "切换为竖排布局（自动保存）") { state.toggle_layout(); }
     if draw_button(ui, audit, pal, "mini.top", rect(300.0, 8.0, 44.0, 24.0), "置顶", state.topmost,
@@ -217,7 +223,7 @@ fn paint_column(
     ui: &mut egui::Ui, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
-    title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), out);
+    title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), snap, out);
     if draw_button(ui, audit, pal, "mini.close", rect(250.0, 8.0, 42.0, 24.0), "×", false,
         "关闭监控小窗，可双击托盘图标或菜单重新唤出") { out.exit_clicked = true; }
     if draw_button(ui, audit, pal, "mini.horiz", rect(8.0, 38.0, 64.0, 24.0), "横排", false,

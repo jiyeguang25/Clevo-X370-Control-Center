@@ -58,6 +58,7 @@ impl Worker {
         let handle = std::thread::spawn(move || {
             let mut boost_deadline: Option<Instant> = None;
             let mut saved_fan_mode: i32 = 0;
+            let mut fail_streak = 0u32;
             let start_state = StartState {
                 power_mode: dchu_c.read_app_settings(1, 1, 1).first().copied().unwrap_or(2) as i32,
                 fan_mode: dchu_c.read_app_settings(4, 5, 1).first().copied().unwrap_or(0) as i32,
@@ -84,7 +85,11 @@ impl Worker {
                     Err(crossbeam_channel::RecvTimeoutError::Timeout) => continue,
                     Err(_) => break,
                 };
-                let res = execute(&dchu_c, &cmd, &boost_c, &mut boost_deadline, &mut saved_fan_mode, start_state);
+                let mut res = execute(&dchu_c, &cmd, &boost_c, &mut boost_deadline, &mut saved_fan_mode, start_state);
+                fail_streak = if res.ok { 0 } else { (fail_streak + 1).min(u32::MAX) };
+                if fail_streak >= 3 {
+                    res.message.push_str(&format!("（连续失败 {} 次，请检查驱动/权限）", fail_streak));
+                }
                 *last_c.lock().unwrap() = Some(res);
             }
             // 退出兜底：若强冷仍激活，还原风扇模式并如实回填最后写入结果
@@ -115,6 +120,22 @@ fn settings_dir() -> std::path::PathBuf {
     super::settings::settings_path().parent()
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
+/// 原子替换配置：先写临时文件，失败时从备份恢复，避免半写损坏 settings.json
+fn atomic_write_config(dst: &std::path::Path, tmp: &std::path::Path, backup: &std::path::Path, data: &str) -> Result<(), String> {
+    std::fs::write(tmp, data).map_err(|e| format!("写入临时配置失败：{}", e))?;
+    let had_backup = std::fs::copy(dst, backup).is_ok();
+    if let Err(e) = std::fs::remove_file(dst) {
+        let _ = std::fs::remove_file(tmp);
+        return Err(format!("替换旧配置失败：{}", e));
+    }
+    if let Err(e) = std::fs::rename(tmp, dst) {
+        if had_backup { let _ = std::fs::copy(backup, dst); }
+        let _ = std::fs::remove_file(tmp);
+        return Err(format!("原子替换配置失败：{}", e));
+    }
+    Ok(())
 }
 
 /// 导入配置强类型校验：剥离导出元数据，按 Settings 默认值补齐并规范为 PascalCase
@@ -206,6 +227,21 @@ mod tests {
         assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f.clone())).is_err());
         f[4] = 120;
         assert!(validate_cmd(&cmd(WriteKind::Curve, 0, f)).is_err());
+    }
+
+    #[test]
+    fn atomic_write_config_replaces_and_backs_up() {
+        let dir = std::env::temp_dir().join(format!("clevo-atomic-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let dst = dir.join("settings.json");
+        let tmp = dir.join("settings.json.tmp");
+        let bak = dir.join("settings.json.bak");
+        std::fs::write(&dst, "OLD").unwrap();
+        super::atomic_write_config(&dst, &tmp, &bak, "NEW").unwrap();
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "NEW");
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), "OLD");
+        assert!(!tmp.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -419,10 +455,8 @@ fn execute(
             match std::fs::read(&src) {
                 Ok(data) => match canonicalize_import(&data) {
                     Ok(canonical) => {
-                        if let Ok(old) = std::fs::read(&dst) {
-                            let _ = std::fs::write(dir.join("settings.json.bak"), old);
-                        }
-                        match std::fs::write(&dst, canonical) {
+                        match atomic_write_config(&dst, &dir.join("settings.json.tmp"),
+                            &dir.join("settings.json.bak"), &canonical) {
                             Ok(_) => mk(true, "配置已强类型校验并规范化导入（原配置已备份 .bak），重启面板后生效".into()),
                             Err(e) => mk(false, format!("写入配置失败：{}", e)),
                         }

@@ -11,6 +11,18 @@ pub struct WatcherEngine {
     last_fired: std::collections::HashMap<String, Instant>,
 }
 
+/// 规则合法性：条件/阈值范围/动作均需在白名单内
+fn valid_rule(when: &str, threshold: f64, action: &str) -> bool {
+    let threshold_ok = match when {
+        "cpu_temp>" | "cpu_temp<" => (0.0..=125.0).contains(&threshold),
+        "cpu_watts>" => (0.0..=500.0).contains(&threshold),
+        "battery<" => (0.0..=100.0).contains(&threshold),
+        _ => false,
+    };
+    let action_ok = matches!(action, "boost" | "power-saver" | "performance");
+    threshold_ok && action_ok && threshold.is_finite()
+}
+
 impl WatcherEngine {
     pub fn new(tx: Sender<WriteCommand>) -> Self {
         Self { tx, last_fired: std::collections::HashMap::new() }
@@ -26,6 +38,7 @@ impl WatcherEngine {
             let Some(when) = rule.get("when").and_then(|v| v.as_str()) else { continue };
             let Some(threshold) = rule.get("value").and_then(|v| v.as_f64()) else { continue };
             let Some(action) = rule.get("action").and_then(|v| v.as_str()) else { continue };
+            if !valid_rule(when, threshold, action) { continue; }
             let actual = match when {
                 "cpu_temp>" => snap.cpu_temp.unwrap_or(0.0),
                 "cpu_temp<" => -snap.cpu_temp.unwrap_or(0.0),
@@ -70,6 +83,16 @@ mod tests {
         let mut s = TelemetrySnapshot::empty();
         s.cpu_temp = Some(v);
         s
+    }
+
+    #[test]
+    fn rule_whitelist_rejects_bad_thresholds() {
+        assert!(super::valid_rule("cpu_temp>", 92.0, "boost"));
+        assert!(super::valid_rule("battery<", 20.0, "power-saver"));
+        assert!(!super::valid_rule("cpu_temp>", 999.0, "boost"));
+        assert!(!super::valid_rule("battery<", -5.0, "boost"));
+        assert!(!super::valid_rule("cpu_temp>", 92.0, "reboot"));
+        assert!(!super::valid_rule("cpu_temp>", f64::NAN, "boost"));
     }
 
     #[test]

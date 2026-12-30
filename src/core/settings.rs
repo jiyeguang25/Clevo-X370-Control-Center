@@ -232,6 +232,15 @@ mod tests {
     }
 
     #[test]
+    fn canonical_json_has_no_case_duplicate_keys() {
+        let s = Settings::default();
+        let txt = s.to_canonical_string().unwrap();
+        let val: serde_json::Value = serde_json::from_str(&txt).unwrap();
+        assert!(!super::has_case_duplicate_keys(&val));
+        assert!(txt.contains("\"Theme\": \"dark\""));
+    }
+
+    #[test]
     fn settings_path_uses_localappdata_or_relative_fallback() {
         let p = super::settings_path();
         assert!(p.file_name().map(|n| n == "settings.json").unwrap_or(false));

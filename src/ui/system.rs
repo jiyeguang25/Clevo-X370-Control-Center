@@ -136,10 +136,13 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
                 match i {
                     0 => {
                         let info = format!(
-                            "diag-pack | 电源={} 风扇={} 充电={}%→{}% 主题={} 小窗={} 自动规则={} 空闲省电={} 托盘速览={}",
+                            "diag-pack | 电源={} 风扇={} 充电={}%→{}% 主题={} 小窗={} 自动规则={} 空闲省电={} 托盘速览={} PDH={} NVML={} 健康={:.1}%",
                             st.power_mode, st.fan_mode, st.charge_start, st.charge_stop,
                             if st.dark { "dark" } else { "light" },
-                            st.sys_toggles[2], st.sys_toggles[8], st.sys_toggles[3], st.sys_toggles[5]
+                            st.sys_toggles[2], st.sys_toggles[8], st.sys_toggles[3], st.sys_toggles[5],
+                            if snap.pdh_ok { "ok" } else { "missing" },
+                            if snap.nvml_ok { "ok" } else { "missing" },
+                            if snap.health_pct > 0.0 { snap.health_pct } else { 0.0 }
                         );
                         enqueue(None, WriteKind::Diagnostic, 0, vec![], &info);
                         st.log("诊断包导出已提交（含状态摘要，序列号/邮箱/路径全脱敏）");
