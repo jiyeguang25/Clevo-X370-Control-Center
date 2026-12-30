@@ -125,9 +125,24 @@ pub fn ellipsis_middle(s: &str, max_chars: usize) -> String {
     out
 }
 
+/// WCAG 相对亮度与对比度（用于主题可读性回归）
+fn luminance(c: Color32) -> f32 {
+    let lin = |v: u8| -> f32 {
+        let s = v as f32 / 255.0;
+        if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+}
+
+pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+    let (l1, l2) = (luminance(a), luminance(b));
+    let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ellipsis_middle, from_hex, Palette};
+    use super::{contrast_ratio, ellipsis_middle, from_hex, Palette};
 
     #[test]
     fn ellipsis_respects_max_chars() {
@@ -141,6 +156,16 @@ mod tests {
     fn palettes_have_distinct_backgrounds() {
         assert_ne!(Palette::dark().bg, Palette::light().bg);
         assert_eq!(from_hex(0xFF8040), egui::Color32::from_rgb(0xFF, 0x80, 0x40));
+    }
+
+    #[test]
+    fn primary_text_meets_wcag_aa_contrast() {
+        for pal in [Palette::dark(), Palette::light()] {
+            assert!(contrast_ratio(pal.text, pal.bg) >= 4.5, "主文字对比度不足");
+            assert!(contrast_ratio(pal.text, pal.card) >= 4.5, "卡片文字对比度不足");
+            assert!(contrast_ratio(pal.muted, pal.card) >= 3.0, "次级文字对比度不足");
+            assert!(contrast_ratio(pal.accent, pal.card) >= 3.0, "强调色对比度不足");
+        }
     }
 }
 

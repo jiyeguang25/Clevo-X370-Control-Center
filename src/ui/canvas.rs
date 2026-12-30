@@ -115,7 +115,8 @@ impl<'a> Canvas<'a> {
     pub fn bar(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, ratio: f32, color: Color32) -> Rect {
         let (r, w, h) = (self.r(x, y, w, h), w.n(), h.n());
         self.ui.painter().rect_filled(r, h * 0.5, self.pal.card_alt);
-        let fw = w * ratio.clamp(0.0, 1.0);
+        let ratio = if ratio.is_finite() { ratio.clamp(0.0, 1.0) } else { 0.0 };
+        let fw = w * ratio;
         if fw > 1.0 {
             self.ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(fw, h)), h * 0.5, color);
         }
@@ -143,7 +144,8 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn circle(&mut self, c: Pos2, radius: f32, fill: Color32, stroke: Option<Color32>) {
-        let r = radius.max(1.0) as usize;
+        let radius = if radius.is_finite() { radius.max(1.0) } else { 1.0 };
+        let r = radius as usize;
         if let Some(s) = stroke {
             let ro = radius + 1.0;
             let ro_rect = self.r(c.x - ro, c.y - ro, ro * 2.0, ro * 2.0);

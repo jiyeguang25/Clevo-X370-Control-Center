@@ -221,6 +221,7 @@ fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot,
     c.ui.painter().rect_filled(c.r(knob - 4.0, y + 246.0, 8.0, 17.0), 2.0, p.accent_text);
     let hit = c.r(sx, y + 243.0, sw, 24.0);
     let drag = c.ui.interact(hit, c.ui.id().with("dash.bright.slider"), Sense::drag());
+    drag.clone().on_hover_text("拖动调整屏幕亮度，松手后写入并读回校验（dxva2 / WMI 回退）");
     if drag.dragged() {
         if let Some(mx) = c.ui.input(|i| i.pointer.interact_pos()).map(|pt| pt.x) {
             st.brightness = (((mx - sx) / sw) * 100.0).clamp(0.0, 100.0) as i32;
@@ -239,9 +240,16 @@ fn segment_tabs(c: &mut Canvas, st: &mut MainState) {
     let x = BOT_RIGHT_X + 12.0;
     let y = BOT_Y + 10.0;
     for (i, (id, label)) in ["dash.seg.0", "dash.seg.1"].iter().zip(["风扇曲线", "显卡模式"].iter()).enumerate() {
-        if c.chip(id, x + i as f32 * 120.0, y, 108.0, 30.0, label, st.dash_seg == i, None, None) {
+        let r = c.r(x + i as f32 * 120.0, y, 108.0, 30.0);
+        if c.chip(id, r.min.x, r.min.y, 108.0, 30.0, label, st.dash_seg == i, None, None) {
             st.dash_seg = i;
         }
+        c.ui.interact(r, c.ui.id().with(format!("{}.tip", id)), egui::Sense::hover())
+            .on_hover_text(if i == 0 {
+                "查看并编辑 EC 真实 4 节点风扇曲线（仅节点 2/3 可调）"
+            } else {
+                "暂存 pre-boot 显卡模式（需重启生效，不会自动重启）"
+            });
     }
 }
 

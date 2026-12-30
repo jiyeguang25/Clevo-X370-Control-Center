@@ -39,11 +39,13 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     c.text_tip("main.model", 212.0, 12, 140, 28, "X17 Pro Max", 12.0, p.muted, false,
         Align2::LEFT_CENTER, "COLORFUL X17 Pro Max · Clevo X370SN · BIOS 1.07.10TCOLO");
     c.circle(Pos2::new(742.0, 26.0), 3.0, p.accent_blue, None);
-    c.text("main.head.cpu", 752.0, 12, 62, 28,
-        &snap.cpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()), 11.0, p.accent_blue, true, Align2::LEFT_CENTER);
+    c.text_tip("main.head.cpu", 752.0, 12, 62, 28,
+        &snap.cpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()),
+        11.0, p.accent_blue, true, Align2::LEFT_CENTER, "CPU 温度（蓝色圆点）；EC 传感器异常时显示 --°");
     c.circle(Pos2::new(826.0, 26.0), 3.0, p.accent_green, None);
-    c.text("main.head.gpu", 836.0, 12, 62, 28,
-        &snap.gpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()), 11.0, p.accent_green, true, Align2::LEFT_CENTER);
+    c.text_tip("main.head.gpu", 836.0, 12, 62, 28,
+        &snap.gpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()),
+        11.0, p.accent_green, true, Align2::LEFT_CENTER, "GPU 温度（绿色圆点）；EC 传感器异常时显示 --°");
     if c.chip("main.min", 916.0, 14, 22, 22, "−", false, None, None) {
         c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
@@ -131,6 +133,21 @@ pub fn configure_main_ctx(ctx: &egui::Context, settings: &Settings) {
 }
 
 /// Phase 3 极值验证：3 页 × 3 分段 × 深浅主题 × 100/125/150% DPI
+#[cfg(test)]
+mod tests {
+    use crate::ui::dash::{BOT_LEFT_W, BOT_LEFT_X, BOT_RIGHT_X, BOT_RIGHT_W, LEFT_W, LEFT_X, RIGHT_W, RIGHT_X};
+
+    #[test]
+    fn global_grid_constants_stay_consistent() {
+        assert_eq!(LEFT_X, BOT_LEFT_X);
+        assert_eq!(LEFT_X + LEFT_W + 12.0, RIGHT_X);
+        assert_eq!(BOT_LEFT_X + BOT_LEFT_W + 12.0, BOT_RIGHT_X);
+        assert_eq!(LEFT_X + LEFT_W, BOT_LEFT_X + BOT_LEFT_W);
+        assert_eq!(RIGHT_X + RIGHT_W, BOT_RIGHT_X + BOT_RIGHT_W);
+        assert_eq!(LEFT_X + LEFT_W + 12.0 + RIGHT_W, 964.0);
+    }
+}
+
 pub fn run_stress_parent(args: &[String]) -> i32 {
     let out = args.iter().position(|a| a == "--out")
         .and_then(|i| args.get(i + 1)).map(std::path::PathBuf::from)
