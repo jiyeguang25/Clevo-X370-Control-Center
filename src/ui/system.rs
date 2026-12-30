@@ -42,6 +42,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.chip(&format!("sys.start.{}", v), LX + 108.0 + i as f32 * 42.0, 219, 36, 24,
             &v.to_string(), st.charge_start == *v, None, None) {
             st.charge_start = *v;
+            st.charge_mode = 2;
             st.log(format!("充电窗口开始：{}%", v)); enqueue(None, WriteKind::FlexiCharger, 1, vec![st.charge_start as u8, st.charge_stop as u8], "charge-start");
         }
     }
@@ -52,6 +53,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.chip(&format!("sys.stop.{}", v), LX + 156.0 + i as f32 * 42.0, 265, 36, 24,
             &v.to_string(), st.charge_stop == *v, None, None) {
             st.charge_stop = *v;
+            st.charge_mode = 2;
             st.log(format!("充电窗口停止：{}%", v)); enqueue(None, WriteKind::FlexiCharger, 1, vec![st.charge_start as u8, st.charge_stop as u8], "charge-stop");
         }
     }

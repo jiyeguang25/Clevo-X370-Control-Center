@@ -137,7 +137,10 @@ impl MainState {
         self.brightness = snap.brightness.unwrap_or(self.brightness);
         self.charge_start = snap.charger_start.clamp(40, 95);
         self.charge_stop = snap.charger_stop.clamp(60, 100);
-        self.charge_mode = if snap.charger_enabled { 1 } else { 0 };
+        // 自定义模式由用户点击保持，不被秒级快照覆盖回「推荐」
+        if self.charge_mode != 2 {
+            self.charge_mode = if snap.charger_enabled { 1 } else { 0 };
+        }
         self.trip_charge = snap.charger_enabled && snap.charger_stop >= 100;
         self.dev_toggles[0] = snap.touchpad_on.unwrap_or(self.dev_toggles[0]);
         self.dev_toggles[1] = snap.win_key;
