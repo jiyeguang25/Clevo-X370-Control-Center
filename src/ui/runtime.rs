@@ -33,6 +33,7 @@ pub struct RuntimeApp {
     pub last_write_at: Option<Instant>,
     pub last_settings_save_at: Option<Instant>,
     pub last_activity_at: Option<Instant>,
+    pub last_on_ac: Option<bool>,
     pub last_settings_sig: u64,
     pub led_injected: bool,
     pub last_tick: Instant,
@@ -213,6 +214,17 @@ impl eframe::App for RuntimeApp {
             let mut st = self.main_state.lock().unwrap();
             for msg in fired { st.log(msg); }
             st.sync_from_snapshot(&snap);
+            let prev_ac = self.last_on_ac;
+            self.last_on_ac = Some(snap.on_ac);
+            if st.auto_switch && prev_ac.map(|p| p != snap.on_ac).unwrap_or(false) {
+                let mode = if snap.on_ac { 2 } else { 1 };
+                st.power_mode = mode;
+                st.power_edit_at = Some(Instant::now());
+                st.log(if snap.on_ac { "插电自动切换 → 性能" } else { "拔电自动切换 → 省电" });
+                let _ = self.worker.as_ref().map(|w| w.enqueue(WriteCommand {
+                    kind: WriteKind::Power, mode, frame: Vec::new(), label: "auto-ac-switch".into(),
+                }));
+            }
             // 曲线写入并读回一致后解除编辑锁（仅认「最后一次编辑」之后的 Curve 成功结果，防队列中间态误判）
             let last_write = self.worker.as_ref().and_then(|w| w.last_write.lock().unwrap().clone());
             let curve_confirmed = last_write.as_ref().map(|r| {
@@ -280,7 +292,8 @@ impl eframe::App for RuntimeApp {
                 | ((ms.opacity_pct as u64) << 12)
                 | ((ms.topmost as u64) << 22)
                 | ((ms.fullscreen_only as u64) << 23)
-                | (((ms.layout == crate::ui::mini::MiniLayout::Column) as u64) << 24);
+                | (((ms.layout == crate::ui::mini::MiniLayout::Column) as u64) << 24)
+                | ((st.auto_switch as u64) << 25);
             let led_sig = st.led_mode as u64
                 | ((st.led_swatch as i64 + 4) as u64) << 8
                 | ((st.led_rgb[0] as u64) << 16) | ((st.led_rgb[1] as u64) << 24) | ((st.led_rgb[2] as u64) << 32)
@@ -312,6 +325,7 @@ impl eframe::App for RuntimeApp {
                             { "when": "cpu_temp>", "value": 92, "action": "boost" }
                         ]);
                     }
+                    self.settings.auto_switch = st.auto_switch;
                     self.settings.start_to_tray = st.sys_toggles[1];
                     self.settings.idle_auto = st.sys_toggles[3] as i32;
                     self.settings.mini_drawer = st.sys_toggles[5] as i32;

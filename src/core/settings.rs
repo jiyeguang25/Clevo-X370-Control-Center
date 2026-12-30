@@ -81,6 +81,8 @@ pub struct Settings {
     pub watcher_engine: i32,
     #[serde(alias = "StatusCompact")]
     pub status_compact: i32,
+    #[serde(alias = "AutoSwitch")]
+    pub auto_switch: bool,
     #[serde(alias = "Led")]
     pub led: Option<LedConfig>,
     #[serde(alias = "FanCurve")]
@@ -98,7 +100,7 @@ impl Default for Settings {
             mini_opacity: 100, mini_topmost: 1, mini_fullscreen_only: 0,
             mini_pos_x: None, mini_pos_y: None,
             theme: "dark".into(), scene_auto: false, idle_auto: 0, mini_drawer: 1,
-            boost_watchdog_sec: 15, watcher_engine: 0, status_compact: 1,
+            boost_watchdog_sec: 15, watcher_engine: 0, status_compact: 1, auto_switch: false,
             led: None,
             fan_curve: None,
             hotkeys: serde_json::json!({}),

@@ -123,8 +123,8 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker
     }
     c.line(Pos2::new(x + 12.0, y + 176.0), Pos2::new(x + w - 12.0, y + 176.0), p.border, 0.8);
     c.text("dash.auto.title", x + 12.0, y + 186.0, 80.0, 22.0, "插电自动切换", 11.5, p.text, false, Align2::LEFT_CENTER);
-    if c.chip("dash.auto.off", x + 108.0, y + 181.0, 56.0, 28.0, "关", !st.auto_switch, None, None) { st.auto_switch = false; st.log("自动切换：关"); }
-    if c.chip("dash.auto.on", x + 172.0, y + 181.0, 56.0, 28.0, "开", st.auto_switch, None, None) { st.auto_switch = true; st.log("自动切换：开"); }
+    if c.chip("dash.auto.off", x + 108.0, y + 181.0, 56.0, 28.0, "关", !st.auto_switch, None, None) { st.auto_switch = false; st.log("插电自动切换：关"); }
+    if c.chip("dash.auto.on", x + 172.0, y + 181.0, 56.0, 28.0, "开", st.auto_switch, None, None) { st.auto_switch = true; st.log("插电自动切换：开（插电→性能 / 拔电→省电，设置已保存）"); }
     c.text("dash.auto.hint", x + 246.0, y + 186.0, w - 258.0, 22.0, "插电/电池时自动套用性能配置", 10.0, p.muted, false, Align2::LEFT_CENTER);
 }
 

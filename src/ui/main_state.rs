@@ -84,6 +84,7 @@ impl MainState {
         if let Some(cfg) = &s.led {
             st.apply_led_config(cfg);
         }
+        st.auto_switch = s.auto_switch;
         st.sys_toggles[0] = crate::core::os::autostart_enabled();
         st.sys_toggles[1] = s.start_to_tray;
         st.sys_toggles[3] = s.idle_auto != 0;
