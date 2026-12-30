@@ -97,6 +97,10 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
     if st.d3 < st.d2 { st.d3 = st.d2; }
 
     let x = BOT_RIGHT_X + 12.0;
+    let (badge, bcol) = if st.curve_dirty { ("● 编辑中·未应用", p.accent_orange) } else { ("● 已同步", p.good) };
+    c.text_tip("curve.sync.badge", BOT_RIGHT_X + BOT_RIGHT_W - 116.0, BOT_Y + 12.0, 104.0, 24.0,
+        badge, 10.0, bcol, false, Align2::RIGHT_CENTER,
+        "曲线节点改动后需点「应用」写入 EC 并读回 block 13；未应用前不会被采样覆盖");
     c.text("curve.preset.label", x, 522.0, 64.0, 26.0, "曲线预设", 11.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label, t2, d2, t3, d3)) in [
         ("curve.preset.0", "静音", 55, 30, 85, 45),
@@ -122,7 +126,19 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
         st.log(format!("曲线已提交写队列 T2={}°C/{}% T3={}°C/{}%", st.t2, st.d2, st.t3, st.d3));
         enqueue(worker, WriteKind::Curve, 0, st.curve_frame(), "curve-custom");
     }
-    if c.chip("curve.save", x + 298.0, 555.0, 50.0, 24.0, "另存", false, None, None) { st.log("曲线另存为自定义预设"); }
+    if c.chip("curve.save", x + 298.0, 555.0, 50.0, 24.0, "另存", false, None, None) {
+        let path = std::env::var_os("LOCALAPPDATA")
+            .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
+            .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+        let mut settings = crate::core::settings::Settings::load(&path);
+        settings.fan_curve = Some(serde_json::json!({
+            "t2": st.t2, "d2": st.d2, "t3": st.t3, "d3": st.d3
+        }));
+        match settings.save(&path) {
+            Ok(()) => st.log(format!("曲线已保存：{}°C/{}% · {}°C/{}%", st.t2, st.d2, st.t3, st.d3)),
+            Err(e) => st.log(format!("曲线保存失败：{}", e)),
+        }
+    }
     if c.chip("curve.reset", x + 360.0, 555.0, 50.0, 24.0, "重置", false, None, None) {
         st.t2 = 60; st.d2 = 45; st.t3 = 85; st.d3 = 60; st.curve_dirty = false; st.log("曲线重置为均衡");
     }

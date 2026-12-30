@@ -80,6 +80,22 @@ impl MainState {
             st.apply_led_config(cfg);
         }
         st.sys_toggles[6] = s.hotkeys.get("Enabled").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
+        if let Some(fc) = &s.fan_curve {
+            let snap5 = |v: i32| -> i32 { ((v + 2) / 5 * 5).clamp(45, 95) };
+            let snap_pct = |v: i32| -> i32 { ((v + 2) / 5 * 5).clamp(20, 100) };
+            if let (Some(t2), Some(d2), Some(t3), Some(d3)) = (
+                fc.get("t2").or_else(|| fc.get("T2")).and_then(|v| v.as_i64()),
+                fc.get("d2").or_else(|| fc.get("D2")).and_then(|v| v.as_i64()),
+                fc.get("t3").or_else(|| fc.get("T3")).and_then(|v| v.as_i64()),
+                fc.get("d3").or_else(|| fc.get("D3")).and_then(|v| v.as_i64()),
+            ) {
+                st.t2 = snap5(t2 as i32); st.d2 = snap_pct(d2 as i32);
+                st.t3 = snap5(t3 as i32); st.d3 = snap_pct(d3 as i32);
+                if st.t3 <= st.t2 { st.t3 = (st.t2 + 5).min(95); }
+                if st.d3 < st.d2 { st.d3 = st.d2; }
+                st.curve_dirty = true; // 保留用户上次编辑，不被首次快照覆盖
+            }
+        }
         st
     }
 

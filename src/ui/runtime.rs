@@ -213,6 +213,9 @@ impl eframe::App for RuntimeApp {
                 if self.last_write_at.map(|t| last.at > t).unwrap_or(true) {
                     self.last_write_at = Some(last.at);
                     st.last_write_ok = Some(last.ok);
+                    if last.kind == WriteKind::Curve && !last.ok {
+                        st.curve_dirty = false; // 曲线写入失败，EC 已回退 Auto，解除编辑锁
+                    }
                     st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
                 }
             }

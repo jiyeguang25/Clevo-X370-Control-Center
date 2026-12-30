@@ -83,6 +83,8 @@ pub struct Settings {
     pub status_compact: i32,
     #[serde(alias = "Led")]
     pub led: Option<LedConfig>,
+    #[serde(alias = "FanCurve")]
+    pub fan_curve: Option<serde_json::Value>,
     #[serde(alias = "Hotkeys")]
     pub hotkeys: serde_json::Value,
     #[serde(alias = "Watchers")]
@@ -98,6 +100,7 @@ impl Default for Settings {
             theme: "dark".into(), scene_auto: false, idle_auto: 0, mini_drawer: 1,
             boost_watchdog_sec: 15, watcher_engine: 0, status_compact: 1,
             led: None,
+            fan_curve: None,
             hotkeys: serde_json::json!({}), watchers: serde_json::json!([]),
         }
     }
