@@ -149,8 +149,13 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
             }
         }
     }
-    c.text("sys.metric.left", RX + 14.0, 284, 200, 20,
-        &format!("已运行 {} 秒", st.runtime_sec), 10.5, p.muted, false, Align2::LEFT_CENTER);
+    let pdh_ok = snap.cpu_mhz.is_some() || snap.cpu_watts.is_some();
+    let nvml_ok = snap.gpu_mhz.is_some() || snap.gpu_watts.is_some();
+    c.text_tip("sys.metric.left", RX + 14.0, 284, 200, 20,
+        &format!("已运行 {} 秒 · {} / {}", st.runtime_sec,
+            if pdh_ok { "PDH✓" } else { "PDH--" }, if nvml_ok { "NVML✓" } else { "NVML--" }),
+        10.5, if pdh_ok && nvml_ok { p.muted } else { p.accent_orange }, false, Align2::LEFT_CENTER,
+        "遥测源状态：PDH 提供 CPU 频率/负载/功耗，NVML 提供 GPU 频率/负载/功耗；缺失时对应数值显示 --，不会伪造 0");
     c.text("sys.metric.right", RX + 220.0, 284, RW - 234.0, 20,
         &format!("采样 每 1 秒 · 重画每 {} 毫秒{}",
             if st.sys_toggles[3] { 1000 } else { 400 },
