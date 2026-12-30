@@ -212,7 +212,7 @@ fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot,
     let sx = x + 94.0;
     let sw = 230.0;
     c.ui.painter().rect_filled(c.r(sx, y + 251.0, sw, 7.0), 3.5, p.card_alt);
-    c.ui.painter().rect_filled(c.r(sx, y + 251.0, sw * (st.brightness as f32 / 100.0), 7.0), 3.5, p.text);
+    c.ui.painter().rect_filled(c.r(sx, y + 251.0, sw * (st.brightness as f32 / 100.0), 7.0), 3.5, p.accent);
     let knob = sx + sw * (st.brightness as f32 / 100.0);
     c.ui.painter().rect_filled(c.r(knob - 4.0, y + 246.0, 8.0, 17.0), 2.0, p.accent_text);
     let hit = c.r(sx, y + 243.0, sw, 24.0);
@@ -240,4 +240,5 @@ fn segment_tabs(c: &mut Canvas, st: &mut MainState) {
         }
     }
 }
+
 
