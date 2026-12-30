@@ -113,10 +113,10 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
         let u16be = |i: usize| -> u16 { (b12[i] as u16) * 256 + b12[i + 1] as u16 };
         let cpu_rpm = fan_raw_to_rpm(u16be(2)) as f64;
         let gpu_rpm = fan_raw_to_rpm(u16be(4)) as f64;
-        s.cpu_fan_rpm = Some(smoother.smooth("cpuR", cpu_rpm, 30.0));
-        s.gpu_fan_rpm = Some(smoother.smooth("gpuR", gpu_rpm, 30.0));
-        s.cpu_temp = Some(smoother.smooth("cpuT", b12[18] as f64, 1.0));
-        s.gpu_temp = Some(smoother.smooth("gpuT", b12[21] as f64, 1.0));
+        s.cpu_fan_rpm = smoother.smooth_opt("cpuR", Some(cpu_rpm), 30.0);
+        s.gpu_fan_rpm = smoother.smooth_opt("gpuR", Some(gpu_rpm), 30.0);
+        s.cpu_temp = smoother.smooth_opt("cpuT", Some(b12[18] as f64), 1.0);
+        s.gpu_temp = smoother.smooth_opt("gpuT", Some(b12[21] as f64), 1.0);
         s.cpu_fan_duty = Some(duty_raw_to_pct(b12[16]) as f64);
         s.gpu_fan_duty = Some(duty_raw_to_pct(b12[19]) as f64);
     }
@@ -161,15 +161,15 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
     if pdh.is_none() { *pdh = PdhCounters::open(); }
     if let Some(c) = pdh.as_mut() {
         let (mhz, util, watts) = c.sample(2200.0);
-        s.cpu_mhz = mhz.map(|v| smoother.smooth("cpuM", v, 10.0));
-        s.cpu_util = util.map(|v| smoother.smooth("cpuU", v, 1.0));
-        s.cpu_watts = watts.map(|v| smoother.smooth("cpuW", v, 1.0));
+        s.cpu_mhz = smoother.smooth_opt("cpuM", mhz, 10.0);
+        s.cpu_util = smoother.smooth_opt("cpuU", util, 1.0);
+        s.cpu_watts = smoother.smooth_opt("cpuW", watts, 1.0);
     }
     // GPU NVML / nvidia-smi
     let gs = sample_gpu(nvml);
-    s.gpu_mhz = gs.mhz.map(|v| smoother.smooth("gpuM", v, 10.0));
-    s.gpu_watts = gs.watts.map(|v| smoother.smooth("gpuW", v, 1.0));
-    s.gpu_util = gs.util.map(|v| smoother.smooth("gpuU", v, 1.0));
+    s.gpu_mhz = smoother.smooth_opt("gpuM", gs.mhz, 10.0);
+    s.gpu_watts = smoother.smooth_opt("gpuW", gs.watts, 1.0);
+    s.gpu_util = smoother.smooth_opt("gpuU", gs.util, 1.0);
 
     s
 }
