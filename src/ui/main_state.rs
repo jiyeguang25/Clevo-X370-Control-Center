@@ -52,6 +52,7 @@ pub struct MainState {
     pub power_edit_at: Option<std::time::Instant>,
     pub fan_edit_at: Option<std::time::Instant>,
     pub trip_edit_at: Option<std::time::Instant>,
+    pub led_preset: i32,
 }
 
 impl Default for MainState {
@@ -71,7 +72,7 @@ impl Default for MainState {
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
             runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false, mini_open_request: None,
-            power_edit_at: None, fan_edit_at: None, trip_edit_at: None,
+            power_edit_at: None, fan_edit_at: None, trip_edit_at: None, led_preset: -1,
         }
     }
 }

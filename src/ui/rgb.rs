@@ -63,6 +63,7 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::telemetry:
         .iter().zip(["关闭", "静态", "波动", "呼吸", "循环"].iter()).enumerate() {
         if c.chip(id, LX + 70.0 + i as f32 * 70.0, 118, 62, 32, label, st.led_mode == i as i32, None, None) {
             st.led_mode = i as i32;
+            st.led_preset = -1;
             st.log(format!("键盘灯模式：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-mode"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
@@ -93,19 +94,19 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::telemetry:
         let resp = c.ui.interact(r, c.ui.id().with(format!("rgb.swatch.{}", i)), Sense::click());
         resp.clone().on_hover_text(format!("预设色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
         if resp.clicked() {
-            st.led_rgb = *rgb; st.led_swatch = i as i32;
+            st.led_rgb = *rgb; st.led_swatch = i as i32; st.led_preset = -1;
             st.log(format!("键盘灯颜色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
             enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-color");
             enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
     if c.chip("rgb.swatch.rainbow", LX + 306.0, 190, 54, 26, "彩虹", st.led_swatch == -1, None, None) {
-        st.led_swatch = -1; st.log("键盘灯：彩虹（交给固件自己配色）");
+        st.led_swatch = -1; st.led_preset = -1; st.log("键盘灯：彩虹（交给固件自己配色）");
         enqueue(None, WriteKind::Led, st.led_mode, st.led_reports([255, 0, 255]), "led-rainbow");
         enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
     }
     if c.chip("rgb.swatch.custom", LX + 368.0, 190, 62, 26, "自定义", st.led_swatch == -2, None, None) {
-        st.led_swatch = -2; st.log("自定义取色：用右侧 HSV 色盘选任意纯色");
+        st.led_swatch = -2; st.led_preset = -1; st.log("自定义取色：用右侧 HSV 色盘选任意纯色");
     }
     if st.led_swatch == -2 {
         c.circle(Pos2::new(LX + 376.0, 203.0), 4.0, Color32::from_rgb(st.led_rgb[0], st.led_rgb[1], st.led_rgb[2]), Some(p.text));
@@ -129,11 +130,11 @@ fn bright_speed_panel(c: &mut Canvas, st: &mut MainState) {
     c.panel(LX, 300.0, LW, 100.0, None);
     c.text("rgb.bright.label", LX + 14.0, 312, 60, 28, "亮度", 12.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label)) in ["rgb.bright.0", "rgb.bright.1", "rgb.bright.2"].iter().zip(["暗", "中", "亮"].iter()).enumerate() {
-        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 310, 62, 32, label, st.led_bright == i as i32, None, None) { st.led_bright = i as i32; enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-bright"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror"); }
+        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 310, 62, 32, label, st.led_bright == i as i32, None, None) { st.led_bright = i as i32; st.led_preset = -1; st.log(format!("键盘灯亮度：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-bright"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror"); }
     }
     c.text("rgb.speed.label", LX + 14.0, 356, 60, 28, "速度", 12.0, p.text, false, Align2::LEFT_CENTER);
     for (i, (id, label)) in ["rgb.speed.0", "rgb.speed.1", "rgb.speed.2"].iter().zip(["慢", "中", "快"].iter()).enumerate() {
-        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 354, 62, 32, label, st.led_speed == i as i32, None, None) { st.led_speed = i as i32; enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-speed"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror"); }
+        if c.chip(id, LX + 86.0 + i as f32 * 70.0, 354, 62, 32, label, st.led_speed == i as i32, None, None) { st.led_speed = i as i32; st.led_preset = -1; st.log(format!("键盘灯速度：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-speed"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror"); }
     }
 }
 
@@ -146,8 +147,9 @@ fn presets_panel(c: &mut Canvas, st: &mut MainState) {
         ("rgb.preset.1", "单色常亮", 1, 2, 1),
         ("rgb.preset.2", "游戏联动", 2, 2, 2),
     ].iter().enumerate() {
-        if c.chip(id, LX + 94.0 + i as f32 * 100.0, 416, 92, 32, label, false, None, None) {
+        if c.chip(id, LX + 94.0 + i as f32 * 100.0, 416, 92, 32, label, st.led_preset == i as i32, None, None) {
             st.led_mode = *mode; st.led_bright = *bright; st.led_speed = *speed;
+            st.led_preset = i as i32;
             st.log(format!("快捷预设：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-preset"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
