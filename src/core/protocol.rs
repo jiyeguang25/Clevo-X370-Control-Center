@@ -273,6 +273,22 @@ mod tests {
     }
 
     #[test]
+    fn led_mirror_parses_all_supported_status_bytes() {
+        for (off, expected) in [
+            (0x21usize, "static"), (0x40, "wave"), (0x34, "breath"),
+            (0x38, "blink"), (0x30, "ripple"), (0x3C, "snake"),
+            (0x45, "scan"), (0x4C, "random"),
+        ] {
+            let mut p = vec![0u8; 256];
+            p[off] = 1;
+            assert_eq!(led_mode_from_mirror(&p).unwrap().mode, expected);
+        }
+        let mut p = vec![0u8; 256];
+        p[0x20] = 3;
+        assert_eq!(led_mode_from_mirror(&p).unwrap().mode, "cycle");
+    }
+
+    #[test]
     fn led_mirror_patch_and_parse_roundtrip() {
         let m = patch_led_mirror(&[], "wave", [232, 60, 60], 6, 5);
         assert_eq!(m.len(), 256);

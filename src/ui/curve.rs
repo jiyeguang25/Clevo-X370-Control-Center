@@ -111,8 +111,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
 
     node_row(c, st, 0);
     node_row(c, st, 1);
-    if st.t3 <= st.t2 { st.t3 = (st.t2 + 5).min(95); }
-    if st.d3 < st.d2 { st.d3 = st.d2; }
+    normalize_curve_nodes(st);
 
     let x = BOT_RIGHT_X + 12.0;
     let (badge, bcol) = if st.curve_dirty { ("● 编辑中·未应用", p.accent_orange) } else { ("● 已同步", p.good) };
@@ -120,11 +119,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
         badge, 10.0, bcol, false, Align2::RIGHT_CENTER,
         "曲线节点改动后需点「应用」写入 EC 并读回 block 13；未应用前不会被采样覆盖");
     c.text("curve.preset.label", x, 522.0, 64.0, 26.0, "曲线预设", 11.0, p.text, false, Align2::LEFT_CENTER);
-    for (i, (id, label, t2, d2, t3, d3)) in [
-        ("curve.preset.0", "静音", 55, 30, 85, 45),
-        ("curve.preset.1", "均衡", 60, 45, 85, 60),
-        ("curve.preset.2", "满载", 50, 60, 75, 90),
-    ].iter().enumerate() {
+    for (i, (id, label, t2, d2, t3, d3)) in curve_presets().iter().enumerate() {
         if c.chip(id, x + 80.0 + i as f32 * 80.0, 523.0, 68.0, 26.0, label, st.curve_preset == i as i32, None, None) {
             st.t2 = *t2; st.d2 = *d2; st.t3 = *t3; st.d3 = *d3; st.curve_preset = i as i32;
             st.curve_dirty = true;
@@ -193,9 +188,29 @@ fn persist_fan_curve(st: &mut MainState) {
     }
 }
 
+/// 保证 T2 < T3 且 D2 <= D3（符合 EC 曲线斜率与读回校验）
+fn normalize_curve_nodes(st: &mut MainState) {
+    st.t2 = st.t2.clamp(45, 95);
+    st.t3 = st.t3.clamp(45, 95);
+    st.d2 = st.d2.clamp(20, 100);
+    st.d3 = st.d3.clamp(20, 100);
+    if st.t3 <= st.t2 { st.t3 = (st.t2 + 5).min(95); }
+    if st.t2 >= st.t3 { st.t2 = (st.t3 - 5).max(45); }
+    if st.d3 < st.d2 { st.d3 = st.d2; }
+}
+
+fn curve_presets() -> [(&'static str, &'static str, i32, i32, i32, i32); 3] {
+    [
+        ("curve.preset.0", "静音", 55, 30, 85, 45),
+        ("curve.preset.1", "均衡", 60, 45, 85, 60),
+        ("curve.preset.2", "满载", 50, 60, 75, 90),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{duty_at, x_of_temp, y_of_duty};
+    use super::{curve_presets, duty_at, normalize_curve_nodes, x_of_temp, y_of_duty};
+    use crate::ui::main_state::MainState;
 
     #[test]
     fn duty_interpolation_is_monotonic_and_clamped() {
@@ -205,6 +220,24 @@ mod tests {
         assert_eq!(duty_at(&nodes, 85.0), 60.0);
         assert_eq!(duty_at(&nodes, 120.0), 100.0);
         assert!((duty_at(&nodes, 72.5) - 52.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn normalize_curve_nodes_enforces_order() {
+        let mut st = MainState::default();
+        st.t2 = 95; st.t3 = 50; st.d2 = 90; st.d3 = 30;
+        normalize_curve_nodes(&mut st);
+        assert!(st.t2 < st.t3 && st.t3 <= 95);
+        assert!(st.d2 <= st.d3);
+    }
+
+    #[test]
+    fn presets_have_monotonic_nodes() {
+        for (_, _, t2, d2, t3, d3) in curve_presets() {
+            assert!((45..=95).contains(&t2) && (45..=95).contains(&t3));
+            assert!((20..=100).contains(&d2) && (20..=100).contains(&d3));
+            assert!(t2 < t3 && d2 <= d3);
+        }
     }
 
     #[test]

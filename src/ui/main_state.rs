@@ -291,6 +291,33 @@ mod tests {
     use std::time::Instant;
 
     #[test]
+    fn led_reports_are_seven_byte_frames_with_valid_header() {
+        let st = MainState::default();
+        let reports = st.led_reports([232, 60, 60]);
+        assert!(reports.len() >= 7 && reports.len() % 7 == 0);
+        for chunk in reports.chunks_exact(7) {
+            assert_eq!(chunk[0], 0xCC);
+            assert_eq!(chunk[6], 0x00);
+        }
+        assert_eq!(&reports[0..7], &[0xCC, 0x09, 6, 5, 0, 0, 0]);
+    }
+
+    #[test]
+    fn test_blink_reports_are_all_white() {
+        let st = MainState::default();
+        let reports = st.led_test_reports();
+        assert_eq!(reports.len() % 7, 0);
+        let mut white_keys = 0;
+        for chunk in reports.chunks_exact(7) {
+            assert_eq!(chunk[0], 0xCC);
+            if chunk[1] == 0x01 && chunk[3] == 255 && chunk[4] == 255 && chunk[5] == 255 {
+                white_keys += 1;
+            }
+        }
+        assert_eq!(white_keys, super::LED_KEY_IDS.len());
+    }
+
+    #[test]
     fn from_settings_restores_all_persisted_switches() {
         let mut s = crate::core::settings::Settings::default();
         s.mini_window = 1;

@@ -41,10 +41,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     for (i, v) in [40, 50, 60, 70, 80, 95].iter().enumerate() {
         if c.chip(&format!("sys.start.{}", v), LX + 108.0 + i as f32 * 42.0, 219, 36, 24,
             &v.to_string(), st.charge_start == *v, None, None) {
-            st.charge_start = *v;
-            if st.charge_start >= st.charge_stop {
-                st.charge_stop = (st.charge_start + 5).min(100);
-            }
+            let (s, e) = clamp_charge_window(*v, st.charge_stop, "start");
+            st.charge_start = s; st.charge_stop = e;
             st.charge_mode = 2;
             st.trip_edit_at = Some(std::time::Instant::now());
             st.log(format!("充电窗口开始：{}%", v)); enqueue(None, WriteKind::FlexiCharger, 1, vec![st.charge_start as u8, st.charge_stop as u8], "charge-start");
@@ -56,10 +54,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     for (i, v) in [60, 70, 80, 90, 100].iter().enumerate() {
         if c.chip(&format!("sys.stop.{}", v), LX + 156.0 + i as f32 * 42.0, 265, 36, 24,
             &v.to_string(), st.charge_stop == *v, None, None) {
-            st.charge_stop = *v;
-            if st.charge_stop <= st.charge_start {
-                st.charge_start = (st.charge_stop - 5).max(40);
-            }
+            let (s, e) = clamp_charge_window(st.charge_start, *v, "stop");
+            st.charge_start = s; st.charge_stop = e;
             st.charge_mode = 2;
             st.trip_edit_at = Some(std::time::Instant::now());
             st.log(format!("充电窗口停止：{}%", v)); enqueue(None, WriteKind::FlexiCharger, 1, vec![st.charge_start as u8, st.charge_stop as u8], "charge-stop");
@@ -84,12 +80,14 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         9.8, p.muted, false, Align2::LEFT_TOP);
     c.line(egui::Pos2::new(LX + 12.0, 414.0), egui::Pos2::new(LX + LW - 12.0, 414.0), p.border, 1.0);
 
-    let health = if snap.health_pct > 0.0 { snap.health_pct } else { 86.8 };
-    let cap = if snap.battery_wh > 0.0 { snap.battery_wh } else { 63.3 };
-    c.text("sys.health.title", LX + 14.0, 424, 120, 22,
-        &format!("健康度 {:.1}%", health), 11.5, p.good, false, Align2::LEFT_CENTER);
-    c.text("sys.health.cap", LX + LW - 140.0, 424, 126, 22,
-        &format!("当前容量 {:.1} Wh", cap), 11.0, p.text, false, Align2::RIGHT_CENTER);
+    let health_txt = format_health(snap.health_pct);
+    let cap_txt = format_capacity(snap.battery_wh);
+    c.text_tip("sys.health.title", LX + 14.0, 424, 120, 22,
+        &health_txt, 11.5, p.good, false, Align2::LEFT_CENTER,
+        "寿命按容量比（满充/设计）估算；WMI BatteryStaticData 不可用时显示 --，不伪造数值");
+    c.text_tip("sys.health.cap", LX + LW - 140.0, 424, 126, 22,
+        &cap_txt, 11.0, p.text, false, Align2::RIGHT_CENTER,
+        "WMI BatteryFullChargedCapacity 提供的满充容量（Wh）；读取失败时显示 --");
     c.text_tip("sys.health.adv1", LX + 14.0, 452, LW - 178.0, 18,
         &format!("· 现在 {}%，上限 {}%：到点停充属正常",
             snap.battery_percent.unwrap_or(70.0).round(), st.charge_stop),
@@ -222,6 +220,27 @@ fn on_toggle(idx: usize, st: &mut MainState) {
     }
 }
 
+/// 调整开始/停止阈值时保证 start < stop 且始终落在 EC 白名单内
+fn clamp_charge_window(start: i32, stop: i32, changing: &str) -> (i32, i32) {
+    let mut s = start.clamp(40, 95);
+    let mut e = stop.clamp(60, 100);
+    if changing == "start" && s >= e {
+        e = (s + 5).min(100);
+    }
+    if changing == "stop" && e <= s {
+        s = (e - 5).max(40);
+    }
+    (s, e)
+}
+
+fn format_health(pct: f64) -> String {
+    if pct.is_finite() && pct > 0.0 { format!("健康度 {:.1}%", pct) } else { "健康度 --".into() }
+}
+
+fn format_capacity(wh: f64) -> String {
+    if wh.is_finite() && wh > 0.0 { format!("当前容量 {:.1} Wh", wh) } else { "容量 -- Wh".into() }
+}
+
 fn format_remaining(minutes: Option<u32>, on_ac: bool) -> String {
     match minutes {
         Some(m) if m >= 60 => format!("续航约 {} 小时 {} 分", m / 60, m % 60),
@@ -249,7 +268,23 @@ fn toggle_tip(idx: usize, on: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::format_remaining;
+    use super::{clamp_charge_window, format_capacity, format_health, format_remaining};
+
+    #[test]
+    fn charge_window_always_keeps_start_below_stop() {
+        assert_eq!(clamp_charge_window(95, 80, "start"), (95, 100));
+        assert_eq!(clamp_charge_window(70, 60, "stop"), (55, 60));
+        assert_eq!(clamp_charge_window(70, 80, "start"), (70, 80));
+        assert_eq!(clamp_charge_window(10, 200, "stop"), (40, 100));
+    }
+
+    #[test]
+    fn health_and_capacity_degrade_without_fake_values() {
+        assert_eq!(format_health(86.8), "健康度 86.8%");
+        assert_eq!(format_health(0.0), "健康度 --");
+        assert_eq!(format_capacity(63.3), "当前容量 63.3 Wh");
+        assert_eq!(format_capacity(f64::NAN), "容量 -- Wh");
+    }
 
     #[test]
     fn remaining_time_formats_and_degrades() {

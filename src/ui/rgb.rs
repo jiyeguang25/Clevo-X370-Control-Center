@@ -22,7 +22,22 @@ pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> [u8; 3] {
         0 => (c, x, 0.0), 1 => (x, c, 0.0), 2 => (0.0, c, x),
         3 => (0.0, x, c), 4 => (x, 0.0, c), _ => (c, 0.0, x),
     };
-    [((r + m) * 255.0) as u8, ((g + m) * 255.0) as u8, ((b + m) * 255.0) as u8]
+    [((r + m) * 255.0).clamp(0.0, 255.0) as u8,
+     ((g + m) * 255.0).clamp(0.0, 255.0) as u8,
+     ((b + m) * 255.0).clamp(0.0, 255.0) as u8]
+}
+
+/// 由 RGB 反推色相 H(0..360) 与饱和度 S(0..1)，用于色盘选色点定位
+fn rgb_to_hsv(rgb: [u8; 3]) -> (f32, f32) {
+    let [rr, gg, bb] = rgb;
+    let max = rr.max(gg).max(bb).max(1) as f32;
+    let (rn, gn, bn) = (rr as f32 / max, gg as f32 / max, bb as f32 / max);
+    let cmax = rn.max(gn).max(bn);
+    let cmin = rn.min(gn).min(bn);
+    let d = cmax - cmin;
+    let h = if d < 1e-4 { 0.0 } else if cmax == rn { ((gn - bn) / d).rem_euclid(6.0) * 60.0 }
+        else if cmax == gn { ((bn - rn) / d + 2.0) * 60.0 } else { ((rn - gn) / d + 4.0) * 60.0 };
+    (h, (d / cmax).max(0.0))
 }
 
 fn hsv_disc_texture(ctx: &egui::Context, radius: usize) -> egui::TextureHandle {
@@ -180,14 +195,7 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
     c.audit.push("rgb.hsv.disc", disc_rect);
     // 选色指示点
     let [rr, gg, bb] = st.led_rgb;
-    let max = rr.max(gg).max(bb).max(1) as f32;
-    let (rn, gn, bn) = (rr as f32 / max, gg as f32 / max, bb as f32 / max);
-    let cmax = rn.max(gn).max(bn);
-    let cmin = rn.min(gn).min(bn);
-    let d = cmax - cmin;
-    let h = if d < 1e-4 { 0.0 } else if cmax == rn { ((gn - bn) / d).rem_euclid(6.0) * 60.0 }
-        else if cmax == gn { ((bn - rn) / d + 2.0) * 60.0 } else { ((rn - gn) / d + 4.0) * 60.0 };
-    let s = (d / cmax).max(0.0);
+    let (h, s) = rgb_to_hsv(st.led_rgb);
     let marker = Pos2::new(center.x + s * radius * (h.to_radians()).cos(),
         center.y - s * radius * (h.to_radians()).sin());
     c.circle(marker, 5.0, Color32::from_rgb(rr, gg, bb), Some(Color32::WHITE));
@@ -258,6 +266,38 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
     c.text_tip("rgb.dev.notice", RX + 14.0, 556, RW - 28.0, 20,
         "灯色无软件读回，请肉眼核对", 9.5, p.muted, false, Align2::LEFT_CENTER,
         "原厂 ITE 829X HID 7 字节帧，亮度上限 10/10；模式可从 AppSettings page2 镜像核对，实际颜色请看一眼键盘。");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hsv_to_rgb, rgb_to_hsv};
+
+    #[test]
+    fn hsv_primary_colors_are_exact() {
+        assert_eq!(hsv_to_rgb(0.0, 1.0, 1.0), [255, 0, 0]);
+        assert_eq!(hsv_to_rgb(120.0, 1.0, 1.0), [0, 255, 0]);
+        assert_eq!(hsv_to_rgb(240.0, 1.0, 1.0), [0, 0, 255]);
+        assert_eq!(hsv_to_rgb(360.0, 1.0, 1.0), [255, 0, 0]);
+        assert_eq!(hsv_to_rgb(0.0, 0.0, 1.0), [255, 255, 255]);
+        assert_eq!(hsv_to_rgb(0.0, 1.0, 0.0), [0, 0, 0]);
+    }
+
+    #[test]
+    fn rgb_to_hsv_roundtrips_primary_hues() {
+        let (h, s) = rgb_to_hsv([255, 0, 0]);
+        assert_eq!(h, 0.0);
+        assert_eq!(s, 1.0);
+        let (h, s) = rgb_to_hsv([0, 255, 0]);
+        assert_eq!(h, 120.0);
+        assert_eq!(s, 1.0);
+        let (h, s) = rgb_to_hsv([0, 0, 255]);
+        assert_eq!(h, 240.0);
+        assert_eq!(s, 1.0);
+        let (_, s) = rgb_to_hsv([128, 128, 128]);
+        assert_eq!(s, 0.0);
+        let (_, s) = rgb_to_hsv([0, 0, 0]);
+        assert_eq!(s, 0.0);
+    }
 }
 
 
