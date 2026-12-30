@@ -121,8 +121,12 @@ fn fan_name(mode: i32) -> &'static str {
 fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect, out: &mut MiniUiOutcome) {
     let resp = ui.allocate_rect(r, Sense::click() | Sense::drag());
     if resp.drag_started() { out.drag_requested = true; }
-    resp.clone().on_hover_text("拖动调整小窗位置");
-    ui.painter().circle_filled(Pos2::new(r.min.x + 12.0, r.center().y), 4.0, pal.accent_blue);
+    resp.clone().on_hover_text("拖动调整小窗位置（位置自动保存）");
+    if resp.dragged() {
+        ui.painter().rect_filled(r, 8.0, pal.accent_soft);
+    }
+    ui.painter().circle_filled(Pos2::new(r.min.x + 12.0, r.center().y), 4.0,
+        if resp.dragged() { pal.accent } else { pal.accent_blue });
     let f = font(12.0, false);
     audit.check_text("mini.title", "ClevoHelper · 性能监控", f.clone(), r.width() - 24.0, ui.ctx());
     ui.painter().text(Pos2::new(r.min.x + 22.0, r.center().y), Align2::LEFT_CENTER,
