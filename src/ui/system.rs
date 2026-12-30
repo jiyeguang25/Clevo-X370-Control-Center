@@ -96,7 +96,13 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         c.text(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 96, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 182.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
-            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" })); if *idx == 7 { enqueue(None, WriteKind::Boost, st.sys_toggles[*idx] as i32, vec![], "boost-toggle"); }
+            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
+            match *idx {
+                2 => st.mini_open_request = Some(st.sys_toggles[2]),
+                4 => st.dark = !st.dark,
+                7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
+                _ => {}
+            }
         }
     }
     for (i, (label, idx)) in right.iter().enumerate() {
@@ -104,7 +110,13 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         c.text(&format!("sys.tog.{}.label", idx), RX + 270.0, y, 96, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 438.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
-            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" })); if *idx == 7 { enqueue(None, WriteKind::Boost, st.sys_toggles[*idx] as i32, vec![], "boost-toggle"); }
+            st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
+            match *idx {
+                2 => st.mini_open_request = Some(st.sys_toggles[2]),
+                4 => st.dark = !st.dark,
+                7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
+                _ => {}
+            }
         }
     }
 

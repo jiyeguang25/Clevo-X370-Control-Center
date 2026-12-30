@@ -290,6 +290,10 @@ impl eframe::App for RuntimeApp {
             }
         }
 
+        if let Some(v) = self.main_state.lock().unwrap().mini_open_request.take() {
+            *self.mini_open.lock().unwrap() = v;
+        }
+
         if *self.mini_open.lock().unwrap() {
             let shared = self.shared.clone();
             let mini_state = self.mini_state.clone();

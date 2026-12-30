@@ -49,6 +49,7 @@ pub struct MainState {
     pub log_kb: u64,
     pub ops_open: bool,
     pub exit_requested: bool,
+    pub mini_open_request: Option<bool>,
 }
 
 impl Default for MainState {
@@ -67,7 +68,7 @@ impl Default for MainState {
             dev_toggles: [true, true, false, false, true],
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
-            runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false,
+            runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false, mini_open_request: None,
         }
     }
 }
