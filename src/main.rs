@@ -57,8 +57,11 @@ fn main() {
     if is_cli { core::process::attach_cli(); }
     let guard = ModelGuard::new(&args);
     crate::cli_println!("ClevoHelper Rust v{}", env!("CARGO_PKG_VERSION"));
-    crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, guard.serial);
-    crate::cli_println!("GUARD reason={}", guard.reason);
+    let serial_masked = if guard.serial.chars().count() > 6 {
+        format!("{}…[REDACTED]", guard.serial.chars().take(6).collect::<String>())
+    } else if guard.serial.is_empty() { "--".into() } else { "[REDACTED]".into() };
+    crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, serial_masked);
+    crate::cli_println!("GUARD reason={}", core::os::redact_text(&guard.reason, &guard.serial));
 
     if args.iter().any(|a| a == "--mock-stress-main-one") {
         std::process::exit(ui::main_win::run_stress_one(&args));
@@ -75,9 +78,14 @@ fn main() {
     if args.iter().any(|a| a == "--self-test") {
         let mut fails = 0;
         fails += check("Settings defaults", Settings::default().mini_drawer == 1);
-        fails += check("Smoother deadzone 1C", Smoother::new().smooth("t", 50.4, 1.0) == 50.4);
+        let mut sm = Smoother::new();
+        sm.smooth("t", 50.0, 1.0);
+        fails += check("Smoother deadzone 1C", sm.smooth("t", 50.4, 1.0) == 50.0);
         fails += check("Guard ensure_write", guard.ensure_write().is_ok());
         fails += check("Embedded DCHU DLL", EMBEDDED_DCHU.len() > 1024);
+        fails += check("Curve frame 256B", core::protocol::build_curve_frame(60, 45, 85, 60).len() == 256);
+        fails += check("Duty roundtrip", core::protocol::duty_raw_to_pct(core::protocol::duty_pct_to_raw(45)) == 45);
+        fails += check("Redact email", core::os::redact_text("a@outlook.com", "").contains("[REDACTED-MAIL]"));
         if let Some(dll) = find_dchu_dll() {
             match Dchu::load(&dll, guard.clone()) {
                 Ok(dchu) => {
@@ -106,8 +114,6 @@ fn main() {
     if args.iter().any(|a| a == "--dump-snapshot") {
         if let Some(dll) = find_dchu_dll() {
             if let Ok(dchu) = Dchu::load(&dll, guard.clone()) {
-                let shared: SharedSnapshot = Arc::new(Mutex::new(TelemetrySnapshot::empty()));
-                let stop = Arc::new(Mutex::new(true));
                 let mut pdh = core::pdh::PdhCounters::open();
                 let nvml = core::nvml::Nvml::open();
                 let health = core::os::battery_health();
@@ -118,7 +124,7 @@ fn main() {
                 crate::cli_println!("cpuT={:?} cpuM={:?} cpuU={:?} cpuW={:?} gpuM={:?} gpuW={:?}",
                     s.cpu_temp, s.cpu_mhz, s.cpu_util, s.cpu_watts, s.gpu_mhz, s.gpu_watts);
                 crate::cli_println!("{}", serde_json::to_string_pretty(&s).unwrap_or_default());
-                let _ = (shared, stop);
+
             }
         }
         return;
@@ -158,12 +164,14 @@ fn main() {
     if args.iter().any(|a| a == "--smoke") {
         let tray_ok = platform::tray::TrayHost::build().is_ok();
         let hotkey_ok = platform::hotkeys::GlobalHotkeys::install().is_ok();
+        let dchu_ok = worker.is_some();
         crate::cli_println!("SMOKE guard={} tray={} hotkeys={} dchu={}",
-            guard.allowed, tray_ok, hotkey_ok, worker.is_some());
+            guard.allowed, tray_ok, hotkey_ok, dchu_ok);
         *stop.lock().unwrap() = true;
         drop(worker);
-        crate::cli_println!("PHASE4 SMOKE PASS");
-        return;
+        let ok = guard.allowed && tray_ok && dchu_ok;
+        crate::cli_println!("{}", if ok { "PHASE4 SMOKE PASS" } else { "PHASE4 SMOKE FAIL" });
+        std::process::exit(if ok { 0 } else { 1 });
     }
 
     // 双击启动 GUI 时立刻释放 Windows 分配的控制台：关闭终端不会连带关闭面板
@@ -249,7 +257,7 @@ fn main() {
         }));
     }
     *stop.lock().unwrap() = true;
-    crate::cli_println!("用法: clevohelper [--self-test --readonly] [--probe] [--guard] [--smoke] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only]");
+    crate::cli_println!("用法: clevohelper [--self-test --readonly] [--probe] [--dump-snapshot] [--guard] [--smoke] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only]");
 }
 
 fn check(name: &str, ok: bool) -> i32 {

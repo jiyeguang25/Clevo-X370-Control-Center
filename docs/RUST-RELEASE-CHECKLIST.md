@@ -13,7 +13,7 @@
 ## 2. 分层与核心约束
 - `src/core/`：`guard`（SMBIOS Type 1 + WMI 回退读 `X370SN` 序列号；`--force-write` / `CLEVOHELPER_FORCE_WRITE=1` 逃生门）、`dchu`（libloading 动态加载 + 统一守卫拦截）、`protocol`（block 12/13 解码、block 14 含斜率曲线帧、WMI 121 模式写入+镜像读回、cmd4 0x15/0x16 显卡、0x1E/0x1F FlexiCharger、0x19 键盘设置）、`hid_led`（SetupAPI 枚举 `048D:8910` + `UsagePage 0xFF89 / Usage 0xCC` 命令集合 + 7 字节 feature report）、`pdh`/`nvml`/`os`（CPU PDH 有效频率/利用率/RAPL 功耗、NVML GPU 时钟/功耗/利用率、Win32 电池/RAM/NumLock/触控板注册表、WMI 亮度/电池健康、脱敏诊断包）、`telemetry`（不可变 `TelemetrySnapshot` + 1s 采样线程 + 主窗/小窗共享 `Arc<Mutex<...>>`）、`smoother`（EMA + 死区 1°C/1W/30RPM）、`worker`（crossbeam-channel 单消费者串行写队列 + 各类真实写入与读回校验 + 曲线失败回 EC Auto + 全零帧防呆 + 15s 强冷看门狗 + 进程退出兜底还原）、`settings`（serde 默认值补全）、`watcher`（声明式规则，默认关闭，30s 冷却）。
 - `src/ui/`：`eframe/egui` 自绘（glow 后端，系统 `msyh.ttc` 中文字体 + Consolas 等宽数字），主窗口 980×640 三页签（真 4 节点风扇曲线 / 真 HSV 取色盘 / 双泳道充电窗口 / 9+5 ToggleSwitch）、托盘小窗横排 520×176 / 竖排 300×290（两行顶栏、透明度与仅全屏隐藏）、深浅主题。
-- `src/platform/`：`SingleInstance` 单实例互斥、`tray-icon` 托盘菜单（双击开小窗；右键电源/显卡/主面板/修复驱动/退出）、`WH_KEYBOARD_LL` 全局热键（默认关闭，退出必卸载，无 OSD）。
+- `src/platform/`：`SingleInstance` 单实例互斥、`tray-icon` 托盘菜单（双击开小窗；右键电源/风扇最大/显卡/主面板/修复驱动/退出，勾选态同步，悬停动态温度）、`WH_KEYBOARD_LL` 全局热键（默认关闭，退出必卸载，`Ctrl+Alt+1~4` 切电源、`5` 切风扇，250ms 防连发，无 OSD）。
 - **灯控防熄灭（对齐 GitHub v1.1）**：灯控芯片断电/S3 唤醒即失忆，EC AppSettings page2 镜像仍在；启动时按 `settings.json → EC 镜像（彩虹判据：支持彩虹且 RGB=0/0/0 → 固件调色板而非纯黑）` 注入真实 HID 帧 + 完整 page2 镜像（0x20..0x4F）；采样停摆 ≥45s 判定睡眠唤醒并自动重注入；灯效页提供「重新注入灯效」手动按钮；每次改灯自动持久化 `settings.json` 的 `led` 段。
 - `src/main.rs`：PerMonitorV2 DPI、内嵌 DLL 释放、CLI 与 `--mock-stress` 极值验证。
 
@@ -24,16 +24,21 @@ $env:PATH = 'C:\msys64\mingw64\bin;' + $env:PATH
 cargo build --release --manifest-path "$root\Cargo.toml"
 powershell -File "$root\tools\phase1-rust-verify.ps1"   # 守卫 + B13/APP2 与 PowerShell 逐字节一致
 powershell -File "$root\tools\phase2-rust-verify.ps1"   # 小窗 12 组极值截图与几何审计
-powershell -File "$root\tools\phase3-rust-verify.ps1"   # 主窗口 30 组极值截图与几何审计
+powershell -File "$root\tools\phase3-rust-verify.ps1"   # 主窗口 36 组极值截图与几何审计（含 90°/60% + 现在 94°C）
 & "$root\dist\ClevoHelper.exe" --smoke                   # PHASE4 SMOKE PASS
 & "$root\dist\ClevoHelper.exe" --dump-snapshot          # 真机遥测 JSON（CPU/GPU/风扇/充电/亮度）
 powershell -File "$root\tools\functional-rust-verify.ps1" # 真机逐项写入+读回+还原
 powershell -File "$root\tools\publish-rust.ps1"         # 发布 + SHA-256 + 回归
 ```
-通过标准：Phase 1 `B13/APP2 byte-equal = True`；Phase 2 12 组 + Phase 3 30 组截图 **0 重叠 / 0 横向裁切 / 0 文本溢出**；`--functional-test --apply` 电源/风扇/曲线/充电窗口/键盘镜像/触控板/显卡暂存/亮度/HID 灯全部 `PASS` 并还原初始状态（NumLock 在无交互桌面会话下仅 `WARN` Win32 err=5，交互式登录下可用）；`--smoke` 退出码 0；单实例第二次启动提示「已在运行」。
+通过标准：Phase 1 `B13/APP2 byte-equal = True`；Phase 2 12 组 + Phase 3 36 组截图 **0 重叠 / 0 横向裁切 / 0 文本溢出**；`cargo test` 全绿；`--functional-test --apply` 电源/风扇/曲线/充电窗口/键盘镜像/触控板/显卡暂存/亮度/HID 灯全部 `PASS` 并还原初始状态（NumLock 在无交互桌面会话下仅 `WARN` Win32 err=5，交互式登录下可用）；`--smoke` 退出码 0；单实例第二次启动提示「已在运行」。
 
 ## 4. 回滚
 将 `dist\ClevoHelper-v1.5-backup.exe` 复制为 `dist\ClevoHelper.exe` 即回到公开 v1.5（PowerShell v6.1）（SHA-256 见上表）。
+
+## 5. 百轮修正专项状态
+- 源码与 `target\release\clevohelper.exe` 含 130+ 轮迭代，`cargo test` 70+ 项全绿、Phase 1/2/3 全绿。
+- 已安装运行的 `dist\ClevoHelper.exe` / `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 仍是 19:50 稳定版 v2.0，未覆盖，等待用户明确确认后再分步安装。
+- 发布前请重新计算 `dist\ClevoHelper.exe` 的 SHA-256 并更新第 1 节表格与 `dist\SHA256SUMS.txt`。
 
 
 
