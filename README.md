@@ -1,4 +1,4 @@
-# ClevoHelper v2.0 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
+# ClevoHelper v2.1 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
 
 给**七彩虹将星 X17 Pro Max（蓝天 Clevo X370SN 准系统）**做的原生轻量控制中心：
 **一个约 6.0 MB 的 Rust 单文件 EXE**，免安装、冷启动极快、无 WebView2 / Electron / Tauri、无 OSD、无第三方黑名单内核驱动。

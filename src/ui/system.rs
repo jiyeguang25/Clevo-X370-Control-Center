@@ -149,7 +149,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
                     },
                     1 => { enqueue(None, WriteKind::ExportConfig, 0, vec![], "export-config"); st.log("配置导出已提交"); },
                     2 => { enqueue(None, WriteKind::ImportConfig, 0, vec![], "import-config"); st.log("配置导入已提交"); },
-                    _ => st.log("已是最新版本 ClevoHelper v2.0 · Rust"),
+                    _ => st.log("已是最新版本 ClevoHelper v2.1 · Rust"),
                 }
             }
         }
@@ -188,7 +188,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         .corner_radius(22.0)
         .paint_at(c.ui, av);
     c.text("sys.about.title", RX + 68.0, 350, 90, 22, "极夜光", 14.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("sys.about.ver", RX + 68.0, 372, 160, 18, "ClevoHelper v2.0", 11.0, p.accent, false, Align2::LEFT_CENTER);
+    c.text("sys.about.ver", RX + 68.0, 372, 160, 18, "ClevoHelper v2.1", 11.0, p.accent, false, Align2::LEFT_CENTER);
     c.text("sys.about.mail", RX + 68.0, 390, 220, 18, "yeguang225@outlook.com", 10.5, p.muted, false, Align2::LEFT_CENTER);
     c.text("sys.about.line1", RX + 14.0, 410, RW - 28.0, 22,
         "蓝天 Clevo X370SN · G-Helper 风格控制中心（自包含单文件）", 10.5, p.text, false, Align2::LEFT_CENTER);
@@ -200,7 +200,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.about.hwtitle", RX + 14.0, 492, 100, 18, "硬件摘要", 11.0, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("sys.about.copy", RX + RW - 114.0, 492, 100, 24, "一键复制配置") {
         let raw = format!(
-            "ClevoHelper v2.0 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
+            "ClevoHelper v2.1 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
             snap.cpu_temp.map(|v| v.round()), snap.gpu_temp.map(|v| v.round()),
             snap.battery_percent.map(|v| v.round()), st.power_mode, st.fan_mode,
             st.charge_start, st.charge_stop, if st.dark { "dark" } else { "light" },

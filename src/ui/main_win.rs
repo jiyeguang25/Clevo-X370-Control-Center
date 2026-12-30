@@ -35,7 +35,7 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     let tex = crate::ui::assets::app_icon_texture(c.ui.ctx());
     egui::Image::new((tex.id(), egui::vec2(16.0, 16.0))).paint_at(c.ui, c.r(24.0, 18.0, 16.0, 16.0));
     c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 18.0, p.text, false, Align2::LEFT_CENTER);
-    c.chip("main.version", 160.0, 16, 42, 20, "v2.0", true, Some(p.accent), Some(p.accent_text));
+    c.chip("main.version", 160.0, 16, 42, 20, "v2.1", true, Some(p.accent), Some(p.accent_text));
     c.text_tip("main.model", 212.0, 12, 140, 28, "X17 Pro Max", 12.0, p.muted, false,
         Align2::LEFT_CENTER, "COLORFUL X17 Pro Max · Clevo X370SN · BIOS 1.07.10TCOLO");
     let ec_bad = snap.err.is_some();

@@ -10,7 +10,8 @@
 | v1.3 | v1.3 | PowerShell + WPF | 文档修订 |
 | v1.4 | v1.4 | PowerShell + WPF | 七页版式与电池报告收尾（GitHub `main` 原 HEAD） |
 | **v1.5** | **v6.0 / v6.1** | PowerShell + WPF | 三页签、深浅主题、真机协议全面校准；**回滚基线** |
-| **v2.0** | **Rust v7.0 / v7.1** | Rust + `eframe/egui` | Rust 重写单文件版，当前交付；v7.1 审阅闭环已并入 v2.0 |
+| **v2.0** | **Rust v7.0 / v7.1** | Rust + `eframe/egui` | Rust 重写单文件版（19:50 稳定基线，备份为 `ClevoHelper-v2.0-backup.exe`） |
+| **v2.1** | **Rust v2.1** | Rust + `eframe/egui` | 190+ 轮迭代与持续缺陷收敛后的当前交付版；开机直接显示主面板 |
 
 ## 阅读历史文档的规则
 
@@ -26,5 +27,5 @@
 - `dist\ClevoHelper-v1.5-backup.exe` → 公开 v1.5（原 `ClevoHelper-v6.1-backup.exe`）
 
 ## 迭代轮次说明
-- 源码与 `target\release\clevohelper.exe` 已累计 160+ 轮自主迭代（第 151–160 轮见 `docs/ITERATIONS-151-160.md`，第 161–170 轮见 `docs/ITERATIONS-161-170.md`，第 171–180 轮见 `docs/ITERATIONS-171-180.md`，第 181–190 轮见 `docs/ITERATIONS-181-190.md`），仍归属公开版本 **v2.0**（未改版本号）。
-- 已安装运行的 `dist\ClevoHelper.exe` 与 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 仍是 19:50 稳定版 v2.0，未覆盖；发布前需明确确认后再同步并更新 SHA-256。
+- 源码与 `target\release\clevohelper.exe` 已累计 190+ 轮自主迭代（第 151–160 轮见 `docs/ITERATIONS-151-160.md`，第 161–170 轮见 `docs/ITERATIONS-161-170.md`，第 171–180 轮见 `docs/ITERATIONS-171-180.md`，第 181–190 轮见 `docs/ITERATIONS-181-190.md`），仍归属公开版本 **v2.0**（未改版本号）。
+- 已安装运行的 `dist\ClevoHelper.exe` 与 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 已更新为 **v2.1**；v2.0 稳定版备份为 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper-v2.0-backup.exe`；v1.5 回滚文件保留在 `dist\ClevoHelper-v1.5-backup.exe`。
