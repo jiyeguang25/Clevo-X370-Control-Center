@@ -19,6 +19,18 @@ const PH: f32 = 54.0;    // → 0% 在 y=428
 fn x_of_temp(t: f32) -> f32 { PX + ((t - 40.0) / 60.0).clamp(0.0, 1.0) * PW }
 fn y_of_duty(d: f32) -> f32 { PY + PH - (d / 100.0).clamp(0.0, 1.0) * PH }
 
+/// 在当前 CPU 温度处对 4 节点折线线性插值，得到对应目标占空比
+fn duty_at(nodes: &[(f32, f32); 4], t: f32) -> f32 {
+    for w in nodes.windows(2) {
+        if t >= w[0].0 && t <= w[1].0 {
+            let span = (w[1].0 - w[0].0).max(0.001);
+            let k = ((t - w[0].0) / span).clamp(0.0, 1.0);
+            return w[0].1 + (w[1].1 - w[0].1) * k;
+        }
+    }
+    if t < nodes[0].0 { nodes[0].1 } else { nodes[3].1 }
+}
+
 fn node_row(c: &mut Canvas, st: &mut MainState, row: usize) {
     let p = c.pal;
     let y = BOT_Y + 126.0 + row as f32 * 34.0;
@@ -80,6 +92,12 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
     }
     for i in 0..pts.len() - 1 {
         c.line(pts[i], pts[i + 1], p.accent_blue, 2.0);
+    }
+    // 当前温度与曲线交点（橙色空心点），直观看出此刻的目标占空比
+    if let Some(ct) = snap.cpu_temp {
+        let cur = Pos2::new(x_of_temp(ct as f32), y_of_duty(duty_at(&nodes, ct as f32)));
+        c.circle(cur, 4.5, p.accent_orange, Some(p.card));
+        c.circle(cur, 1.5, p.accent_orange, None);
     }
     for (i, &pt) in pts.iter().enumerate() {
         c.circle(pt, 4.0, p.accent_blue, Some(p.card));
