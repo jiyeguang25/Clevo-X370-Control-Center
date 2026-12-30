@@ -101,7 +101,8 @@ impl Default for Settings {
             boost_watchdog_sec: 15, watcher_engine: 0, status_compact: 1,
             led: None,
             fan_curve: None,
-            hotkeys: serde_json::json!({}), watchers: serde_json::json!([]),
+            hotkeys: serde_json::json!({}),
+            watchers: serde_json::json!([{ "when": "cpu_temp>", "value": 92, "action": "boost" }]),
         }
     }
 }

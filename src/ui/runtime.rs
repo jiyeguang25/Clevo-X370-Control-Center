@@ -205,11 +205,13 @@ impl eframe::App for RuntimeApp {
             }
             self.led_injected = true;
         }
-        if let Some(w) = &mut self.watcher {
-            w.tick(self.settings.watcher_engine != 0, &snap, &self.settings.watchers);
-        }
+        let auto_rules = self.main_state.lock().unwrap().sys_toggles[8];
+        let fired = if let Some(w) = &mut self.watcher {
+            w.tick(auto_rules, &snap, &self.settings.watchers)
+        } else { Vec::new() };
         {
             let mut st = self.main_state.lock().unwrap();
+            for msg in fired { st.log(msg); }
             st.sync_from_snapshot(&snap);
             // 曲线写入并读回一致后解除编辑锁（仅认「最后一次编辑」之后的 Curve 成功结果，防队列中间态误判）
             let last_write = self.worker.as_ref().and_then(|w| w.last_write.lock().unwrap().clone());
@@ -305,6 +307,11 @@ impl eframe::App for RuntimeApp {
                     self.settings.mini_fullscreen_only = ms.fullscreen_only as i32;
                     self.settings.mini_layout = if ms.layout == crate::ui::mini::MiniLayout::Column { "column" } else { "row" }.into();
                     self.settings.watcher_engine = st.sys_toggles[8] as i32;
+                    if st.sys_toggles[8] && self.settings.watchers.as_array().map(|a| a.is_empty()).unwrap_or(true) {
+                        self.settings.watchers = serde_json::json!([
+                            { "when": "cpu_temp>", "value": 92, "action": "boost" }
+                        ]);
+                    }
                     self.settings.start_to_tray = st.sys_toggles[1];
                     self.settings.idle_auto = st.sys_toggles[3] as i32;
                     self.settings.mini_drawer = st.sys_toggles[5] as i32;

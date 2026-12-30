@@ -17,9 +17,11 @@ impl WatcherEngine {
     }
 
     /// 解析 settings.watchers 中的规则：[{"when":"cpu_temp>","value":90,"action":"boost"}]
-    pub fn tick(&mut self, enabled: bool, snap: &TelemetrySnapshot, rules: &serde_json::Value) {
-        if !enabled { return; }
-        let Some(arr) = rules.as_array() else { return };
+    /// 返回本轮触发的规则说明，供 UI 状态胶囊记录（无 OSD）。
+    pub fn tick(&mut self, enabled: bool, snap: &TelemetrySnapshot, rules: &serde_json::Value) -> Vec<String> {
+        let mut fired = Vec::new();
+        if !enabled { return fired; }
+        let Some(arr) = rules.as_array() else { return fired };
         for rule in arr {
             let Some(when) = rule.get("when").and_then(|v| v.as_str()) else { continue };
             let Some(threshold) = rule.get("value").and_then(|v| v.as_f64()) else { continue };
@@ -41,10 +43,18 @@ impl WatcherEngine {
                 "performance" => WriteCommand { kind: WriteKind::Power, mode: 2, frame: vec![], label: "watcher-power".into() },
                 _ => continue,
             };
+            let desc = match action {
+                "boost" => "强冷 15s（自动还原）",
+                "power-saver" => "省电模式",
+                "performance" => "性能模式",
+                _ => continue,
+            };
             if self.tx.send(cmd).is_ok() {
                 self.last_fired.insert(key, Instant::now());
+                fired.push(format!("自动规则触发：{} {} → {}（30s 冷却）", when, threshold, desc));
             }
         }
+        fired
     }
 }
 

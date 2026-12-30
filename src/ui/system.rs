@@ -197,6 +197,9 @@ fn on_toggle(idx: usize, st: &mut MainState) {
         2 => st.mini_open_request = Some(st.sys_toggles[2]),
         4 => st.dark = !st.dark,
         7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
+        8 => st.log(if st.sys_toggles[8] {
+            "自动规则已开启：CPU >92°C 时强冷 15s（30s 冷却）"
+        } else { "自动规则已关闭" }),
         _ => {}
     }
 }
@@ -211,7 +214,7 @@ fn toggle_tip(idx: usize, on: bool) -> String {
         5 => "托盘速览：托盘图标显示实时 CPU/GPU 温度提示",
         6 => "全局热键：Ctrl+Alt+1 省电 / 2 安静 / 3 均衡 / 4 性能 / 5 风扇最大↔自动（无 OSD，写操作需守卫通过）",
         7 => "一键强冷：强制全速散热 15 秒，超时自动还原 EC Auto",
-        8 => "自动规则：按温度/电源场景自动执行预设规则",
+        8 => "自动规则：按温度触发预设动作（默认 CPU>92°C 强冷 15s，30s 冷却，动作经串行写队列）",
         _ => "系统开关",
     };
     format!("当前：{} · {}", if on { "开" } else { "关" }, desc)
