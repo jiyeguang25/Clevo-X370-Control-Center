@@ -7,6 +7,8 @@ use std::os::windows::ffi::OsStrExt;
 unsafe extern "system" {
     fn CreateMutexW(lpMutexAttributes: *const c_void, bInitialOwner: i32, lpName: *const u16) -> *mut c_void;
     fn GetLastError() -> u32;
+    fn ReleaseMutex(hMutex: *mut c_void) -> i32;
+    fn CloseHandle(hObject: *mut c_void) -> i32;
 }
 
 pub struct SingleInstance {
@@ -19,14 +21,20 @@ impl SingleInstance {
         let h = unsafe { CreateMutexW(std::ptr::null(), 1, wide.as_ptr()) };
         if h.is_null() { return None; }
         let err = unsafe { GetLastError() };
-        if err == 183 { return None; } // ERROR_ALREADY_EXISTS
+        if err == 183 {
+            unsafe { CloseHandle(h); } // 仅关闭本进程的重复句柄，不动持有者
+            return None; // ERROR_ALREADY_EXISTS
+        }
         Some(Self { _handle: h })
     }
 }
 
 impl Drop for SingleInstance {
     fn drop(&mut self) {
-        // 进程退出时由系统回收句柄
+        unsafe {
+            ReleaseMutex(self._handle);
+            CloseHandle(self._handle);
+        }
     }
 }
 

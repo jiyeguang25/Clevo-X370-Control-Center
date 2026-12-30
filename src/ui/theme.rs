@@ -167,6 +167,8 @@ mod tests {
             assert!(contrast_ratio(pal.text, pal.card) >= 4.5, "卡片文字对比度不足");
             assert!(contrast_ratio(pal.muted, pal.card) >= 3.0, "次级文字对比度不足");
             assert!(contrast_ratio(pal.accent, pal.card) >= 3.0, "强调色对比度不足");
+            assert!(contrast_ratio(pal.good, pal.card) >= 3.0, "成功色对比度不足");
+            assert!(contrast_ratio(pal.bad, pal.card) >= 3.0, "失败色对比度不足");
         }
     }
 }

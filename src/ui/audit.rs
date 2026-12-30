@@ -70,8 +70,17 @@ impl Audit {
                 ));
             }
         }
-        for (i, a) in self.items.iter().enumerate() {
-            for b in &self.items[i + 1..] {
+        // 按 y 排序后扫描：一旦后续矩形的 y 超过当前矩形下沿即可提前结束内层循环
+        let mut order: Vec<usize> = (0..self.items.len()).collect();
+        order.sort_by(|&a, &b| {
+            self.items[a].y.partial_cmp(&self.items[b].y).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        for i in 0..order.len() {
+            let a = &self.items[order[i]];
+            let a_bottom = a.y + a.h - 0.5;
+            for &j in &order[i + 1..] {
+                let b = &self.items[j];
+                if b.y >= a_bottom { break; }
                 if rects_overlap(a, b) {
                     errors.push(format!("OVERLAP {} x {}", a.name, b.name));
                 }

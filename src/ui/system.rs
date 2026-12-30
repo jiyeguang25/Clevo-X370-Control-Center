@@ -134,7 +134,16 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
             .iter().zip(["导出诊断包", "导出配置", "导入配置", "检查更新"].iter()).enumerate() {
             if c.chip(id, RX + 12.0 + i as f32 * 92.0, 248, 84, 26, label, i == 3, None, None) {
                 match i {
-                    0 => { enqueue(None, WriteKind::Diagnostic, 0, vec![], "diag-pack"); st.log("诊断包导出已提交（脱敏）"); },
+                    0 => {
+                        let info = format!(
+                            "diag-pack | 电源={} 风扇={} 充电={}%→{}% 主题={} 小窗={} 自动规则={} 空闲省电={} 托盘速览={}",
+                            st.power_mode, st.fan_mode, st.charge_start, st.charge_stop,
+                            if st.dark { "dark" } else { "light" },
+                            st.sys_toggles[2], st.sys_toggles[8], st.sys_toggles[3], st.sys_toggles[5]
+                        );
+                        enqueue(None, WriteKind::Diagnostic, 0, vec![], &info);
+                        st.log("诊断包导出已提交（含状态摘要，序列号/邮箱/路径全脱敏）");
+                    },
                     1 => { enqueue(None, WriteKind::ExportConfig, 0, vec![], "export-config"); st.log("配置导出已提交"); },
                     2 => { enqueue(None, WriteKind::ImportConfig, 0, vec![], "import-config"); st.log("配置导入已提交"); },
                     _ => st.log("已是最新版本 ClevoHelper v2.0 · Rust"),

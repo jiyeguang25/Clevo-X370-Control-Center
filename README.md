@@ -90,7 +90,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 - [使用说明.md](使用说明.md) — 使用手册（v2.0 快速上手 + v1.5 历史协议与操作说明）
 - [docs/VERSION-MAP.md](docs/VERSION-MAP.md) — 公开版本与内部代号映射
 - 百轮专项总览：[docs/ITERATIONS-51-150.md](docs/ITERATIONS-51-150.md)
-- 迭代记录：[docs/ITERATIONS-10.md](docs/ITERATIONS-10.md) · [11-20](docs/ITERATIONS-11-20.md) · [21-30](docs/ITERATIONS-21-30.md) · [31-40](docs/ITERATIONS-31-40.md) · [41-50](docs/ITERATIONS-41-50.md) · [51-60](docs/ITERATIONS-51-60.md) · [61-70](docs/ITERATIONS-61-70.md) · [71-80](docs/ITERATIONS-71-80.md) · [81-90](docs/ITERATIONS-81-90.md) · [91-100](docs/ITERATIONS-91-100.md) · [101-110](docs/ITERATIONS-101-110.md) · [111-120](docs/ITERATIONS-111-120.md) · [121-130](docs/ITERATIONS-121-130.md) · [131-140](docs/ITERATIONS-131-140.md) · [141-150](docs/ITERATIONS-141-150.md)
+- 迭代记录：[docs/ITERATIONS-10.md](docs/ITERATIONS-10.md) · [11-20](docs/ITERATIONS-11-20.md) · [21-30](docs/ITERATIONS-21-30.md) · [31-40](docs/ITERATIONS-31-40.md) · [41-50](docs/ITERATIONS-41-50.md) · [51-60](docs/ITERATIONS-51-60.md) · [61-70](docs/ITERATIONS-61-70.md) · [71-80](docs/ITERATIONS-71-80.md) · [81-90](docs/ITERATIONS-81-90.md) · [91-100](docs/ITERATIONS-91-100.md) · [101-110](docs/ITERATIONS-101-110.md) · [111-120](docs/ITERATIONS-111-120.md) · [121-130](docs/ITERATIONS-121-130.md) · [131-140](docs/ITERATIONS-131-140.md) · [141-150](docs/ITERATIONS-141-150.md) · [151-160](docs/ITERATIONS-151-160.md)
 - [docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md](docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md) — v2.0（内部 v7.1）审阅结论、逐文件补丁与验收闭环
 - [docs/RUST-RELEASE-CHECKLIST.md](docs/RUST-RELEASE-CHECKLIST.md) — 发布产物、SHA-256、回归命令、回滚
 - [docs/RUST-V7-REVIEW.md](docs/RUST-V7-REVIEW.md) — 硬件协议逐条与架构说明

@@ -55,6 +55,14 @@ fn main() {
     let is_cli = args.iter().any(|a| a.starts_with("--"))
         && !args.iter().any(|a| matches!(a.as_str(), "--tray" | "--hotkeys" | "--mini-only" | "--mock-stress-live"));
     if is_cli { core::process::attach_cli(); }
+    for a in &args {
+        if a.starts_with("--") && !is_known_flag(a) {
+            crate::cli_println!("WARN 未知参数 {}（已忽略）", a);
+        }
+    }
+    if args.iter().any(|a| a == "--apply") && !args.iter().any(|a| a == "--functional-test") {
+        crate::cli_println!("WARN --apply 仅在 --functional-test 下生效，已忽略写操作");
+    }
     let guard = ModelGuard::new(&args);
     crate::cli_println!("ClevoHelper Rust v{}", env!("CARGO_PKG_VERSION"));
     crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, mask_serial(&guard.serial));
@@ -118,9 +126,17 @@ fn main() {
                 let _ = pdh.as_mut().map(|p| p.sample(2200.0));
                 let _ = pdh.as_mut().map(|p| p.sample(2200.0));
                 let s = core::telemetry::sample_snapshot_for_diag(&dchu, &mut pdh, nvml.as_ref(), health);
+                crate::cli_println!("version={} guard_allowed={} forced={}",
+                    env!("CARGO_PKG_VERSION"), guard.allowed, guard.forced);
                 crate::cli_println!("cpuT={:?} cpuM={:?} cpuU={:?} cpuW={:?} gpuM={:?} gpuW={:?}",
                     s.cpu_temp, s.cpu_mhz, s.cpu_util, s.cpu_watts, s.gpu_mhz, s.gpu_watts);
-                crate::cli_println!("{}", serde_json::to_string_pretty(&s).unwrap_or_default());
+                let doc = serde_json::json!({
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "guard_allowed": guard.allowed,
+                    "guard_forced": guard.forced,
+                    "snapshot": s,
+                });
+                crate::cli_println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
 
             }
         }
@@ -266,6 +282,15 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
 }
 
+fn is_known_flag(a: &str) -> bool {
+    matches!(a,
+        "--tray" | "--hotkeys" | "--mini-only" | "--mock-stress-live"
+        | "--mock-stress-main-one" | "--mock-stress-main" | "--mock-stress-one" | "--mock-stress"
+        | "--self-test" | "--readonly" | "--probe" | "--dump-snapshot" | "--functional-test"
+        | "--apply" | "--force-write" | "--force-write=1" | "--smoke" | "--guard"
+        | "--out" | "--theme" | "--tab" | "--seg" | "--scale" | "--screenshot" | "--report")
+}
+
 /// CLI 输出序列号掩码（保留前 6 字符用于机型辨识，其余脱敏）
 fn mask_serial(s: &str) -> String {
     if s.chars().count() > 6 {
@@ -275,7 +300,7 @@ fn mask_serial(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::mask_serial;
+    use super::{is_known_flag, mask_serial};
 
     #[test]
     fn cli_mask_serial_hides_suffix() {
@@ -283,6 +308,16 @@ mod tests {
         assert_eq!(mask_serial(""), "--");
         assert_eq!(mask_serial("ABC"), "[REDACTED]");
         assert_eq!(mask_serial("中文序列号很长"), "中文序列号很…[REDACTED]");
+    }
+
+    #[test]
+    fn cli_flags_cover_all_scripts() {
+        for f in ["--self-test", "--smoke", "--probe", "--dump-snapshot",
+            "--mock-stress", "--mock-stress-main", "--functional-test", "--apply",
+            "--force-write", "--tray", "--hotkeys", "--mini-only", "--out", "--scale"] {
+            assert!(is_known_flag(f), "缺少已知参数 {}", f);
+        }
+        assert!(!is_known_flag("--unknown-flag"));
     }
 }
 

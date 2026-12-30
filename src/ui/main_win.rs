@@ -117,6 +117,11 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         .on_hover_text("最近 5 条带本地时间戳的操作日志（红色=失败，绿色=成功）");
     if st.status_expanded {
         c.panel(crate::ui::dash::LEFT_X, 470.0, 948.0, 126.0, Some(p.card));
+        if c.chip("main.log.clear", crate::ui::dash::LEFT_X + 896.0, 476.0, 42.0, 20.0,
+            "清空", false, None, None) {
+            st.status_log.clear();
+            st.log("状态日志已清空");
+        }
         for (i, line) in st.status_log.iter().take(5).enumerate() {
             let col = if line.contains("写入失败") || line.contains("FAIL") { p.bad }
                 else if line.contains("✓") { p.good } else { p.muted };
