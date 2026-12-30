@@ -106,10 +106,10 @@ fn draw_button(
     resp.clicked()
 }
 
-fn fmt_temp(v: Option<f64>) -> String { format!("{:>4.0} °C", v.unwrap_or(0.0)) }
-fn fmt_pct(v: Option<f64>) -> String { format!("{:>3.0}%", v.unwrap_or(0.0)) }
-fn fmt_watt(v: Option<f64>) -> String { format!("{}W", v.unwrap_or(0.0).round() as i32) }
-fn fmt_rpm(v: Option<f64>) -> String { format!("{}RPM", v.unwrap_or(0.0).round() as i32) }
+fn fmt_temp(v: Option<f64>) -> String { v.map(|x| format!("{:>4.0} °C", x)).unwrap_or_else(|| "  -- °C".into()) }
+fn fmt_pct(v: Option<f64>) -> String { v.map(|x| format!("{:>3.0}%", x)).unwrap_or_else(|| " --%".into()) }
+fn fmt_watt(v: Option<f64>) -> String { v.map(|x| format!("{}W", x.round() as i32)).unwrap_or_else(|| "--W".into()) }
+fn fmt_rpm(v: Option<f64>) -> String { v.map(|x| format!("{}RPM", x.round() as i32)).unwrap_or_else(|| "--RPM".into()) }
 
 fn power_name(mode: i32) -> &'static str {
     match mode { 1 => "省电", 0 => "安静", 3 => "均衡", _ => "性能" }

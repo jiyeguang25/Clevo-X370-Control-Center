@@ -40,10 +40,10 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         Align2::LEFT_CENTER, "COLORFUL X17 Pro Max · Clevo X370SN · BIOS 1.07.10TCOLO");
     c.circle(Pos2::new(742.0, 26.0), 3.0, p.accent_blue, None);
     c.text("main.head.cpu", 752.0, 12, 62, 28,
-        &format!("{}°", snap.cpu_temp.unwrap_or(0.0).round()), 11.0, p.accent_blue, true, Align2::LEFT_CENTER);
+        &snap.cpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()), 11.0, p.accent_blue, true, Align2::LEFT_CENTER);
     c.circle(Pos2::new(826.0, 26.0), 3.0, p.accent_green, None);
     c.text("main.head.gpu", 836.0, 12, 62, 28,
-        &format!("{}°", snap.gpu_temp.unwrap_or(0.0).round()), 11.0, p.accent_green, true, Align2::LEFT_CENTER);
+        &snap.gpu_temp.map(|v| format!("{}°", v.round())).unwrap_or_else(|| "--°".into()), 11.0, p.accent_green, true, Align2::LEFT_CENTER);
     if c.chip("main.min", 916.0, 14, 22, 22, "−", false, None, None) {
         c.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
@@ -249,6 +249,7 @@ impl eframe::App for OneMain {
         }
     }
 }
+
 
 
 

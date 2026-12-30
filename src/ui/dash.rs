@@ -62,27 +62,27 @@ fn core_card(c: &mut Canvas, _st: &mut MainState, snap: &TelemetrySnapshot, cpu:
     c.line(Pos2::new(x + 289.0, y + 30.0), Pos2::new(x + 289.0, y + 68.0), p.border, 0.7);
 
     c.text(&format!("dash.{}.temp", tag), cols[0], y + 27.0, 125.0, 28.0,
-        &format!("{}°C", temp.unwrap_or(0.0).round() as i32), 24.0, tcol, true, Align2::LEFT_CENTER);
+        &temp.map(|v| format!("{}°C", v.round() as i32)).unwrap_or_else(|| "--°C".into()), 24.0, tcol, true, Align2::LEFT_CENTER);
     c.text(&format!("dash.{}.tlabel", tag), cols[0], y + 55.0, 60.0, 13.0, "温度", 10.0, p.muted, false, Align2::LEFT_CENTER);
     c.bar(&format!("dash.{}.tbar", tag), cols[0], y + 69.0, 112.0, 3.0, (temp.unwrap_or(0.0) / 100.0) as f32, tcol);
 
     c.text(&format!("dash.{}.mhz", tag), cols[1], y + 27.0, 125.0, 28.0,
-        &format!("{:.2} GHz", mhz.unwrap_or(0.0) / 1000.0), 19.0, p.text, true, Align2::LEFT_CENTER);
+        &mhz.map(|v| format!("{:.2} GHz", v / 1000.0)).unwrap_or_else(|| "-- GHz".into()), 19.0, p.text, true, Align2::LEFT_CENTER);
     c.text(&format!("dash.{}.mlabel", tag), cols[1], y + 55.0, 80.0, 13.0, "有效频率", 10.0, p.muted, false, Align2::LEFT_CENTER);
 
     c.text(&format!("dash.{}.w", tag), cols[2], y + 27.0, 125.0, 28.0,
-        &format!("{:.1} W", watts.unwrap_or(0.0)), 19.0, p.text, true, Align2::LEFT_CENTER);
+        &watts.map(|v| format!("{:.1} W", v)).unwrap_or_else(|| "-- W".into()), 19.0, p.text, true, Align2::LEFT_CENTER);
     c.text(&format!("dash.{}.wlabel", tag), cols[2], y + 55.0, 80.0, 13.0,
         if cpu { "封装功耗" } else { "显卡功耗" }, 10.0, p.muted, false, Align2::LEFT_CENTER);
 
     let by = y + 77.0;
     c.text(&format!("dash.{}.load", tag), x + 12.0, by, 92.0, 15.0,
-        &format!("负载 {}%", util.unwrap_or(0.0).round() as i32), 10.5, p.text, true, Align2::LEFT_CENTER);
+        &util.map(|v| format!("负载 {}%", v.round() as i32)).unwrap_or_else(|| "负载 --%".into()), 10.5, p.text, true, Align2::LEFT_CENTER);
     c.bar(&format!("dash.{}.ubar", tag), x + 108.0, by + 5.0, 38.0, 5.0, (util.unwrap_or(0.0) / 100.0) as f32, tcol);
     c.text(&format!("dash.{}.fan", tag), x + 158.0, by, 142.0, 15.0,
-        &format!("风扇 {} RPM", rpm.unwrap_or(0.0).round() as i32), 10.5, p.text, true, Align2::LEFT_CENTER);
+        &rpm.map(|v| format!("风扇 {} RPM", v.round() as i32)).unwrap_or_else(|| "风扇 -- RPM".into()), 10.5, p.text, true, Align2::LEFT_CENTER);
     c.text(&format!("dash.{}.duty", tag), x + 330.0, by, 80.0, 15.0,
-        &format!("占空比 {}%", duty.unwrap_or(0.0).round() as i32), 10.5, p.muted, true, Align2::RIGHT_CENTER);
+        &duty.map(|v| format!("占空比 {}%", v.round() as i32)).unwrap_or_else(|| "占空比 --%".into()), 10.5, p.muted, true, Align2::RIGHT_CENTER);
 }
 
 fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker>>) {
@@ -240,3 +240,4 @@ fn segment_tabs(c: &mut Canvas, st: &mut MainState) {
         }
     }
 }
+
