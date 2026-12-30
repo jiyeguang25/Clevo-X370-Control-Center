@@ -104,22 +104,40 @@ impl TrayHost {
             }
         }
         while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
-            out.push(match ev.id.0.as_str() {
-                "性能监控小窗" => TrayAction::ShowMini,
-                "显示主面板" => TrayAction::ShowMain,
-                "省电" => TrayAction::Power(1),
-                "安静" => TrayAction::Power(0),
-                "均衡" => TrayAction::Power(3),
-                "性能" => TrayAction::Power(2),
-                "风扇最大（Ctrl+Alt+5）" => TrayAction::FanCycle,
-                "核显" => TrayAction::Gpu(0),
-                "独显" => TrayAction::Gpu(1),
-                "动态" => TrayAction::Gpu(2),
-                "修复 DCHU 驱动" => TrayAction::RepairDriver,
-                "退出" => TrayAction::Exit,
-                _ => continue,
-            });
+            if let Some(action) = action_from_menu_id(&ev.id.0) { out.push(action); }
         }
         out
+    }
+}
+
+fn action_from_menu_id(id: &str) -> Option<TrayAction> {
+    Some(match id {
+        "性能监控小窗" => TrayAction::ShowMini,
+        "显示主面板" => TrayAction::ShowMain,
+        "省电" => TrayAction::Power(1),
+        "安静" => TrayAction::Power(0),
+        "均衡" => TrayAction::Power(3),
+        "性能" => TrayAction::Power(2),
+        "风扇最大（Ctrl+Alt+5）" => TrayAction::FanCycle,
+        "核显" => TrayAction::Gpu(0),
+        "独显" => TrayAction::Gpu(1),
+        "动态" => TrayAction::Gpu(2),
+        "修复 DCHU 驱动" => TrayAction::RepairDriver,
+        "退出" => TrayAction::Exit,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{action_from_menu_id, TrayAction};
+
+    #[test]
+    fn menu_ids_map_to_expected_actions() {
+        assert_eq!(action_from_menu_id("性能监控小窗"), Some(TrayAction::ShowMini));
+        assert_eq!(action_from_menu_id("风扇最大（Ctrl+Alt+5）"), Some(TrayAction::FanCycle));
+        assert_eq!(action_from_menu_id("独显"), Some(TrayAction::Gpu(1)));
+        assert_eq!(action_from_menu_id("退出"), Some(TrayAction::Exit));
+        assert_eq!(action_from_menu_id("未知菜单"), None);
     }
 }

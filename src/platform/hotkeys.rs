@@ -41,6 +41,24 @@ unsafe extern "system" {
 }
 
 static TX: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+static LAST_HOTKEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn hotkey_debounced(vk: u32) -> bool {
+    let now = now_millis();
+    let stamp = (vk as u64) << 32 | (now & 0xFFFF_FFFF);
+    let prev = LAST_HOTKEY.swap(stamp, std::sync::atomic::Ordering::AcqRel);
+    let prev_vk = (prev >> 32) as u32;
+    let prev_ms = prev & 0xFFFF_FFFF;
+    let elapsed = (now & 0xFFFF_FFFF).wrapping_sub(prev_ms);
+    prev == 0 || prev_vk != vk || elapsed >= 250
+}
 
 extern "system" fn hook_proc(n_code: i32, w_param: usize, l_param: isize) -> isize {
     unsafe {
@@ -59,7 +77,9 @@ extern "system" fn hook_proc(n_code: i32, w_param: usize, l_param: isize) -> isi
                         b'5' => Some(TrayAction::FanCycle),  // 风扇自动 ↔ 最大
                         _ => None,
                     };
-                    if let Some(a) = action { let _ = (*ptr).send(a); }
+                    if let Some(a) = action {
+                        if hotkey_debounced(data.vk_code) { let _ = (*ptr).send(a); }
+                    }
                 }
             }
         }
@@ -76,7 +96,9 @@ impl GlobalHotkeys {
     pub fn install() -> Result<(Self, Receiver<TrayAction>), String> {
         let (tx, rx) = unbounded();
         let ready = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let hook_state = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
         let ready_c = ready.clone();
+        let hook_state_c = hook_state.clone();
         let tx_c = tx.clone();
         let handle = std::thread::spawn(move || {
             unsafe {
@@ -84,6 +106,7 @@ impl GlobalHotkeys {
                 let tid = GetCurrentThreadId();
                 ready_c.store(tid, std::sync::atomic::Ordering::Release);
                 let h = SetWindowsHookExW(13, hook_proc, GetModuleHandleW(std::ptr::null()), 0);
+                hook_state_c.store(if h.is_null() { 2 } else { 1 }, std::sync::atomic::Ordering::Release);
                 if !h.is_null() {
                     TX.store(Box::into_raw(Box::new(tx_c)) as *mut c_void, std::sync::atomic::Ordering::Release);
                     let mut msg = std::mem::zeroed::<Msg>();
@@ -102,6 +125,15 @@ impl GlobalHotkeys {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         if tid == 0 { return Err("热键线程启动失败".into()); }
+        for _ in 0..100 {
+            if hook_state.load(std::sync::atomic::Ordering::Acquire) != 0 { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if hook_state.load(std::sync::atomic::Ordering::Acquire) != 1 {
+            unsafe { PostThreadMessageW(tid, 0x0012, 0, 0); }
+            let _ = handle.join();
+            return Err("WH_KEYBOARD_LL 安装失败（权限或会话限制）".into());
+        }
         Ok((Self { thread_id: tid, handle: Some(handle) }, rx))
     }
 
@@ -111,6 +143,16 @@ impl Drop for GlobalHotkeys {
     fn drop(&mut self) {
         unsafe { PostThreadMessageW(self.thread_id, 0x0012, 0, 0); } // WM_QUIT
         if let Some(h) = self.handle.take() { let _ = h.join(); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn debounce_suppresses_same_key_repeat() {
+        assert!(super::hotkey_debounced(0x31));
+        assert!(!super::hotkey_debounced(0x31));
+        assert!(super::hotkey_debounced(0x32));
     }
 }
 

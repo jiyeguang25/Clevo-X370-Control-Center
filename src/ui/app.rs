@@ -15,6 +15,7 @@ pub struct MiniApp {
 
     last_opacity: i32,
     last_topmost: bool,
+    last_visible: bool,
 }
 
 impl MiniApp {
@@ -29,7 +30,7 @@ impl MiniApp {
         };
         let last_opacity = state.opacity_pct;
         let last_topmost = state.topmost;
-        Self { shared, state, last_opacity, last_topmost }
+        Self { shared, state, last_opacity, last_topmost, last_visible: true }
     }
 }
 
@@ -48,11 +49,13 @@ impl eframe::App for MiniApp {
             self.last_topmost = self.state.topmost;
             apply_window_style(MINI_TITLE, self.last_opacity, self.last_topmost);
         }
-        if self.state.fullscreen_only {
-            let hide = foreground_is_fullscreen();
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(!hide));
+        // 「仅全屏」：仅当前景为全屏游戏时显示，且只在状态变化时发送命令
+        let visible = if self.state.fullscreen_only { foreground_is_fullscreen() } else { true };
+        if visible != self.last_visible {
+            self.last_visible = visible;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(visible));
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        ctx.request_repaint_after(std::time::Duration::from_millis(400));
     }
 }
 

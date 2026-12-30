@@ -214,7 +214,10 @@ fn main() {
             dark: settings.theme == "dark",
             exit: false,
         };
-        let mini_pos = Arc::new(Mutex::new(settings.mini_pos_x.zip(settings.mini_pos_y).map(|(x, y)| [x, y])));
+        let mini_pos = Arc::new(Mutex::new(settings.mini_pos_x.zip(settings.mini_pos_y)
+            .map(|(x, y)| ui::mini::clamp_mini_pos(
+                [x, y], mini_state.layout.size(),
+                core::os::primary_screen_size()))));
         let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender()));
         let mini_initially_open = settings.mini_window != 0;
         let app = ui::runtime::RuntimeApp {

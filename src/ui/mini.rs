@@ -265,9 +265,29 @@ fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, si
     audit.push(name, r);
 }
 
+/// 小窗位置兜底：允许多显示器负坐标，仅拦截 NaN/Inf 与极端越界（>1.5 倍屏宽）
+pub fn clamp_mini_pos(pos: [f32; 2], size: [f32; 2], screen: [f32; 2]) -> [f32; 2] {
+    let min_x = -screen[0] * 0.5;
+    let max_x = screen[0] * 1.5 - size[0];
+    let max_y = (screen[1] - size[1] - 8.0).max(8.0);
+    [
+        if pos[0].is_finite() && pos[0] >= min_x && pos[0] <= max_x { pos[0] } else { 8.0 },
+        if pos[1].is_finite() && pos[1] >= 8.0 && pos[1] <= max_y { pos[1] } else { 8.0 },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::{fmt_batt, fmt_mhz, fmt_temp, MiniLayout, MiniState};
+
+    #[test]
+    fn clamp_mini_pos_allows_multi_monitor_and_rejects_extremes() {
+        let s = [1920.0, 1080.0];
+        assert_eq!(super::clamp_mini_pos([-800.0, 100.0], [520.0, 176.0], s), [-800.0, 100.0]);
+        assert_eq!(super::clamp_mini_pos([-100.0, -50.0], [520.0, 176.0], s), [-100.0, 8.0]);
+        assert_eq!(super::clamp_mini_pos([9999.0, 9999.0], [520.0, 176.0], s), [8.0, 8.0]);
+        assert_eq!(super::clamp_mini_pos([f32::NAN, 100.0], [300.0, 320.0], s), [8.0, 100.0]);
+    }
 
     #[test]
     fn layout_and_opacity_cycle() {
@@ -282,6 +302,19 @@ mod tests {
         assert_eq!(st.opacity_pct, 30);
         st.cycle_opacity();
         assert_eq!(st.opacity_pct, 100);
+    }
+
+    #[test]
+    fn power_and_fan_names_cover_ec_modes() {
+        assert_eq!(super::power_name(1), "省电");
+        assert_eq!(super::power_name(0), "安静");
+        assert_eq!(super::power_name(3), "均衡");
+        assert_eq!(super::power_name(2), "性能");
+        assert_eq!(super::power_name(99), "性能");
+        assert_eq!(super::fan_name(0), "自动");
+        assert_eq!(super::fan_name(1), "最大");
+        assert_eq!(super::fan_name(6), "自定义");
+        assert_eq!(super::fan_name(99), "自动");
     }
 
     #[test]

@@ -49,6 +49,18 @@ pub fn battery_state() -> (Option<f64>, bool) {
     }
 }
 
+/// 主屏逻辑尺寸（用于小窗越界钳制）
+pub fn primary_screen_size() -> [f32; 2] {
+    #[link(name = "user32")]
+    unsafe extern "system" { fn GetSystemMetrics(nIndex: i32) -> i32; }
+    unsafe {
+        [
+            (GetSystemMetrics(0).max(320)) as f32,
+            (GetSystemMetrics(1).max(240)) as f32,
+        ]
+    }
+}
+
 /// 写入 Unicode 剪贴板（CF_UNICODETEXT），用于「一键复制配置」
 pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     #[link(name = "user32")]

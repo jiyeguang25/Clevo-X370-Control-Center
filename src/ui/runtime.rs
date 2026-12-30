@@ -10,7 +10,7 @@ use crate::core::worker::{WriteCommand, WriteKind, Worker};
 use crate::core::watcher::WatcherEngine;
 use crate::platform::hotkeys::GlobalHotkeys;
 use crate::platform::tray::{TrayAction, TrayHost};
-use crate::platform::win32::apply_window_style;
+use crate::platform::win32::{apply_window_style, foreground_is_fullscreen};
 use crate::ui::audit::Audit;
 use crate::ui::canvas::Canvas;
 use crate::ui::main_state::MainState;
@@ -420,14 +420,19 @@ impl eframe::App for RuntimeApp {
                     if out.drag_requested {
                         vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                     }
-                    if out.exit_clicked {
+                    // 「仅全屏」：仅前景全屏游戏时显示小窗；退出点击强制隐藏
+                    let want_vis = if out.exit_clicked {
                         *mini_open.lock().unwrap() = false;
                         main_state.lock().unwrap().sys_toggles[2] = false;
-                        *last_vis.lock().unwrap() = false;
-                        vctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-                    } else if !*last_vis.lock().unwrap() {
-                        *last_vis.lock().unwrap() = true;
-                        vctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                        false
+                    } else if st.fullscreen_only {
+                        foreground_is_fullscreen()
+                    } else {
+                        true
+                    };
+                    if want_vis != *last_vis.lock().unwrap() {
+                        *last_vis.lock().unwrap() = want_vis;
+                        vctx.send_viewport_cmd(egui::ViewportCommand::Visible(want_vis));
                     }
                     let op = st.opacity_pct;
                     let top = st.topmost;
