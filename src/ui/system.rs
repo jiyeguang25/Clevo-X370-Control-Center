@@ -42,7 +42,11 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.chip(&format!("sys.start.{}", v), LX + 108.0 + i as f32 * 42.0, 219, 36, 24,
             &v.to_string(), st.charge_start == *v, None, None) {
             st.charge_start = *v;
+            if st.charge_start >= st.charge_stop {
+                st.charge_stop = (st.charge_start + 5).min(100);
+            }
             st.charge_mode = 2;
+            st.trip_edit_at = Some(std::time::Instant::now());
             st.log(format!("充电窗口开始：{}%", v)); enqueue(None, WriteKind::FlexiCharger, 1, vec![st.charge_start as u8, st.charge_stop as u8], "charge-start");
         }
     }
@@ -53,7 +57,11 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         if c.chip(&format!("sys.stop.{}", v), LX + 156.0 + i as f32 * 42.0, 265, 36, 24,
             &v.to_string(), st.charge_stop == *v, None, None) {
             st.charge_stop = *v;
+            if st.charge_stop <= st.charge_start {
+                st.charge_start = (st.charge_stop - 5).max(40);
+            }
             st.charge_mode = 2;
+            st.trip_edit_at = Some(std::time::Instant::now());
             st.log(format!("充电窗口停止：{}%", v)); enqueue(None, WriteKind::FlexiCharger, 1, vec![st.charge_start as u8, st.charge_stop as u8], "charge-stop");
         }
     }
@@ -68,6 +76,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         10.5, p.muted, false, Align2::LEFT_CENTER);
     if c.chip("sys.trip.btn", LX + LW - 118.0, 334, 104, 30, "充到 100%", st.trip_charge, None, None) {
         st.trip_charge = !st.trip_charge;
+        st.trip_edit_at = Some(std::time::Instant::now());
         st.log(if st.trip_charge { "旅途临时满充：已启用（充满 100%）" } else { "旅途临时满充：已关闭" }); let (s0, s1) = if st.trip_charge { (70, 100) } else { (st.charge_start, st.charge_stop) }; enqueue(None, WriteKind::FlexiCharger, 1, vec![s0 as u8, s1 as u8], "trip-charge");
     }
     c.text("sys.trip.hint", LX + 14.0, 372, LW - 28.0, 34,

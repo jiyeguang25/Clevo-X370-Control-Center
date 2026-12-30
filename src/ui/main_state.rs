@@ -51,6 +51,7 @@ pub struct MainState {
     pub mini_open_request: Option<bool>,
     pub power_edit_at: Option<std::time::Instant>,
     pub fan_edit_at: Option<std::time::Instant>,
+    pub trip_edit_at: Option<std::time::Instant>,
 }
 
 impl Default for MainState {
@@ -70,7 +71,7 @@ impl Default for MainState {
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
             runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false, mini_open_request: None,
-            power_edit_at: None, fan_edit_at: None,
+            power_edit_at: None, fan_edit_at: None, trip_edit_at: None,
         }
     }
 }
@@ -161,7 +162,12 @@ impl MainState {
         if self.charge_mode != 2 {
             self.charge_mode = if snap.charger_enabled { 1 } else { 0 };
         }
-        self.trip_charge = snap.charger_enabled && snap.charger_stop >= 100;
+        if self.trip_edit_at.map(|t| t.elapsed() < std::time::Duration::from_secs(3)).unwrap_or(false) {
+            // 旅途满充写入生效前保持用户点击态
+        } else {
+            self.trip_edit_at = None;
+            self.trip_charge = snap.charger_enabled && snap.charger_stop >= 100;
+        }
         self.dev_toggles[0] = snap.touchpad_on.unwrap_or(self.dev_toggles[0]);
         self.dev_toggles[1] = snap.win_key;
         self.dev_toggles[2] = snap.fn_lock;
