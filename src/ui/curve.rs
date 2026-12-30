@@ -175,9 +175,7 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
 }
 
 fn persist_fan_curve(st: &mut MainState) {
-    let path = std::env::var_os("LOCALAPPDATA")
-        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
-        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+    let path = crate::core::settings::settings_path();
     let mut settings = crate::core::settings::Settings::load(&path);
     settings.fan_curve = Some(serde_json::json!({
         "t2": st.t2, "d2": st.d2, "t3": st.t3, "d3": st.d3

@@ -338,9 +338,7 @@ impl eframe::App for RuntimeApp {
                     self.settings.mini_drawer = st.sys_toggles[5] as i32;
                     self.settings.mini_window = if *self.mini_open.lock().unwrap() { 1 } else { 0 };
                     self.settings.hotkeys = serde_json::json!({ "Enabled": if st.sys_toggles[6] { 1 } else { 0 } });
-                    let path = std::env::var_os("LOCALAPPDATA")
-                        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
-                        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+                    let path = crate::core::settings::settings_path();
                     let _ = self.settings.save(&path);
                     self.last_settings_save_at = Some(Instant::now());
                 }
@@ -452,6 +450,12 @@ impl eframe::App for RuntimeApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 st.log("主面板已收进托盘，右键托盘可唤出或退出");
             } else {
+                if let Some(p) = *self.mini_pos.lock().unwrap() {
+                    self.settings.mini_pos_x = Some(p[0]);
+                    self.settings.mini_pos_y = Some(p[1]);
+                }
+                let path = crate::core::settings::settings_path();
+                let _ = self.settings.save(&path);
                 *self.stop.lock().unwrap() = true;
                 drop(self.worker.take());
                 std::process::exit(0);

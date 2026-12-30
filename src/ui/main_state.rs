@@ -193,9 +193,8 @@ impl MainState {
     }
 
     pub fn log(&mut self, msg: impl Into<String>) {
-        let msg = msg.into();
-        self.status_text = msg.clone();
-        self.status_log.insert(0, format!("[{}] {}", now_hhmmss(), msg));
+        self.status_text = msg.into();
+        self.status_log.insert(0, format!("[{}] {}", now_hhmmss(), self.status_text));
         self.status_log.truncate(12);
     }
 
@@ -289,6 +288,16 @@ mod tests {
     use crate::core::settings::LedConfig;
     use crate::core::telemetry::TelemetrySnapshot;
     use std::time::Instant;
+
+    #[test]
+    fn log_keeps_latest_twelve_timestamped_entries() {
+        let mut st = MainState::default();
+        for i in 0..20 { st.log(format!("事件 {}", i)); }
+        assert_eq!(st.status_log.len(), 12);
+        assert!(st.status_log[0].starts_with('['));
+        assert!(st.status_log[0].contains("事件 19"));
+        assert_eq!(st.status_text, "事件 19");
+    }
 
     #[test]
     fn led_reports_are_seven_byte_frames_with_valid_header() {

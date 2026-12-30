@@ -41,6 +41,10 @@ fn rgb_to_hsv(rgb: [u8; 3]) -> (f32, f32) {
 }
 
 fn hsv_disc_texture(ctx: &egui::Context, radius: usize) -> egui::TextureHandle {
+    // 色盘纹理只生成一次，避免每帧重建 152×152 ColorImage 并上传 GPU
+    if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(egui::Id::new("clevo-hsv-disc-tex"))) {
+        return tex;
+    }
     let size = radius * 2;
     let mut img = ColorImage::filled([size, size], Color32::TRANSPARENT);
     let r = radius as f32;
@@ -58,7 +62,9 @@ fn hsv_disc_texture(ctx: &egui::Context, radius: usize) -> egui::TextureHandle {
             }
         }
     }
-    ctx.load_texture("clevo-hsv-disc", img, TextureOptions::LINEAR)
+    let tex = ctx.load_texture("clevo-hsv-disc", img, TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("clevo-hsv-disc-tex"), tex.clone()));
+    tex
 }
 
 pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &crate::core::telemetry::TelemetrySnapshot) {

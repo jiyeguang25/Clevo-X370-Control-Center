@@ -112,8 +112,8 @@ impl Worker {
 }
 
 fn settings_dir() -> std::path::PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper"))
+    super::settings::settings_path().parent()
+        .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::path::PathBuf::from("."))
 }
 

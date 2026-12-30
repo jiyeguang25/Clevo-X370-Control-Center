@@ -18,11 +18,14 @@ pub fn app_icon_texture(ctx: &egui::Context) -> TextureHandle {
 
 /// 内嵌原始 ClevoHelper 48×48 图标，供托盘与主窗共用
 pub fn app_icon_rgba() -> (Vec<u8>, u32, u32) {
-    let img = image::load_from_memory(APP_ICO)
-        .map(|im| im.to_rgba8())
-        .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
-    let (w, h) = img.dimensions();
-    (img.into_raw(), w, h)
+    static CACHE: std::sync::OnceLock<(Vec<u8>, u32, u32)> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        let img = image::load_from_memory(APP_ICO)
+            .map(|im| im.to_rgba8())
+            .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+        let (w, h) = img.dimensions();
+        (img.into_raw(), w, h)
+    }).clone()
 }
 
 /// 内嵌 128×128 极夜光头像（来自工作区 src/avatar.png），按 Context 缓存一次。

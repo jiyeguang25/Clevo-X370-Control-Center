@@ -116,6 +116,13 @@ impl Default for Settings {
     }
 }
 
+/// 统一的 settings.json 路径（与 PowerShell v1.5 一致）
+pub fn settings_path() -> std::path::PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
+        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"))
+}
+
 impl Settings {
     pub fn load(path: &Path) -> Self {
         if let Ok(txt) = std::fs::read_to_string(path) {
@@ -134,8 +141,12 @@ impl Settings {
     /// 既不产生大小写重复键（PowerShell ConvertFrom-Json 会报错），
     /// 又能让 Rust v2.0 通过 serde alias 无损读取，回滚/前进双向兼容。
     pub fn save(&self, path: &Path) -> Result<(), String> {
+        let text = self.to_canonical_string()?;
+        if std::fs::read_to_string(path).ok().as_deref() == Some(text.as_str()) {
+            return Ok(()); // 内容未变，跳过无谓磁盘写入
+        }
         if let Some(p) = path.parent() { let _ = std::fs::create_dir_all(p); }
-        std::fs::write(path, self.to_canonical_string()?).map_err(|e| e.to_string())
+        std::fs::write(path, text).map_err(|e| e.to_string())
     }
 
     /// 序列化为唯一 PascalCase 键的规范 JSON（v1.5 PowerShell 可直接读取，无大小写重复键）
@@ -217,6 +228,26 @@ mod tests {
         assert_eq!(s.theme, "dark"); // 默认（拒绝损坏文件）
         assert!(super::has_case_duplicate_keys(&serde_json::json!({"Theme":1,"theme":2})));
         assert!(!super::has_case_duplicate_keys(&serde_json::json!({"Theme":1,"MiniOpacity":2})));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn settings_path_uses_localappdata_or_relative_fallback() {
+        let p = super::settings_path();
+        assert!(p.file_name().map(|n| n == "settings.json").unwrap_or(false));
+        assert!(p.to_string_lossy().contains("ClevoHelper"));
+    }
+
+    #[test]
+    fn save_skips_unchanged_content() {
+        let p = tmp_path("skip");
+        let s = Settings::default();
+        s.save(&p).unwrap();
+        let before = std::fs::metadata(&p).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        s.save(&p).unwrap();
+        let after = std::fs::metadata(&p).unwrap().modified().unwrap();
+        assert_eq!(before, after);
         let _ = std::fs::remove_file(&p);
     }
 

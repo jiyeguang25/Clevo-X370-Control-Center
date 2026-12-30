@@ -47,11 +47,7 @@ fn find_dchu_dll() -> Option<PathBuf> {
     None
 }
 
-fn settings_path() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(|p| PathBuf::from(p).join("ClevoHelper/settings.json"))
-        .unwrap_or_else(|| PathBuf::from("settings.json"))
-}
+fn settings_path() -> PathBuf { core::settings::settings_path() }
 
 fn main() {
     unsafe { SetProcessDpiAwarenessContext(-4); } // PerMonitorV2
