@@ -55,8 +55,8 @@ impl Default for MainState {
     fn default() -> Self {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
-            status_text: "键盘灯 · 波动 色彩虹（多色）".into(),
-            status_log: vec!["ClevoHelper Rust v7.0 已就绪 · X370SN 守卫通过".into()],
+            status_text: "键盘灯 · 波动 · 彩虹（多色）".into(),
+            status_log: vec!["ClevoHelper v2.0 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, refresh_hz: 240, gpu_mode: 1,

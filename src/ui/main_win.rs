@@ -99,10 +99,13 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     let short = crate::ui::theme::ellipsis_middle(raw, 18);
     c.text_tip("main.status.text", crate::ui::dash::LEFT_X + 24.0, 603, 340, 24, &format!("{}{}", prefix, short), 10.5,
         if st.last_write_ok == Some(false) { p.bad } else { p.text }, false, Align2::LEFT_CENTER, raw);
+    let expand_r = c.r(crate::ui::dash::LEFT_X + 900.0, 605, 42, 20);
     if c.chip("main.status.expand", crate::ui::dash::LEFT_X + 900.0, 605, 42, 20,
         if st.status_expanded { "收起" } else { "展开" }, false, None, None) {
         st.status_expanded = !st.status_expanded;
     }
+    c.ui.interact(expand_r, c.ui.id().with("main.status.expand.tip"), egui::Sense::hover())
+        .on_hover_text("最近 5 条带本地时间戳的操作日志（红色=失败，绿色=成功）");
     if st.status_expanded {
         c.panel(crate::ui::dash::LEFT_X, 470.0, 948.0, 126.0, Some(p.card));
         for (i, line) in st.status_log.iter().take(5).enumerate() {
