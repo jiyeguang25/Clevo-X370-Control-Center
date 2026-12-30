@@ -48,10 +48,19 @@ extern "system" fn hook_proc(n_code: i32, w_param: usize, l_param: isize) -> isi
             let data = &*(l_param as *const KbdLlHookStruct);
             let ctrl = (GetAsyncKeyState(0x11) as u16 & 0x8000) != 0;
             let alt = (GetAsyncKeyState(0x12) as u16 & 0x8000) != 0;
-            if ctrl && alt && (b'1'..=b'4').contains(&(data.vk_code as u8)) {
-                let mode = match data.vk_code as u8 { b'1' => 1, b'2' => 0, b'3' => 3, _ => 2 };
+            if ctrl && alt {
                 let ptr = TX.load(std::sync::atomic::Ordering::Acquire) as *const Sender<TrayAction>;
-                if !ptr.is_null() { let _ = (*ptr).send(TrayAction::Power(mode)); }
+                if !ptr.is_null() {
+                    let action = match data.vk_code as u8 {
+                        b'1' => Some(TrayAction::Power(1)), // 省电
+                        b'2' => Some(TrayAction::Power(0)), // 安静
+                        b'3' => Some(TrayAction::Power(3)), // 均衡
+                        b'4' => Some(TrayAction::Power(2)), // 性能
+                        b'5' => Some(TrayAction::FanCycle),  // 风扇自动 ↔ 最大
+                        _ => None,
+                    };
+                    if let Some(a) = action { let _ = (*ptr).send(a); }
+                }
             }
         }
         CallNextHookEx(std::ptr::null_mut(), n_code, w_param, l_param)

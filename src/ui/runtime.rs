@@ -40,7 +40,7 @@ pub struct RuntimeApp {
     pub start_hidden: bool,
     pub stop: Arc<Mutex<bool>>,
     pub resume_inject_at: Option<Instant>,
-    pub last_tray_sync: Option<(i32, bool)>,
+    pub last_tray_sync: Option<(i32, bool, bool)>,
 }
 
 impl RuntimeApp {
@@ -108,6 +108,17 @@ impl RuntimeApp {
                     kind: WriteKind::Power, mode, frame: Vec::new(), label: "tray-power".into(),
                 }));
             }
+            TrayAction::FanCycle => {
+                let mut st = self.main_state.lock().unwrap();
+                let to_max = st.fan_mode != 1;
+                st.fan_mode = if to_max { 1 } else { 0 };
+                st.fan_edit_at = Some(Instant::now());
+                st.log(if to_max { "风扇：最大（快捷键/托盘）" } else { "风扇：自动（快捷键/托盘）" });
+                let _ = self.worker.as_ref().map(|w| w.enqueue(WriteCommand {
+                    kind: WriteKind::Fan, mode: if to_max { 1 } else { 0 },
+                    frame: Vec::new(), label: "fan-cycle".into(),
+                }));
+            }
             TrayAction::Gpu(mode) => {
                 let mut st = self.main_state.lock().unwrap();
                 st.gpu_mode = mode;
@@ -137,11 +148,14 @@ impl eframe::App for RuntimeApp {
         let mut actions = Vec::new();
         if let Some(tray) = &self.tray {
             actions.extend(tray.poll());
-            let pm = self.main_state.lock().unwrap().power_mode;
+            let st = self.main_state.lock().unwrap();
+            let (pm, fm) = (st.power_mode, st.fan_mode);
+            drop(st);
             let mv = *self.mini_open.lock().unwrap();
-            if self.last_tray_sync.map(|(p, m)| p != pm || m != mv).unwrap_or(true) {
-                self.last_tray_sync = Some((pm, mv));
-                tray.sync(pm, mv);
+            let sig = (pm, mv, fm == 1);
+            if self.last_tray_sync != Some(sig) {
+                self.last_tray_sync = Some(sig);
+                tray.sync(pm, mv, fm == 1);
             }
         }
         if let Some(rx) = &self.hotkey_rx {
@@ -302,7 +316,7 @@ impl eframe::App for RuntimeApp {
                 if let Ok((hk, rx)) = GlobalHotkeys::install() {
                     self._hotkeys = Some(hk);
                     self.hotkey_rx = Some(rx);
-                    self.main_state.lock().unwrap().log("全局热键已开启：Ctrl+Alt+1~4 切电源（无 OSD）");
+                    self.main_state.lock().unwrap().log("全局热键已开启：Ctrl+Alt+1~4 切电源、5 切风扇（无 OSD）");
                 } else {
                     let mut st = self.main_state.lock().unwrap();
                     st.sys_toggles[6] = false;

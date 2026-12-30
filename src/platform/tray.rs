@@ -9,6 +9,7 @@ pub enum TrayAction {
     ShowMini,
     ShowMain,
     Power(i32),
+    FanCycle,
     Gpu(i32),
     RepairDriver,
     Exit,
@@ -18,6 +19,7 @@ pub struct TrayHost {
     _icon: TrayIcon,
     mini_item: CheckMenuItem,
     power_items: [(i32, CheckMenuItem); 4],
+    fan_max_item: CheckMenuItem,
 }
 
 fn make_icon() -> Icon {
@@ -48,6 +50,7 @@ impl TrayHost {
             (2, CheckMenuItem::new("性能", true, false, None)),
         ];
         for (_, item) in &power_items { power.append(item).map_err(|e| e.to_string())?; }
+        let fan_max_item = CheckMenuItem::new("风扇最大（Ctrl+Alt+5）", true, false, None);
         let gpu = Submenu::new("显卡模式（需重启生效）", true);
         let g0 = MenuItem::new("核显", true, None);
         let g1 = MenuItem::new("独显", true, None);
@@ -57,7 +60,7 @@ impl TrayHost {
         let exit = MenuItem::new("退出", true, None);
         menu.append_items(&[
             &mini_item, &main, &PredefinedMenuItem::separator(),
-            &power, &gpu, &PredefinedMenuItem::separator(), &repair, &exit,
+            &power, &fan_max_item, &gpu, &PredefinedMenuItem::separator(), &repair, &exit,
         ]).map_err(|e| e.to_string())?;
         let icon = TrayIconBuilder::new()
             .with_icon(make_icon())
@@ -66,12 +69,13 @@ impl TrayHost {
             .with_menu_on_left_click(false)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self { _icon: icon, mini_item, power_items })
+        Ok(Self { _icon: icon, mini_item, power_items, fan_max_item })
     }
 
-    /// 同步勾选态：电源模式与小窗显示状态
-    pub fn sync(&self, power_mode: i32, mini_visible: bool) {
+    /// 同步勾选态：电源模式、小窗显示与风扇最大状态
+    pub fn sync(&self, power_mode: i32, mini_visible: bool, fan_max: bool) {
         self.mini_item.set_checked(mini_visible);
+        self.fan_max_item.set_checked(fan_max);
         for (mode, item) in &self.power_items { item.set_checked(*mode == power_mode); }
     }
 
@@ -91,6 +95,7 @@ impl TrayHost {
                 "安静" => TrayAction::Power(0),
                 "均衡" => TrayAction::Power(3),
                 "性能" => TrayAction::Power(2),
+                "风扇最大（Ctrl+Alt+5）" => TrayAction::FanCycle,
                 "核显" => TrayAction::Gpu(0),
                 "独显" => TrayAction::Gpu(1),
                 "动态" => TrayAction::Gpu(2),
