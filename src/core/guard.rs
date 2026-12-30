@@ -13,6 +13,14 @@ unsafe extern "system" {
     ) -> u32;
 }
 
+fn clean_serial(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
 fn read_smbios_serial() -> Result<String, String> {
     unsafe {
         let sig = u32::from_le_bytes(*b"RSMB");
@@ -45,7 +53,7 @@ fn read_smbios_serial() -> Result<String, String> {
                 while str_off < table.len() && table[str_off] != 0 {
                     let end = (str_off..table.len()).find(|&i| table[i] == 0).unwrap_or(table.len());
                     if cur == idx && idx > 0 {
-                        return Ok(String::from_utf8_lossy(&table[str_off..end]).trim().to_string());
+                        return Ok(clean_serial(&String::from_utf8_lossy(&table[str_off..end])));
                     }
                     cur = cur.wrapping_add(1);
                     str_off = end + 1;
@@ -74,7 +82,7 @@ fn read_wmi_serial() -> Result<String, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if !out.status.success() { return Err("WMI 查询失败".into()); }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    Ok(clean_serial(&String::from_utf8_lossy(&out.stdout)))
 }
 
 #[derive(Debug, Clone)]
@@ -124,6 +132,12 @@ mod tests {
         let err = g.ensure_write().unwrap_err();
         assert!(err.contains("机型守卫拒绝写入"));
         assert!(err.contains("只读监控仍可用"));
+    }
+
+    #[test]
+    fn serial_cleaning_strips_control_chars() {
+        assert_eq!(super::clean_serial("  NKX370SN1234\r\n\0 "), "NKX370SN1234");
+        assert_eq!(super::clean_serial("\0\r\n  "), "");
     }
 
     #[test]

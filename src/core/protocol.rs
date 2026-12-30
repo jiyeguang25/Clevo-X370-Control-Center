@@ -107,6 +107,9 @@ pub fn get_flexi_charger(dchu: &Dchu) -> FlexiCharger {
 }
 
 pub fn set_flexi_charger(dchu: &Dchu, enabled: bool, start: i32, stop: i32) -> Result<FlexiCharger, String> {
+    if !(20..=100).contains(&start) || !(20..=100).contains(&stop) {
+        return Err(format!("充电窗口百分比越界：{}%→{}%", start, stop));
+    }
     let before = get_flexi_charger(dchu);
     let (s, e) = if enabled { (start, stop) } else { (before.start, before.stop) };
     if enabled {
@@ -163,6 +166,9 @@ pub fn get_gpu_active_mode(dchu: &Dchu) -> (i32, i32) {
 }
 
 pub fn stage_gpu_mode(dchu: &Dchu, vendor_mode: i32) -> Result<(), String> {
+    if !(1..=4).contains(&vendor_mode) {
+        return Err(format!("显卡 vendor 模式越界：{}（合法 1..=4）", vendor_mode));
+    }
     let (_, mask) = get_gpu_active_mode(dchu);
     if mask != 0 && (mask & (1 << (vendor_mode - 1).clamp(0, 3))) == 0 {
         return Err(format!("EC 不支持显卡模式 {}（mask=0x{:X}）", vendor_mode, mask));

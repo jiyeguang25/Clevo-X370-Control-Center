@@ -143,7 +143,7 @@ fn validate_cmd(cmd: &WriteCommand) -> Result<(), String> {
         WriteKind::Power if !(0..=3).contains(&cmd.mode) => Err(format!("电源模式越界：{}", cmd.mode)),
         WriteKind::Fan if !(0..=6).contains(&cmd.mode) => Err(format!("风扇模式越界：{}", cmd.mode)),
         WriteKind::PowerPlan if !(0..=2).contains(&cmd.mode) => Err(format!("电源计划越界：{}", cmd.mode)),
-        WriteKind::Gpu if !(0..=4).contains(&cmd.mode) => Err(format!("显卡模式越界：{}", cmd.mode)),
+        WriteKind::Gpu if !(1..=4).contains(&cmd.mode) => Err(format!("显卡模式越界：{}", cmd.mode)),
         WriteKind::Brightness if !(0..=100).contains(&cmd.mode) => Err(format!("亮度越界：{}%", cmd.mode)),
         WriteKind::FlexiCharger => {
             let start = cmd.frame.first().copied().unwrap_or(0) as i32;
@@ -179,6 +179,8 @@ mod tests {
         assert!(validate_cmd(&cmd(WriteKind::Fan, -1, vec![])).is_err());
         assert!(validate_cmd(&cmd(WriteKind::Brightness, 100, vec![])).is_ok());
         assert!(validate_cmd(&cmd(WriteKind::Brightness, 101, vec![])).is_err());
+        assert!(validate_cmd(&cmd(WriteKind::Gpu, 1, vec![])).is_ok());
+        assert!(validate_cmd(&cmd(WriteKind::Gpu, 0, vec![])).is_err());
     }
 
     #[test]
@@ -291,7 +293,7 @@ fn execute(
             if cmd.frame.len() % 7 != 0 || cmd.frame.is_empty() {
                 return mk(false, "HID 帧必须为 7 字节整数倍".into());
             }
-            let led = HidLed::new(dchu.guard.clone());
+            let mut led = HidLed::new(dchu.guard.clone());
             for chunk in cmd.frame.chunks_exact(7) {
                 let mut report = [0u8; 7];
                 report.copy_from_slice(chunk);
@@ -362,10 +364,14 @@ fn execute(
                 }
             } else {
                 let mode = if *saved_fan == 6 { 0 } else { *saved_fan };
-                let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, mode, 4, 5);
+                let restored = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, mode, 4, 5);
                 *boost.lock().unwrap() = false;
                 *deadline = None;
-                mk(true, "强冷已关闭，已还原原风扇模式".into())
+                match restored {
+                    Ok(true) => mk(true, "强冷已关闭，已还原原风扇模式".into()),
+                    Ok(false) => mk(false, "强冷已关闭，但风扇模式读回不一致（请手动切回自动）".into()),
+                    Err(e) => mk(false, format!("强冷已关闭，还原风扇模式失败：{}", e)),
+                }
             }
         }
         WriteKind::Restore => {

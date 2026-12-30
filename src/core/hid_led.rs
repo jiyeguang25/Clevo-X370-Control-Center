@@ -81,10 +81,11 @@ unsafe extern "system" {
 
 pub struct HidLed {
     guard: ModelGuard,
+    cached_path: Option<String>,
 }
 
 impl HidLed {
-    pub fn new(guard: ModelGuard) -> Self { Self { guard } }
+    pub fn new(guard: ModelGuard) -> Self { Self { guard, cached_path: None } }
 
     fn open_device(path: &str) -> Option<*mut c_void> {
         let wide: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().chain(std::iter::once(0)).collect();
@@ -112,7 +113,8 @@ impl HidLed {
                 let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
                 (*detail).cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
                 if SetupDiGetDeviceInterfaceDetailW(set, &data, detail, need, null_mut(), null_mut()) == 0 { continue; }
-                let path_start = std::mem::size_of::<u32>();
+                let path_start = std::mem::offset_of!(SP_DEVICE_INTERFACE_DETAIL_DATA_W, DevicePath);
+                if buf.len() <= path_start { continue; }
                 let path_w: Vec<u16> = buf[path_start..].chunks_exact(2)
                     .map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
                 let path = String::from_utf16_lossy(&path_w);
@@ -124,7 +126,7 @@ impl HidLed {
                     let mut pp = null_mut();
                     if HidD_GetPreparsedData(h, &mut pp) != 0 {
                         let mut caps = std::mem::zeroed::<HIDP_CAPS>();
-                        if HidP_GetCaps(pp, &mut caps) >= 0 {
+                        if HidP_GetCaps(pp, &mut caps) == 0 {
                             usage_ok = caps.UsagePage == LED_USAGE_PAGE && caps.Usage == LED_CMD_USAGE;
                         }
                         HidD_FreePreparsedData(pp);
@@ -138,14 +140,33 @@ impl HidLed {
         }
     }
 
-    pub fn write_report(&self, report: &[u8; 7]) -> Result<(), String> {
+    pub fn write_report(&mut self, report: &[u8; 7]) -> Result<(), String> {
         self.guard.ensure_write()?;
         if report[0] != 0xCC { return Err("非法 HID 报告头（需 0xCC）".into()); }
-        let path = Self::find_device_path().ok_or_else(|| "未找到 048D:8910 / 0xFF89:0xCC 键盘灯命令集合".to_string())?;
-        let Some(h) = Self::open_device(&path) else { return Err("打开 HID 设备失败".into()); };
+        if self.cached_path.is_none() {
+            self.cached_path = Self::find_device_path();
+        }
+        let path = self.cached_path.as_deref()
+            .ok_or_else(|| "未找到 048D:8910 / 0xFF89:0xCC 键盘灯命令集合".to_string())?;
+        let Some(h) = Self::open_device(path) else {
+            self.cached_path = None; // 路径失效，下一帧重新枚举
+            return Err("打开 HID 设备失败".into());
+        };
         let ok = unsafe { HidD_SetFeature(h, report.as_ptr(), 7) != 0 };
         unsafe { CloseHandle(h); }
         if ok { Ok(()) } else { Err("HidD_SetFeature 写入失败（灯无软件读回，请肉眼核对）".into()) }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+
+    #[test]
+    fn detail_struct_path_offset_matches_windows_abi() {
+        let off = std::mem::offset_of!(SP_DEVICE_INTERFACE_DETAIL_DATA_W, DevicePath);
+        assert_eq!(off, std::mem::size_of::<u32>());
+        assert!(std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() >= off + 2);
+    }
 }
