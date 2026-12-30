@@ -262,6 +262,55 @@ pub fn set_power_plan(plan: i32) -> Result<(), String> {
     if out.status.success() { Ok(()) } else { Err("powercfg 切换电源计划失败".into()) }
 }
 
+/// 脱敏文本：序列号（含守卫读不到时的兜底模式）、邮箱、用户目录与用户名
+fn redact_text(info: &str, serial: &str) -> String {
+    let mut s = if serial.is_empty() { info.to_string() } else { info.replace(serial, "[REDACTED-SN]") };
+    // 兜底：即使守卫读不到序列号，也按 X370SN 序列格式遮蔽
+    let bytes = s.as_bytes().to_vec();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let rest = &s[i..];
+        if rest.starts_with("NKX370SN") || rest.starts_with("X370SN") {
+            let prefix = if rest.starts_with("NKX370SN") { 8 } else { 6 };
+            let mut end = i + prefix;
+            while end < bytes.len() && bytes[end].is_ascii_alphanumeric() { end += 1; }
+            out.push_str("[REDACTED-SN]");
+            i = end;
+            continue;
+        }
+        if rest.starts_with("C:\\Users\\") {
+            out.push_str("C:\\Users\\[REDACTED-USER]");
+            i += 9;
+            while i < bytes.len() && bytes[i] != b'\\' && bytes[i] != b' ' && bytes[i] != b'"' { i += 1; }
+            continue;
+        }
+        let ch = rest.chars().next().unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    s = out;
+    // 邮箱兜底
+    let mut masked = String::with_capacity(s.len());
+    let chars: Vec<char> = s.chars().collect();
+    let mut j = 0;
+    while j < chars.len() {
+        if chars[j] == '@' {
+            let start = (0..j).rev().find(|&k| !chars[k].is_ascii_alphanumeric() && chars[k] != '.' && chars[k] != '_')
+                .map(|k| k + 1).unwrap_or(0);
+            let mut end = j + 1;
+            while end < chars.len() && (chars[end].is_ascii_alphanumeric() || chars[end] == '.') { end += 1; }
+            for c in &chars[..start] { masked.push(*c); }
+            masked.push_str("[REDACTED-MAIL]");
+            j = end;
+        } else {
+            masked.push(chars[j]);
+            j += 1;
+        }
+    }
+    masked
+}
+
 /// 脱敏诊断包（覆盖序列号/邮箱/用户名/路径）
 pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
     let dir = std::env::var_os("LOCALAPPDATA")
@@ -269,9 +318,7 @@ pub fn export_diag_pack(serial: &str, info: &str) -> Result<String, String> {
         .unwrap_or_else(|| std::path::PathBuf::from("artifacts"));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("diagnostics.json");
-    let redacted = info.replace(serial, "[REDACTED-SN]")
-        .replace("yeguang225@outlook.com", "[REDACTED-MAIL]")
-        .replace("yeguang", "[REDACTED-USER]");
+    let redacted = redact_text(info, serial);
     let json = serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "model": "COLORFUL X17 Pro Max (X370SN)",
