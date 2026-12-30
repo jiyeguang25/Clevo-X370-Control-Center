@@ -127,7 +127,7 @@ pub fn run_stress_parent(args: &[String]) -> i32 {
     let mut total = 0usize;
     for &theme in &["dark", "light"] {
         for tab in 0..3 {
-            for seg in 0..3 {
+            for seg in 0..4 {
                 if tab != 0 && seg > 0 { continue; }
                 for &scale_pct in &[100u32, 125, 150] {
                     total += 1;
@@ -193,11 +193,19 @@ pub fn run_stress_one(args: &[String]) -> i32 {
         pal.apply(&cc.egui_ctx);
         cc.egui_ctx.set_pixels_per_point(scale);
         let mut st = MainState {
-            dark, tab, dash_seg: seg, ..Default::default()
+            dark, tab, dash_seg: seg.min(1), ..Default::default()
         };
-        st.sync_from_snapshot(&stress_snap());
+        let mut snap = stress_snap();
+        if seg == 3 {
+            // 专项：t3=90°C/60% + 现在 94°C + 100°/100% 标签避让
+            st.t3 = 90; st.d3 = 60;
+            snap.cpu_temp = Some(94.0);
+            snap.runtime_t = vec![40, 60, 90, 100];
+            snap.runtime_raw = vec![71, 115, 153, 255];
+        }
+        st.sync_from_snapshot(&snap);
         Ok(Box::new(OneMain {
-            state: st, snap: stress_snap(), pal: pal.clone(),
+            state: st, snap, pal: pal.clone(),
             audit: Audit::new(case_name.clone(), MAIN_SIZE, scale),
             report_path: report_path.clone(), done: false,
         }))

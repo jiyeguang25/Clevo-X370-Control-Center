@@ -75,8 +75,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worke
             y += 6;
         }
         // 「现在 94°C」限幅在 100°/100% 标签左侧，避免贴边/重叠
-        c.text("curve.now", (x - 28.0).clamp(PX, PX + PW - 68.0), PY - 14.0, 56.0, 12.0,
-            &format!("现在 {}°C", ct.round()), 9.5, p.accent_orange, true, Align2::CENTER_CENTER);
+        c.text("curve.now", PX + 6.0, PY + 4.0, 56.0, 12.0,
+            &format!("现在 {}°C", ct.round()), 9.5, p.accent_orange, true, Align2::LEFT_CENTER);
     }
     for i in 0..pts.len() - 1 {
         c.line(pts[i], pts[i + 1], p.accent_blue, 2.0);

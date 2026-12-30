@@ -12,7 +12,7 @@ $p=Start-Process -FilePath $exe -ArgumentList ('--mock-stress-main','--out',$out
 if ($p.ExitCode -ne 0) { throw 'Rust Phase 3 stress failed' }
 Get-Content -LiteralPath $log | Where-Object { $_ -match '^(FAIL|STRESS)' -and $_ -notmatch 'exit=Some' } | ForEach-Object { Write-Host $_ }
 $pngs = Get-ChildItem $out -Filter '*.png'
-if ($pngs.Count -ne 30) { throw "Expected 30 screenshots, got $($pngs.Count)" }
+if ($pngs.Count -ne 36) { throw "Expected 36 screenshots, got $($pngs.Count)" }
 Write-Host ("EXE size = {0:N0} bytes" -f (Get-Item $exe).Length)
 Write-Host 'RUST PHASE3 VERIFY PASS'
 
