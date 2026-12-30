@@ -182,7 +182,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text("sys.about.line2", RX + 14.0, 436, RW - 28.0, 22,
         "X370SN 序列号判定 · InsydeDCHU → AcpiBridge → DSM · 只读监控不限机型", 10.5, p.text, false, Align2::LEFT_CENTER);
     c.text("sys.about.line3", RX + 14.0, 462, RW - 28.0, 22,
-        "托盘双击=面板/速览 · 右键=电源/显卡/修复驱动/退出 · Alt+F4 真退出", 10.5, p.text, false, Align2::LEFT_CENTER);
+        "托盘双击=监控小窗 · 右键=电源/风扇/显卡/修复驱动/退出 · Ctrl+Alt+1~5 快捷键", 10.5, p.text, false, Align2::LEFT_CENTER);
     c.line(egui::Pos2::new(RX + 14.0, 486.0), egui::Pos2::new(RX + RW - 14.0, 486.0), p.border, 0.8);
     c.text("sys.about.hwtitle", RX + 14.0, 492, 100, 18, "硬件摘要", 11.0, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("sys.about.copy", RX + RW - 114.0, 492, 100, 24, "一键复制配置") {
