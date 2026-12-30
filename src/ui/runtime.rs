@@ -209,7 +209,8 @@ impl eframe::App for RuntimeApp {
                 if Instant::now() >= until {
                     st.test_blink_until = None;
                     restore_led = Some((st.led_reports(st.led_rgb), st.led_mirror_frame(&[])));
-                    st.log("测试闪烁结束，已自动还原键灯");
+                    let rgb = st.led_rgb;
+                    st.log(format!("测试闪烁结束，已还原原色 #{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
                 }
             }
             if let Some((reports, mirror)) = restore_led {

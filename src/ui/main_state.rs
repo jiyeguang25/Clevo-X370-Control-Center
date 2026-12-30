@@ -31,7 +31,6 @@ pub struct MainState {
     // 灯效与外设
     pub led_mode: i32,    // 0 关闭 / 1 静态 / 2 波动 / 3 呼吸 / 4 循环
     pub led_rgb: [u8; 3],
-    pub led_saved: [u8; 3],
     pub led_swatch: i32,
     pub led_dir: i32,     // 0 右 / 1 左 / 2 上 / 3 下
     pub led_bright: i32,  // 0 暗 / 1 中 / 2 亮
@@ -63,7 +62,7 @@ impl Default for MainState {
             power_plan: 2, refresh_hz: 240, gpu_mode: 1,
             t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false,
             curve_last_edit_at: None, brightness: 63,
-            led_mode: 2, led_rgb: [255, 255, 255], led_saved: [255, 255, 255], led_swatch: -1,
+            led_mode: 2, led_rgb: [255, 255, 255], led_swatch: -1,
             led_dir: 0, led_bright: 1, led_speed: 1, test_blink_until: None,
             dev_toggles: [true, true, false, false, true],
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
@@ -240,4 +239,5 @@ pub const LED_KEY_IDS: &[u8] = &[
     0x80,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8D,0x8E,0x8F,0x90,0x91,0x92,0x93,
     0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF,0xB0,0xB1,0xB2,0xB3,
 ];
+
 

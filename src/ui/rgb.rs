@@ -47,14 +47,7 @@ fn hsv_disc_texture(ctx: &egui::Context, radius: usize) -> egui::TextureHandle {
 }
 
 pub fn paint(c: &mut Canvas, st: &mut MainState) {
-    // 测试闪烁 2 秒后自动还原
-    if let Some(until) = st.test_blink_until {
-        if Instant::now() >= until {
-            st.led_rgb = st.led_saved;
-            st.test_blink_until = None;
-            st.log("测试闪烁结束，已自动还原键灯");
-        }
-    }
+    // 测试闪烁状态由 RuntimeApp 统一还原（不修改用户原色）
     mode_panel(c, st);
     bright_speed_panel(c, st);
     presets_panel(c, st);
@@ -212,11 +205,12 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
     c.text_tip("rgb.hsv.hint1", hx, 212, RW - 202.0, 24,
         &format!("H {:.0}° · S {:.0}%  |  点/拖色盘取色", h, s * 100.0), 10.5, p.text, false,
         Align2::LEFT_CENTER, "色盘实时显示色相 H 与饱和度 S；与左侧「自定义」双向联动，写入后立即生效。");
-    if c.outlined_chip("rgb.test.blink", hx, 244, 84, 26, "测试闪烁") {
-        st.led_saved = st.led_rgb;
-        st.led_rgb = [255, 255, 255];
+    let blinking = st.test_blink_until.is_some();
+    if c.outlined_chip("rgb.test.blink", hx, 244, 84, 26,
+        if blinking { "闪烁中…" } else { "测试闪烁" }) && !blinking {
         st.test_blink_until = Some(Instant::now() + Duration::from_secs(2));
-        st.log("2 秒白亮测试闪烁，结束后自动还原"); enqueue(None, WriteKind::Led, st.led_mode, st.led_test_reports(), "led-test-blink");
+        st.log("2 秒白亮测试闪烁，结束后自动还原原色");
+        enqueue(None, WriteKind::Led, st.led_mode, st.led_test_reports(), "led-test-blink");
     }
 }
 
