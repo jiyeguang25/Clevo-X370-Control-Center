@@ -66,12 +66,17 @@ impl Worker {
                 if *stop_c.lock().unwrap() { break; }
                 // 15 秒强冷看门狗（超时强制还原原风扇模式）
                 if boost_deadline.map(|d| Instant::now() >= d).unwrap_or(false) {
-                    let _ = protocol::write_wmi_mode(&dchu_c, SUB_FAN_MODE, saved_fan_mode, 4, 5);
+                    let restored = protocol::write_wmi_mode(&dchu_c, SUB_FAN_MODE, saved_fan_mode, 4, 5);
                     *boost_c.lock().unwrap() = false;
                     boost_deadline = None;
+                    let ok = matches!(restored, Ok(true));
+                    let message = match restored {
+                        Ok(true) => "强冷 15s 超时，已还原原风扇模式".into(),
+                        Ok(false) => "强冷 15s 超时，风扇模式读回不一致（请手动切回自动）".into(),
+                        Err(e) => format!("强冷 15s 超时，还原失败：{}", e),
+                    };
                     *last_c.lock().unwrap() = Some(LastWriteResult {
-                        ok: false, message: "强冷 15s 超时，已还原原风扇模式".into(),
-                        at: Instant::now(), kind: WriteKind::Boost,
+                        ok, message, at: Instant::now(), kind: WriteKind::Boost,
                     });
                 }
                 let cmd = match rx.recv_timeout(Duration::from_millis(200)) {
@@ -82,9 +87,18 @@ impl Worker {
                 let res = execute(&dchu_c, &cmd, &boost_c, &mut boost_deadline, &mut saved_fan_mode, start_state);
                 *last_c.lock().unwrap() = Some(res);
             }
-            // 退出兜底：若强冷仍激活，还原风扇模式
+            // 退出兜底：若强冷仍激活，还原风扇模式并如实回填最后写入结果
             if *boost_c.lock().unwrap() {
-                let _ = protocol::write_wmi_mode(&dchu_c, SUB_FAN_MODE, saved_fan_mode, 4, 5);
+                let restored = protocol::write_wmi_mode(&dchu_c, SUB_FAN_MODE, saved_fan_mode, 4, 5);
+                *last_c.lock().unwrap() = Some(LastWriteResult {
+                    ok: matches!(restored, Ok(true)),
+                    message: match restored {
+                        Ok(true) => "退出时已还原强冷前的风扇模式".into(),
+                        Ok(false) => "退出时风扇模式读回不一致，请手动切回自动".into(),
+                        Err(e) => format!("退出时还原风扇模式失败：{}", e),
+                    },
+                    at: Instant::now(), kind: WriteKind::Boost,
+                });
             }
         });
         Self { tx, last_write, boost_active, handle: Some(handle), stop }
