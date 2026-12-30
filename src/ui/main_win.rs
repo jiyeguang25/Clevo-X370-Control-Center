@@ -85,7 +85,7 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
 
     match st.tab {
         0 => super::dash::paint(c, st, snap, worker),
-        1 => super::rgb::paint(c, st),
+        1 => super::rgb::paint(c, st, snap),
         _ => super::system::paint(c, st, snap),
     }
 

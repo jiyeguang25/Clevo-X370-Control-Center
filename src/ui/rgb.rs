@@ -46,16 +46,16 @@ fn hsv_disc_texture(ctx: &egui::Context, radius: usize) -> egui::TextureHandle {
     ctx.load_texture("clevo-hsv-disc", img, TextureOptions::LINEAR)
 }
 
-pub fn paint(c: &mut Canvas, st: &mut MainState) {
+pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &crate::core::telemetry::TelemetrySnapshot) {
     // 测试闪烁状态由 RuntimeApp 统一还原（不修改用户原色）
-    mode_panel(c, st);
+    mode_panel(c, st, snap);
     bright_speed_panel(c, st);
     presets_panel(c, st);
     hsv_panel(c, st);
     device_panel(c, st);
 }
 
-fn mode_panel(c: &mut Canvas, st: &mut MainState) {
+fn mode_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::telemetry::TelemetrySnapshot) {
     let p = c.pal;
     c.panel(LX, 110.0, LW, 182.0, None);
     c.text("rgb.mode.label", LX + 14.0, 118, 50, 28, "模式", 12.0, p.text, false, Align2::LEFT_CENTER);
@@ -66,8 +66,17 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState) {
             st.log(format!("键盘灯模式：{}", label)); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-mode"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
         }
     }
-    c.text("rgb.mode.hint", LX + 70.0, 156, 300, 18,
-        "当前生效 · 波动（颜色下方选择立即写入）", 10.5, p.accent, false, Align2::LEFT_CENTER);
+    let mode_name = ["关闭", "静态", "波动", "呼吸", "循环"][st.led_mode.clamp(0, 4) as usize];
+    c.text_tip("rgb.mode.hint", LX + 70.0, 156, 300, 18,
+        &format!("当前生效 · {}（颜色下方选择立即写入）", mode_name), 10.5, p.accent, false,
+        Align2::LEFT_CENTER, "模式/颜色经 HID 7 字节 report 写入键盘灯，并同步到原厂 AppSettings page 2 镜像。");
+    let mirror = if snap.led_mirror.len() == 256 {
+        if st.led_mirror_frame(&snap.led_mirror) == snap.led_mirror { ("镜像 ✓", p.good) }
+        else { ("镜像 ≠", p.accent_orange) }
+    } else { ("镜像 --", p.muted) };
+    c.text_tip("rgb.mirror.state", LX + 380.0, 156, 48, 18, mirror.0, 10.0, mirror.1,
+        false, Align2::RIGHT_CENTER,
+        "灯色无软件读回：用原厂 AppSettings page 2 镜像核对；✓ 表示镜像与目标一致，≠ 表示写入尚未同步或固件有差异。");
 
     c.text("rgb.color.label", LX + 14.0, 194, 50, 28, "颜色", 12.0, p.text, false, Align2::LEFT_CENTER);
     // 6 种精致预设色（抗锯齿圆盘，与右侧 HEX/RGB 双向关联）
