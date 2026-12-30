@@ -99,6 +99,13 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     let short = crate::ui::theme::ellipsis_middle(raw, 18);
     c.text_tip("main.status.text", crate::ui::dash::LEFT_X + 24.0, 603, 340, 24, &format!("{}{}", prefix, short), 10.5,
         if st.last_write_ok == Some(false) { p.bad } else { p.text }, false, Align2::LEFT_CENTER, raw);
+    let err_count = st.status_log.iter()
+        .filter(|l| l.contains("写入失败") || l.contains("FAIL")).count();
+    if err_count > 0 {
+        c.text_tip("main.status.errcnt", crate::ui::dash::LEFT_X + 836.0, 603, 56, 24,
+            &format!("✕ {} 失败", err_count), 10.0, p.bad, false, Align2::RIGHT_CENTER,
+            "最近 12 条操作日志中的写入失败次数；点右侧「展开」查看带时间戳的详情");
+    }
     let expand_r = c.r(crate::ui::dash::LEFT_X + 900.0, 605, 42, 20);
     if c.chip("main.status.expand", crate::ui::dash::LEFT_X + 900.0, 605, 42, 20,
         if st.status_expanded { "收起" } else { "展开" }, false, None, None) {
