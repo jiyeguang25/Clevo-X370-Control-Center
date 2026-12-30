@@ -151,8 +151,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
             }
         }
     }
-    let pdh_ok = snap.cpu_mhz.is_some() || snap.cpu_watts.is_some();
-    let nvml_ok = snap.gpu_mhz.is_some() || snap.gpu_watts.is_some();
+    let pdh_ok = snap.pdh_ok;
+    let nvml_ok = snap.nvml_ok;
     let ec_err = snap.err.as_deref().unwrap_or("");
     c.text_tip("sys.metric.left", RX + 14.0, 284, 200, 20,
         &format!("已运行 {} 秒 · {} / {}{}", st.runtime_sec,

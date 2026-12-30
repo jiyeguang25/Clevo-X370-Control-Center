@@ -193,8 +193,10 @@ impl MainState {
     }
 
     pub fn log(&mut self, msg: impl Into<String>) {
-        self.status_text = msg.into();
-        self.status_log.insert(0, format!("[{}] {}", now_hhmmss(), self.status_text));
+        let msg = crate::core::os::redact_text(&msg.into(), "");
+        if self.status_text == msg { return; } // 连续相同消息不重复入日志
+        self.status_text = msg.clone();
+        self.status_log.insert(0, format!("[{}] {}", now_hhmmss(), msg));
         self.status_log.truncate(12);
     }
 
@@ -288,6 +290,27 @@ mod tests {
     use crate::core::settings::LedConfig;
     use crate::core::telemetry::TelemetrySnapshot;
     use std::time::Instant;
+
+    #[test]
+    fn log_redacts_user_paths_and_emails() {
+        let mut st = MainState::default();
+        st.log(r"诊断包已导出 C:\Users\yeguang\AppData\Local\ClevoHelper\artifacts\diagnostics.json yeguang225@outlook.com");
+        assert!(!st.status_text.contains("yeguang"), "got: {}", st.status_text);
+        assert!(!st.status_text.contains("outlook.com"));
+        assert!(st.status_text.contains("[REDACTED-USER]"));
+        assert!(st.status_text.contains("[REDACTED-MAIL]"));
+    }
+
+    #[test]
+    fn log_suppresses_consecutive_duplicates() {
+        let mut st = MainState::default();
+        st.log("重复消息");
+        st.log("重复消息");
+        assert_eq!(st.status_log.len(), 2); // 初始就绪行 + 1 条新消息
+        st.log("另一条");
+        st.log("重复消息");
+        assert_eq!(st.status_log.len(), 4);
+    }
 
     #[test]
     fn log_keeps_latest_twelve_timestamped_entries() {

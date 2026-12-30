@@ -125,6 +125,12 @@ fn canonicalize_import(data: &[u8]) -> Result<String, String> {
     if super::settings::has_case_duplicate_keys(&val) {
         return Err("配置含大小写重复键，可能被 PowerShell 拒绝".into());
     }
+    if let Some(ver) = val.get("ExportVersion").or_else(|| val.get("export_version")).and_then(|v| v.as_str()) {
+        let major = ver.split('.').next().unwrap_or("");
+        if major != env!("CARGO_PKG_VERSION").split('.').next().unwrap_or("") {
+            return Err(format!("配置导出版本 {} 与当前主版本不兼容", ver));
+        }
+    }
     if let Some(obj) = val.as_object_mut() {
         obj.remove("ExportVersion");
         obj.remove("ExportedBy");
@@ -219,6 +225,8 @@ mod tests {
         assert!(super::canonicalize_import(br#"[]"#).is_err());
         assert!(super::canonicalize_import(br#"{"Theme":12345}"#).is_err());
         assert!(super::canonicalize_import(br#"{"Theme":"light","theme":"dark"}"#).is_err());
+        assert!(super::canonicalize_import(br#"{"ExportVersion":"9.0.0","Theme":"light"}"#).is_err());
+        assert!(super::canonicalize_import(br#"{"ExportVersion":"2.0.0","Theme":"light"}"#).is_ok());
     }
 }
 

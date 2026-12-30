@@ -101,6 +101,16 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     let short = crate::ui::theme::ellipsis_middle(raw, 18);
     c.text_tip("main.status.text", crate::ui::dash::LEFT_X + 24.0, 603, 340, 24, &format!("{}{}", prefix, short), 10.5,
         if st.last_write_ok == Some(false) { p.bad } else { p.text }, false, Align2::LEFT_CENTER, raw);
+    let degraded = !snap.pdh_ok || !snap.nvml_ok || snap.err.is_some();
+    if degraded {
+        let reason = format!("PDH {} / NVML {}{}",
+            if snap.pdh_ok { "正常" } else { "缺失" },
+            if snap.nvml_ok { "正常" } else { "缺失" },
+            snap.err.as_deref().map(|e| format!(" · {}", e)).unwrap_or_default());
+        c.text_tip("main.status.degraded", crate::ui::dash::LEFT_X + 756.0, 603, 72, 24,
+            "遥测降级", 10.0, p.accent_orange, false, Align2::RIGHT_CENTER,
+            &format!("{}；缺失数值显示 --，不会伪造 0", reason));
+    }
     let err_count = st.status_log.iter()
         .filter(|l| l.contains("写入失败") || l.contains("FAIL")).count();
     if err_count > 0 {

@@ -386,7 +386,7 @@ pub fn redact_text(info: &str, serial: &str) -> String {
                 .map(|k| k + 1).unwrap_or(0);
             let mut end = j + 1;
             while end < chars.len() && (chars[end].is_ascii_alphanumeric() || chars[end] == '.') { end += 1; }
-            for c in &chars[..start] { masked.push(*c); }
+            masked.truncate(start); // 回退已追加的邮箱本地部分，避免重复前缀
             masked.push_str("[REDACTED-MAIL]");
             j = end;
         } else {
@@ -434,6 +434,14 @@ mod tests {
         assert!(!s.contains(r"C:\Users\yeguang"));
         assert!(s.contains("[REDACTED-MAIL]"));
         assert!(s.contains("[REDACTED-USER]"));
+    }
+
+    #[test]
+    fn email_redaction_does_not_duplicate_prefix() {
+        let s = redact_text(r"C:\Users\yeguang\artifacts\diagnostics.json yeguang225@outlook.com", "");
+        assert_eq!(s.matches("yeguang").count(), 0);
+        assert_eq!(s.matches("[REDACTED-MAIL]").count(), 1);
+        assert_eq!(s.matches("[REDACTED-USER]").count(), 1);
     }
 
     #[test]

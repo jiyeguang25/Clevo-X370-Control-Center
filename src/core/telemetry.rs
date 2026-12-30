@@ -30,7 +30,7 @@ pub struct TelemetrySnapshot {
     pub fn_lock: bool, pub win_key: bool, pub win_fn_swap: bool,
     pub touchpad_on: Option<bool>, pub numlock_on: bool,
     pub brightness: Option<i32>, pub health_pct: f64, pub battery_wh: f64,
-    pub battery_minutes: Option<u32>,
+    pub battery_minutes: Option<u32>, pub pdh_ok: bool, pub nvml_ok: bool,
     pub runtime_t: Vec<u8>, pub runtime_raw: Vec<u8>,
     pub curve_health: Option<String>, pub err: Option<String>,
 }
@@ -50,6 +50,7 @@ impl TelemetrySnapshot {
             fn_lock: false, win_key: true, win_fn_swap: false,
             touchpad_on: None, numlock_on: true,
             brightness: None, health_pct: 0.0, battery_wh: 0.0, battery_minutes: None,
+            pdh_ok: false, nvml_ok: false,
             runtime_t: vec![], runtime_raw: vec![],
             curve_health: None, err: None,
         }
@@ -75,6 +76,7 @@ impl TelemetrySnapshot {
             fn_lock: false, win_key: true, win_fn_swap: false,
             touchpad_on: Some(true), numlock_on: true,
             brightness: Some(63), health_pct: 86.8, battery_wh: 63.3, battery_minutes: None,
+            pdh_ok: true, nvml_ok: true,
             runtime_t: vec![40, 28, 60, 45, 85, 60, 100, 100],
             runtime_raw: vec![71, 115, 165, 255],
             curve_health: Some("ok".into()), err: None,
@@ -177,6 +179,8 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
     s.gpu_mhz = smoother.smooth_opt("gpuM", gs.mhz, 10.0);
     s.gpu_watts = smoother.smooth_opt("gpuW", gs.watts, 1.0);
     s.gpu_util = smoother.smooth_opt("gpuU", gs.util, 1.0);
+    s.pdh_ok = pdh.is_some() && s.cpu_mhz.is_some();
+    s.nvml_ok = nvml.is_some() || s.gpu_mhz.is_some() || s.gpu_watts.is_some() || s.gpu_util.is_some();
 
     s
 }
@@ -197,6 +201,7 @@ pub fn start_sampler(
         let nvml = Nvml::open();
         let health = os::battery_health();
         let mut tick = 0u32;
+        let mut fail_streak = 0u32;
         loop {
             if *stop.lock().unwrap() { break; }
             let mut s = sample_real(&dchu, &mut smoother, &mut pdh, nvml.as_ref(), health);
@@ -207,8 +212,10 @@ pub fn start_sampler(
                 s.brightness = shared.lock().unwrap().brightness;
             }
             let degraded = s.err.is_some() || (s.cpu_temp.is_none() && s.cpu_mhz.is_none());
+            fail_streak = if degraded { (fail_streak + 1).min(3) } else { 0 };
+            let sleep_sec = match fail_streak { 0 => 1, 1..=2 => 2, _ => 4 };
             *shared.lock().unwrap() = s;
-            std::thread::sleep(Duration::from_secs(if degraded { 2 } else { 1 }));
+            std::thread::sleep(Duration::from_secs(sleep_sec));
         }
     })
 }

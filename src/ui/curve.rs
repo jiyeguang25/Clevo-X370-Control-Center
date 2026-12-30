@@ -239,6 +239,17 @@ mod tests {
     }
 
     #[test]
+    fn now_label_avoids_sync_badge_and_chart_bottom() {
+        use super::{BOT_RIGHT_W, BOT_RIGHT_X, BOT_Y, PH, PX, PY};
+        let now_left = PX + 6.0;
+        let now_right = now_left + 56.0;
+        let badge_left = BOT_RIGHT_X + BOT_RIGHT_W - 116.0;
+        assert!(now_right < badge_left, "现在温度标签与同步徽标重叠");
+        assert!(PY + 4.0 + 12.0 <= PY + PH);
+        assert!(PY + PH + 14.0 < BOT_Y + 126.0);
+    }
+
+    #[test]
     fn chart_coordinates_stay_in_bounds() {
         assert_eq!(x_of_temp(40.0), 488.0);
         assert_eq!(x_of_temp(100.0), 920.0);
