@@ -58,7 +58,13 @@ impl RuntimeApp {
             let _ = w.enqueue(WriteCommand { kind: WriteKind::LedMirror, mode: 0, frame: mirror, label: "led-mirror".into() });
         }
         drop(st);
-        self.main_state.lock().unwrap().log(format!("键盘灯已注入（来源={}）· 芯片断电/睡眠唤醒会自动重注入", source));
+        let mut st = self.main_state.lock().unwrap();
+        let (mode, bright, speed) = (
+            ["关闭", "静态", "波动", "呼吸", "循环"][st.led_mode.clamp(0, 4) as usize],
+            st.led_bright + 1, st.led_speed + 1,
+        );
+        st.log(format!("键盘灯已注入：{} · 亮度{} · 速度{}（来源={}）· 断电/睡眠唤醒自动重注入",
+            mode, bright, speed, source));
     }
 
     /// 决定启动时注入哪套配置：settings.json → EC page2 镜像（彩虹判据）→ 不动

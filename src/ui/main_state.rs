@@ -115,9 +115,10 @@ impl MainState {
             "off" => 0, "static" => 1, "wave" => 2, "breath" => 3, _ => 4,
         };
         if cfg.use_custom { self.led_rgb = [cfg.r, cfg.g, cfg.b]; }
-        self.led_swatch = if cfg.rainbow { -1 } else { cfg.color };
+        self.led_swatch = if cfg.rainbow { -1 } else { cfg.color.clamp(-2, 5) };
         self.led_bright = cfg.bright.clamp(0, 2);
         self.led_speed = cfg.speed.clamp(0, 2);
+        self.led_preset = -1;
     }
 
     pub fn led_config(&self) -> crate::core::settings::LedConfig {
