@@ -49,6 +49,16 @@ pub fn battery_state() -> (Option<f64>, bool) {
     }
 }
 
+/// Windows 估算的剩余续航分钟数（0xFFFFFFFF 表示未知，接电源时返回 None）
+pub fn battery_minutes_remaining() -> Option<u32> {
+    unsafe {
+        let mut s = std::mem::zeroed::<SystemPowerStatus>();
+        if GetSystemPowerStatus(&mut s) == 0 || s.ac_line_status == 1 { return None; }
+        if s.battery_life_time == u32::MAX || s.battery_life_time == 0 { return None; }
+        Some(s.battery_life_time / 60)
+    }
+}
+
 pub fn ram_mb() -> (u32, u32) {
     unsafe {
         let mut m = std::mem::zeroed::<MemoryStatusEx>();

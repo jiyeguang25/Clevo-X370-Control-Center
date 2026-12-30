@@ -81,11 +81,20 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         &format!("健康度 {:.1}%", health), 11.5, p.good, false, Align2::LEFT_CENTER);
     c.text("sys.health.cap", LX + LW - 140.0, 424, 126, 22,
         &format!("当前容量 {:.1} Wh", cap), 11.0, p.text, false, Align2::RIGHT_CENTER);
-    c.text_tip("sys.health.adv1", LX + 14.0, 452, LW - 28.0, 18,
-        &format!("· 现在 {}%，上限 {}%：到这个点就停充，属于正常，不用管",
+    c.text_tip("sys.health.adv1", LX + 14.0, 452, LW - 178.0, 18,
+        &format!("· 现在 {}%，上限 {}%：到点停充属正常",
             snap.battery_percent.unwrap_or(70.0).round(), st.charge_stop),
         10.5, p.text, false, Align2::LEFT_CENTER,
         "本机不报循环次数，寿命按容量比（满充/设计）判断；设计 103056 mWh，满充 91352 mWh。");
+    let remain = match snap.battery_minutes {
+        Some(m) if m >= 60 => format!("续航约 {} 小时 {} 分", m / 60, m % 60),
+        Some(m) => format!("续航约 {} 分钟", m),
+        None if snap.on_ac => "接电源中".into(),
+        None => "续航估算 --".into(),
+    };
+    c.text_tip("sys.health.remain", LX + LW - 160.0, 452, 146.0, 18,
+        &remain, 10.5, p.accent_blue, false, Align2::RIGHT_CENTER,
+        "来自 Windows GetSystemPowerStatus 的剩余续航估算；仅电池供电时显示，接电源或未知时降级。");
 
     // 右上：9 ToggleSwitch
     c.panel(RX, 110.0, RW, 122.0, None);

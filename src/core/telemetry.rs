@@ -30,6 +30,7 @@ pub struct TelemetrySnapshot {
     pub fn_lock: bool, pub win_key: bool, pub win_fn_swap: bool,
     pub touchpad_on: Option<bool>, pub numlock_on: bool,
     pub brightness: Option<i32>, pub health_pct: f64, pub battery_wh: f64,
+    pub battery_minutes: Option<u32>,
     pub runtime_t: Vec<u8>, pub runtime_raw: Vec<u8>,
     pub curve_health: Option<String>, pub err: Option<String>,
 }
@@ -48,7 +49,7 @@ impl TelemetrySnapshot {
             gpu_supported_mask: 0, led_effect: 0, led_mirror: vec![],
             fn_lock: false, win_key: true, win_fn_swap: false,
             touchpad_on: None, numlock_on: true,
-            brightness: None, health_pct: 0.0, battery_wh: 0.0,
+            brightness: None, health_pct: 0.0, battery_wh: 0.0, battery_minutes: None,
             runtime_t: vec![], runtime_raw: vec![],
             curve_health: None, err: None,
         }
@@ -73,7 +74,7 @@ impl TelemetrySnapshot {
             gpu_supported_mask: 0xF, led_effect: 7, led_mirror: vec![0u8; 256],
             fn_lock: false, win_key: true, win_fn_swap: false,
             touchpad_on: Some(true), numlock_on: true,
-            brightness: Some(63), health_pct: 86.8, battery_wh: 63.3,
+            brightness: Some(63), health_pct: 86.8, battery_wh: 63.3, battery_minutes: None,
             runtime_t: vec![40, 28, 60, 45, 85, 60, 100, 100],
             runtime_raw: vec![71, 115, 165, 255],
             curve_health: Some("ok".into()), err: None,
@@ -104,6 +105,7 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
     s.touchpad_on = os::touchpad_enabled();
     s.health_pct = health.0;
     s.battery_wh = health.1;
+    s.battery_minutes = os::battery_minutes_remaining();
 
     // DCHU block 12：真实温度/风扇（v6.1 逐字节解码）
     let b12 = dchu.get_buffer(12, 256);
