@@ -59,7 +59,11 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
         let x = 16.0 + i as f32 * 320.0;
         let r = c.r(x, 52.0, 308.0, 40.0);
         let resp = c.ui.interact(r, c.ui.id().with(id), egui::Sense::click());
-        resp.clone().on_hover_text(*label);
+        resp.clone().on_hover_text(match i {
+            0 => "仪表盘：CPU/GPU 温度与负载、风扇曲线、亮度与电源模式",
+            1 => "灯效与外设：键盘灯模式/取色、触控板、Win 键、FnLock 等快捷开关",
+            _ => "电池与系统：充电窗口、电池健康、9 项系统开关与运维操作",
+        });
         c.ui.painter().rect_filled(r, 8.0, if active { p.accent } else { p.card });
         c.ui.painter().rect_stroke(r, 8.0, egui::Stroke::new(1.0_f32,
             if active { p.accent } else { p.border }), egui::StrokeKind::Inside);

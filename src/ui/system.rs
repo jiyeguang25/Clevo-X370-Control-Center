@@ -93,7 +93,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     let right = [("托盘速览", 5), ("全局热键", 6), ("一键强冷", 7), ("自动规则", 8)];
     for (i, (label, idx)) in left.iter().enumerate() {
         let y = 116.0 + i as f32 * 23.0;
-        c.text(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 96, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
+        c.text_tip(&format!("sys.tog.{}.label", idx), RX + 14.0, y, 96, 21, label, 11.5, p.text, false,
+            Align2::LEFT_CENTER, &toggle_tip(*idx, st.sys_toggles[*idx]));
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 182.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
@@ -107,7 +108,8 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     }
     for (i, (label, idx)) in right.iter().enumerate() {
         let y = 116.0 + i as f32 * 23.0;
-        c.text(&format!("sys.tog.{}.label", idx), RX + 270.0, y, 96, 21, label, 11.5, p.text, false, Align2::LEFT_CENTER);
+        c.text_tip(&format!("sys.tog.{}.label", idx), RX + 270.0, y, 96, 21, label, 11.5, p.text, false,
+            Align2::LEFT_CENTER, &toggle_tip(*idx, st.sys_toggles[*idx]));
         if c.toggle(&format!("sys.tog.{}.sw", idx), RX + 438.0, y + 2.0, 38, 18, st.sys_toggles[*idx]) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
@@ -176,6 +178,22 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         "机型 X17 Pro Max  ·  SN NKX370SNVG0000003C00530  ·  BIOS 1.07.10TCOLO", 9.5, p.text, false, Align2::LEFT_CENTER);
     c.text("sys.about.os", RX + 14.0, 554, RW - 28.0, 16,
         "Microsoft Windows 11 Home China 10.0.26300（内部版本 26300）", 9.5, p.muted, false, Align2::LEFT_CENTER);
+}
+
+fn toggle_tip(idx: usize, on: bool) -> String {
+    let desc = match idx {
+        0 => "开机自启：随 Windows 登录自动启动（写入启动项）",
+        1 => "收进托盘：关闭主面板后保留托盘图标，不退出程序",
+        2 => "监控小窗：显示/隐藏可拖动的独立性能小窗，状态会保存",
+        3 => "空闲省电：无操作后自动降低遥测采样频率",
+        4 => "外观：切换深色 / 浅色主题，立即生效并保存",
+        5 => "托盘速览：托盘图标显示实时 CPU/GPU 温度提示",
+        6 => "全局热键：Ctrl+Alt+1 安静 / 2 性能 / 3 均衡 / 4 省电（无 OSD，切换需守卫通过）",
+        7 => "一键强冷：强制全速散热 15 秒，超时自动还原 EC Auto",
+        8 => "自动规则：按温度/电源场景自动执行预设规则",
+        _ => "系统开关",
+    };
+    format!("当前：{} · {}", if on { "开" } else { "关" }, desc)
 }
 
 
