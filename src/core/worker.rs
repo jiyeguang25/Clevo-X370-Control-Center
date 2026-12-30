@@ -264,8 +264,13 @@ fn execute(
             let p = dir.join("settings-export.json");
             let src = dir.join("settings.json");
             let data = std::fs::read(&src).unwrap_or_else(|_| b"{}".to_vec());
-            let ok = std::fs::write(&p, data).is_ok();
-            mk(ok, format!("配置已导出：{}", p.display()))
+            let mut val: serde_json::Value = serde_json::from_slice(&data).unwrap_or_else(|_| serde_json::json!({}));
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("ExportVersion".into(), serde_json::json!(env!("CARGO_PKG_VERSION")));
+                obj.insert("ExportedBy".into(), serde_json::json!("ClevoHelper Rust"));
+            }
+            let ok = std::fs::write(&p, serde_json::to_string_pretty(&val).unwrap_or_default()).is_ok();
+            mk(ok, format!("配置已导出（v{}）：{}", env!("CARGO_PKG_VERSION"), p.display()))
         }
         WriteKind::ImportConfig => {
             let dir = std::env::var_os("LOCALAPPDATA")
@@ -273,9 +278,20 @@ fn execute(
                 .unwrap_or_else(|| std::path::PathBuf::from("."));
             let src = dir.join("settings-export.json");
             let dst = dir.join("settings.json");
-            match std::fs::read(&src).and_then(|d| std::fs::write(&dst, d)) {
-                Ok(_) => mk(true, "配置已导入，重启面板后生效".into()),
-                Err(e) => mk(false, format!("导入失败：{}", e)),
+            match std::fs::read(&src) {
+                Ok(data) => match serde_json::from_slice::<serde_json::Value>(&data) {
+                    Ok(val) if val.is_object() => {
+                        if let Ok(old) = std::fs::read(&dst) {
+                            let _ = std::fs::write(dir.join("settings.json.bak"), old);
+                        }
+                        match std::fs::write(&dst, &data) {
+                            Ok(_) => mk(true, "配置已校验并导入（原配置已备份 .bak），重启面板后生效".into()),
+                            Err(e) => mk(false, format!("写入配置失败：{}", e)),
+                        }
+                    }
+                    _ => mk(false, "导入失败：settings-export.json 不是合法 JSON 对象".into()),
+                },
+                Err(e) => mk(false, format!("读取导出文件失败：{}", e)),
             }
         }
     }
