@@ -126,6 +126,7 @@ pub fn ellipsis_middle(s: &str, max_chars: usize) -> String {
 }
 
 /// WCAG 相对亮度与对比度（用于主题可读性回归）
+#[cfg(test)]
 fn luminance(c: Color32) -> f32 {
     let lin = |v: u8| -> f32 {
         let s = v as f32 / 255.0;
@@ -134,7 +135,8 @@ fn luminance(c: Color32) -> f32 {
     0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
 }
 
-pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+#[cfg(test)]
+fn contrast_ratio(a: Color32, b: Color32) -> f32 {
     let (l1, l2) = (luminance(a), luminance(b));
     let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
     (hi + 0.05) / (lo + 0.05)

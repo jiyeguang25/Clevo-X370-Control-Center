@@ -57,10 +57,7 @@ fn main() {
     if is_cli { core::process::attach_cli(); }
     let guard = ModelGuard::new(&args);
     crate::cli_println!("ClevoHelper Rust v{}", env!("CARGO_PKG_VERSION"));
-    let serial_masked = if guard.serial.chars().count() > 6 {
-        format!("{}…[REDACTED]", guard.serial.chars().take(6).collect::<String>())
-    } else if guard.serial.is_empty() { "--".into() } else { "[REDACTED]".into() };
-    crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, serial_masked);
+    crate::cli_println!("GUARD allowed={} forced={} serial={}", guard.allowed, guard.forced, mask_serial(&guard.serial));
     crate::cli_println!("GUARD reason={}", core::os::redact_text(&guard.reason, &guard.serial));
 
     if args.iter().any(|a| a == "--mock-stress-main-one") {
@@ -267,6 +264,26 @@ fn check(name: &str, ok: bool) -> i32 {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02X}", b)).collect()
+}
+
+/// CLI 输出序列号掩码（保留前 6 字符用于机型辨识，其余脱敏）
+fn mask_serial(s: &str) -> String {
+    if s.chars().count() > 6 {
+        format!("{}…[REDACTED]", s.chars().take(6).collect::<String>())
+    } else if s.is_empty() { "--".into() } else { "[REDACTED]".into() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mask_serial;
+
+    #[test]
+    fn cli_mask_serial_hides_suffix() {
+        assert_eq!(mask_serial("NKX370SNVG0000003C00530"), "NKX370…[REDACTED]");
+        assert_eq!(mask_serial(""), "--");
+        assert_eq!(mask_serial("ABC"), "[REDACTED]");
+        assert_eq!(mask_serial("中文序列号很长"), "中文序列号很…[REDACTED]");
+    }
 }
 
 
