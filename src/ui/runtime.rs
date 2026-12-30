@@ -31,6 +31,7 @@ pub struct RuntimeApp {
     pub mini_open: Arc<Mutex<bool>>,
     pub started_at: std::time::Instant,
     pub last_write_at: Option<Instant>,
+    pub last_settings_save_at: Option<Instant>,
     pub last_settings_sig: u64,
     pub led_injected: bool,
     pub last_tick: Instant,
@@ -278,25 +279,32 @@ impl eframe::App for RuntimeApp {
                 self.settings.mini_pos_x.map(|x| (x - p[0]).abs() > 1.0).unwrap_or(true)
                     || self.settings.mini_pos_y.map(|y| (y - p[1]).abs() > 1.0).unwrap_or(true)
             }).unwrap_or(false);
-            if sig != self.last_settings_sig || led_changed || pos_changed {
-                self.last_settings_sig = sig;
-                if led_changed { self.settings.led = Some(st.led_config()); }
-                if let Some(p) = cur_pos { self.settings.mini_pos_x = Some(p[0]); self.settings.mini_pos_y = Some(p[1]); }
-                self.settings.theme = if st.dark { "dark" } else { "light" }.into();
-                self.settings.mini_opacity = ms.opacity_pct;
-                self.settings.mini_topmost = ms.topmost as i32;
-                self.settings.mini_fullscreen_only = ms.fullscreen_only as i32;
-                self.settings.mini_layout = if ms.layout == crate::ui::mini::MiniLayout::Column { "column" } else { "row" }.into();
-                self.settings.watcher_engine = st.sys_toggles[8] as i32;
-                self.settings.start_to_tray = st.sys_toggles[1];
-                self.settings.idle_auto = st.sys_toggles[3] as i32;
-                self.settings.mini_drawer = st.sys_toggles[5] as i32;
-                self.settings.mini_window = if *self.mini_open.lock().unwrap() { 1 } else { 0 };
-                self.settings.hotkeys = serde_json::json!({ "Enabled": if st.sys_toggles[6] { 1 } else { 0 } });
-                let path = std::env::var_os("LOCALAPPDATA")
-                    .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
-                    .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
-                let _ = self.settings.save(&path);
+            let sig_changed = sig != self.last_settings_sig;
+            if sig_changed || led_changed || pos_changed {
+                // 仅小窗位置变化时限频 1s 落盘，避免拖动过程中高频写 settings.json
+                let pos_only_throttled = !sig_changed && !led_changed
+                    && self.last_settings_save_at.map(|t| t.elapsed() < std::time::Duration::from_secs(1)).unwrap_or(false);
+                if !pos_only_throttled {
+                    self.last_settings_sig = sig;
+                    if led_changed { self.settings.led = Some(st.led_config()); }
+                    if let Some(p) = cur_pos { self.settings.mini_pos_x = Some(p[0]); self.settings.mini_pos_y = Some(p[1]); }
+                    self.settings.theme = if st.dark { "dark" } else { "light" }.into();
+                    self.settings.mini_opacity = ms.opacity_pct;
+                    self.settings.mini_topmost = ms.topmost as i32;
+                    self.settings.mini_fullscreen_only = ms.fullscreen_only as i32;
+                    self.settings.mini_layout = if ms.layout == crate::ui::mini::MiniLayout::Column { "column" } else { "row" }.into();
+                    self.settings.watcher_engine = st.sys_toggles[8] as i32;
+                    self.settings.start_to_tray = st.sys_toggles[1];
+                    self.settings.idle_auto = st.sys_toggles[3] as i32;
+                    self.settings.mini_drawer = st.sys_toggles[5] as i32;
+                    self.settings.mini_window = if *self.mini_open.lock().unwrap() { 1 } else { 0 };
+                    self.settings.hotkeys = serde_json::json!({ "Enabled": if st.sys_toggles[6] { 1 } else { 0 } });
+                    let path = std::env::var_os("LOCALAPPDATA")
+                        .map(|p| std::path::PathBuf::from(p).join("ClevoHelper/settings.json"))
+                        .unwrap_or_else(|| std::path::PathBuf::from("settings.json"));
+                    let _ = self.settings.save(&path);
+                    self.last_settings_save_at = Some(Instant::now());
+                }
             }
         }
         let pal = if dark { Palette::dark() } else { Palette::light() };
