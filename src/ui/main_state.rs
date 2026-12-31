@@ -61,7 +61,7 @@ impl Default for MainState {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
             status_text: "已就绪".into(),
-    status_log: vec!["ClevoHelper v2.2.3 已就绪 · X370SN 守卫通过".into()],
+    status_log: vec!["ClevoHelper v2.2.4 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, gpu_mode: 1,
@@ -262,6 +262,9 @@ impl MainState {
     /// 2 秒白亮测试闪烁：ClearColor + 全键白（上层 2 秒后自动还原）
     pub fn led_test_reports(&self) -> Vec<u8> {
         let mut out = Vec::new();
+        // 先临时拉满亮度（10/10）与中速，避免当前“暗”亮度下白闪几乎不可见；
+        // 2 秒后上层会按用户当前设置重新下发亮度/速度/模式/颜色。
+        out.extend_from_slice(&[0xCC, 0x09, 10, 5, 0, 0, 0]);
         out.extend_from_slice(&[0xCC, 0x00, 0x0C, 0, 0, 0, 0]);
         for &key in LED_KEY_IDS.iter() {
             out.extend_from_slice(&[0xCC, 0x01, key, 255, 255, 255, 0]);
@@ -363,6 +366,7 @@ mod tests {
         let st = MainState::default();
         let reports = st.led_test_reports();
         assert_eq!(reports.len() % 7, 0);
+        assert_eq!(&reports[0..7], &[0xCC, 0x09, 10, 5, 0, 0, 0]);
         let mut white_keys = 0;
         for chunk in reports.chunks_exact(7) {
             assert_eq!(chunk[0], 0xCC);

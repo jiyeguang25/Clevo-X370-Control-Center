@@ -121,6 +121,8 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState, _snap: &crate::core::telemetry
     }
     if c.chip("rgb.swatch.custom", LX + 368.0, 189, 62, 28, "自定义", st.led_swatch == -2, None, None) {
         st.led_swatch = -2; st.led_preset = -1; st.log("自定义取色：用右侧 HSV 色盘选任意纯色");
+        enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-custom");
+        enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
     }
     if st.led_swatch == -2 {
         c.circle(Pos2::new(LX + 376.0, 203.0), 4.0, Color32::from_rgb(st.led_rgb[0], st.led_rgb[1], st.led_rgb[2]), Some(p.text));
@@ -216,9 +218,17 @@ fn hsv_panel(c: &mut Canvas, st: &mut MainState) {
             let deg = (-dy).atan2(dx).to_degrees().rem_euclid(360.0);
             st.led_rgb = hsv_to_rgb(deg, dist / radius, 1.0);
             st.led_swatch = -2;
-            st.log(format!("HSV 取色 #{:02X}{:02X}{:02X}", st.led_rgb[0], st.led_rgb[1], st.led_rgb[2])); enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-hsv"); enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
+            st.led_preset = -1;
         }
     }
+    // 拖动过程中只做界面预览；松手/单击才入队。否则每帧一次完整灯效 + 镜像会堆积写入队列。
+    if disc_resp.drag_stopped() || disc_resp.clicked() {
+        st.led_swatch = -2;
+        st.log(format!("HSV 取色 #{:02X}{:02X}{:02X}", st.led_rgb[0], st.led_rgb[1], st.led_rgb[2]));
+        enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-hsv");
+        enqueue(None, WriteKind::LedMirror, 0, st.led_mirror_frame(&[]), "led-mirror");
+    }
+    let [rr, gg, bb] = st.led_rgb;
 
     let hx = RX + 190.0;
     c.text("rgb.hex.swatch", hx, 160, 24, 24, "", 1.0, p.text, false, Align2::LEFT_CENTER);
@@ -280,7 +290,7 @@ fn hardware_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::teleme
     c.text("rgb.hw.title", RX + 14.0, 510, 120, 24, "硬件摘要", 12.5, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("rgb.hw.copy", RX + RW - 118.0, 509, 104, 28, "一键复制配置") {
         let raw = format!(
-        "ClevoHelper v2.2.3 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
+        "ClevoHelper v2.2.4 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
             snap.cpu_temp.map(|v| v.round()), snap.gpu_temp.map(|v| v.round()),
             snap.battery_percent.map(|v| v.round()), st.power_mode, st.fan_mode,
             st.charge_start, st.charge_stop, if st.dark { "dark" } else { "light" },

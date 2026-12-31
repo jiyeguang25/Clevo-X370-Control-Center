@@ -1,4 +1,4 @@
-# ClevoHelper v2.2.3 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
+# ClevoHelper v2.2.4 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
 
 给**七彩虹将星 X17 Pro Max（蓝天 Clevo X370SN 准系统）**做的原生轻量控制中心：
 **一个约 6.0 MB 的 Rust 单文件 EXE**，免安装、冷启动极快、无 WebView2 / Electron / Tauri、无 OSD、无第三方黑名单内核驱动。
@@ -13,7 +13,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist\ClevoHelper.exe` | **v2.2.3 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
+| `dist\ClevoHelper.exe` | **v2.2.4 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
 | `dist\ClevoHelper-v1.5-backup.exe` | PowerShell v1.5（内部代号 v6.1）应急回滚 |
 | `dist\SHA256SUMS.txt` | 上述文件 SHA-256 |
 
@@ -87,6 +87,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 | **v2.2.1** | **Rust v2.2.1** | Rust + eframe/egui | **修复主面板收进托盘后托盘菜单失效**：托盘事件独立监听线程 + 唤醒隐藏主循环；显示主面板/小窗/电源模式/退出等菜单动作恢复；同时消除隐藏启动时根视口空转占用约 100% 单核 |
 | **v2.2.2** | **Rust v2.2.2** | Rust + eframe/egui | **修复灯效注入失败**（`HidP_GetCaps` 成功码判断错误）、**亮度滑杆被旧快照回填**、**电池健康首次查询失败后不重试**；恢复“生成电池报告 / 打开报告”入口 |
 | **v2.2.3** | **Rust v2.2.3** | Rust + eframe/egui | **修复灯效方向按钮**：波动模式下右/左/上/下真正下发 HID 帧并持久化；其它模式隐藏无效按钮并提示；修正自定义 HSV 纯色被误判为彩虹 |
+| **v2.2.4** | **Rust v2.2.4** | Rust + eframe/egui | **修复自定义取色不自动更换**（HSV 拖动改为松手/单击才写入，消除每帧完整灯效堆积）；**修复测试闪烁**（先临时拉满亮度再全键白亮，2 秒后还原） |
 
 > 版本号映射详见 [docs/VERSION-MAP.md](docs/VERSION-MAP.md)。历史文档中的「v6.1 / v7.0 / v7.1」均为内部代号，分别对应公开版 v1.5 / v2.0。
 
@@ -103,6 +104,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 - [docs/TRAY-MENU-HIDDEN-FIX-20261231.md](docs/TRAY-MENU-HIDDEN-FIX-20261231.md) — v2.2.1 收进托盘后菜单失效的根因、修复与实机验证
 - [docs/LED-BRIGHTNESS-BATTERY-FIX-20261231.md](docs/LED-BRIGHTNESS-BATTERY-FIX-20261231.md) — v2.2.2 灯效 HID、亮度滑杆、电池健康与电池报告修复记录
 - [docs/LED-DIRECTION-FIX-20261231.md](docs/LED-DIRECTION-FIX-20261231.md) — v2.2.3 灯效方向按钮与自定义纯色修复记录
+- [docs/HSV-TEST-BLINK-FIX-20261231.md](docs/HSV-TEST-BLINK-FIX-20261231.md) — v2.2.4 自定义取色写入节流与测试闪烁修复记录
 - [docs/RUST-V7-REVIEW.md](docs/RUST-V7-REVIEW.md) — 硬件协议逐条与架构说明
 - [开发笔记.md](开发笔记.md) — PowerShell 时代协议权威与历史记录
 - [archive/README.md](archive/README.md) — 旧版截图、探针与规划文档归档（不参与 v2.0 构建）
