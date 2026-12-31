@@ -5,7 +5,7 @@ use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, vec2};
 
 use crate::core::telemetry::TelemetrySnapshot;
 use crate::ui::audit::Audit;
-use crate::ui::theme::{font, Palette};
+use crate::ui::theme::{font, Palette, FS_CAPTION, FS_NUM};
 
 pub const ROW_SIZE: [f32; 2] = [520.0, 176.0];
 pub const COLUMN_SIZE: [f32; 2] = [300.0, 320.0];
@@ -61,57 +61,113 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(Pos2::new(x, y), vec2(w, h))
 }
 
-fn draw_cell(
+/// CPU/GPU 固定三行紧凑卡片：
+/// 1) 小号 muted 标题（左侧色点 + CPU/GPU）
+/// 2) 小号弱化标签 + 22px 等宽大数值（定宽右对齐）
+/// 3) 频率 / 功耗 / 风扇单行小号等宽；其下留 8px 再画 4px 细进度条
+fn draw_metric_card(
     ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette,
-    name: &str, r: Rect, title: Option<&str>, lines: &[(String, f32, bool, Color32)],
+    name: &str, r: Rect, title: &str, color: Color32,
+    temp: Option<f64>, util: Option<f64>, mhz: Option<f64>, watts: Option<f64>, rpm: Option<f64>,
+    wide: bool,
 ) {
-    ui.painter().rect_filled(r, 8.0, pal.card);
-    ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0_f32, pal.border), egui::StrokeKind::Inside);
+    ui.painter().rect_filled(r, 10.0, pal.card);
+    ui.painter().rect_stroke(r, 10.0, Stroke::new(1.0_f32, pal.border), egui::StrokeKind::Inside);
     audit.push(name, r);
-    let mut top = r.min.y;
-    if let Some(t) = title {
-        let f = font(10.5, false);
-        audit.check_text(&format!("{name}.title"), t, f.clone(), r.width() - 10.0, ui.ctx());
-        ui.painter().text(Pos2::new(r.min.x + 6.0, top + 3.0), Align2::LEFT_TOP, t, f, pal.muted);
-        top += 16.0;
-    }
-    let avail = r.max.y - top;
-    let n = lines.len().max(1) as f32;
-    let slot = (avail / n).min(30.0);
-    let start = top + (avail - slot * n).max(0.0) * 0.5;
-    for (i, (text, size, mono, color)) in lines.iter().enumerate() {
-        let f = font(*size, *mono);
-        audit.check_text(name, text, f.clone(), r.width() - 10.0, ui.ctx());
-        ui.painter().text(
-            Pos2::new(r.min.x + r.width() - 6.0, start + slot * (i as f32 + 0.5)),
-            Align2::RIGHT_CENTER, text, f, *color,
-        );
+    let pad = if wide { 14.0 } else { 12.0 };
+    ui.painter().circle_filled(Pos2::new(r.min.x + pad + 2.5, r.min.y + 12.0), 2.5, color);
+    let ft = font(10.5, false);
+    audit.check_text(&format!("{name}.title"), title, ft.clone(), r.width() - pad * 2.0 - 10.0, ui.ctx());
+    ui.painter().text(Pos2::new(r.min.x + pad + 9.0, r.min.y + 12.0), Align2::LEFT_CENTER, title, ft, pal.muted);
+
+    let (l1x, v1x, l2x, v2x, vw) = if wide {
+        (r.min.x + 14.0, r.min.x + 54.0, r.min.x + 152.0, r.min.x + 188.0, 80.0)
+    } else {
+        (r.min.x + 12.0, r.min.x + 43.0, r.min.x + 131.0, r.min.x + 163.0, 72.0)
+    };
+    let fl = font(11.5, false);
+    let fv = font(FS_NUM, true);
+    let temp_s = fmt_temp(temp);
+    let util_s = fmt_pct(util);
+    audit.check_text(&format!("{name}.tlabel"), "温度", fl.clone(), 32.0, ui.ctx());
+    ui.painter().text(Pos2::new(l1x, r.min.y + 32.0), Align2::LEFT_CENTER, "温度", fl.clone(), pal.muted);
+    audit.check_text(&format!("{name}.temp"), &temp_s, fv.clone(), vw, ui.ctx());
+    ui.painter().text(Pos2::new(v1x + vw, r.min.y + 32.0), Align2::RIGHT_CENTER, &temp_s, fv.clone(), pal.text);
+    audit.check_text(&format!("{name}.ulabel"), "占用", fl.clone(), 32.0, ui.ctx());
+    ui.painter().text(Pos2::new(l2x, r.min.y + 32.0), Align2::LEFT_CENTER, "占用", fl, pal.muted);
+    audit.check_text(&format!("{name}.util"), &util_s, fv.clone(), vw, ui.ctx());
+    ui.painter().text(Pos2::new(v2x + vw, r.min.y + 32.0), Align2::RIGHT_CENTER, &util_s, fv, pal.text);
+
+    let line3 = format!("频率 {} · 功耗 {} · 风扇 {}", fmt_mhz(mhz), fmt_watt(watts), fmt_rpm(rpm));
+    let f3 = font(if wide { 10.0 } else { 9.0 }, true);
+    let inner_w = r.width() - pad * 2.0;
+    audit.check_text(&format!("{name}.meta"), &line3, f3.clone(), inner_w, ui.ctx());
+    ui.painter().text(Pos2::new(r.min.x + pad, r.min.y + 54.0), Align2::LEFT_CENTER, &line3, f3, pal.muted);
+
+    let bar = rect(r.min.x + pad, r.min.y + 68.0, inner_w, 4.0);
+    ui.painter().rect_filled(bar, 2.0, pal.card_alt);
+    let ratio = (temp.unwrap_or(0.0) / 100.0).clamp(0.0, 1.0) as f32;
+    if ratio > 0.0 {
+        ui.painter().rect_filled(rect(bar.min.x, bar.min.y, bar.width() * ratio, 4.0), 2.0, color);
     }
 }
 
-fn draw_button(
+/// 低存在感幽灵按钮：常态仅 muted 文字，hover 才有微亮底，激活态仅小圆点 + accent 文字。
+fn ghost_button(
     ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette,
     name: &str, r: Rect, label: &str, active: bool, tip: &str,
 ) -> bool {
-    let fill = if active { pal.accent_soft } else { pal.card_alt };
-    let stroke_col = if active { pal.accent } else { pal.border };
     let resp = ui.allocate_rect(r, Sense::click());
     resp.clone().on_hover_text(tip);
-    ui.painter().rect_filled(r, 7.0, fill);
-    ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Inside);
-    let f = font(11.0, false);
-    audit.check_text(name, label, f.clone(), r.width() - 4.0, ui.ctx());
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, if active { pal.accent } else { pal.text });
+    if resp.hovered() { ui.painter().rect_filled(r, 6.0, pal.card_alt); }
+    let f = font(FS_CAPTION, false);
+    let col = if active { pal.accent } else if resp.hovered() { pal.text } else { pal.muted };
+    if active {
+        ui.painter().circle_filled(Pos2::new(r.min.x + 7.0, r.center().y), 2.0, pal.accent);
+        audit.check_text(name, label, f.clone(), r.width() - 12.0, ui.ctx());
+        ui.painter().text(Pos2::new(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, label, f, col);
+    } else {
+        audit.check_text(name, label, f.clone(), r.width() - 4.0, ui.ctx());
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, col);
+    }
     audit.push(name, r);
     resp.clicked()
 }
 
-fn fmt_temp(v: Option<f64>) -> String { v.map(|x| format!("{:>4.0} °C", x)).unwrap_or_else(|| "  -- °C".into()) }
-fn fmt_pct(v: Option<f64>) -> String { v.map(|x| format!("{:>3.0}%", x)).unwrap_or_else(|| " --%".into()) }
-fn fmt_watt(v: Option<f64>) -> String { v.map(|x| format!("{}W", x.round() as i32)).unwrap_or_else(|| "--W".into()) }
-fn fmt_rpm(v: Option<f64>) -> String { v.map(|x| format!("{}RPM", x.round() as i32)).unwrap_or_else(|| "--RPM".into()) }
-fn fmt_mhz(v: Option<f64>) -> String { v.map(|x| format!("{}MHz", x.round() as i32)).unwrap_or_else(|| "--MHz".into()) }
-fn fmt_batt(v: Option<f64>) -> String { v.map(|x| format!("{}%", x.round())).unwrap_or_else(|| "--%".into()) }
+fn icon_close_button(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, name: &str, r: Rect, tip: &str) -> bool {
+    let resp = ui.allocate_rect(r, Sense::click());
+    resp.clone().on_hover_text(tip);
+    if resp.hovered() { ui.painter().rect_filled(r, 6.0, pal.card_alt); }
+    let c = r.center();
+    let s = 4.2;
+    let col = if resp.hovered() { pal.bad } else { pal.muted };
+    ui.painter().line_segment([Pos2::new(c.x - s, c.y - s), Pos2::new(c.x + s, c.y + s)], Stroke::new(1.4_f32, col));
+    ui.painter().line_segment([Pos2::new(c.x - s, c.y + s), Pos2::new(c.x + s, c.y - s)], Stroke::new(1.4_f32, col));
+    audit.push(name, r);
+    resp.clicked()
+}
+
+fn fmt_temp(v: Option<f64>) -> String { v.map(|x| format!("{x:.0}°C")).unwrap_or_else(|| "--°C".into()) }
+fn fmt_pct(v: Option<f64>) -> String { v.map(|x| format!("{x:.0}%")).unwrap_or_else(|| "--%".into()) }
+fn fmt_watt(v: Option<f64>) -> String { v.map(|x| format!("{x:.1} W")).unwrap_or_else(|| "-- W".into()) }
+fn fmt_rpm(v: Option<f64>) -> String { v.map(|x| format!("{x:.0} RPM")).unwrap_or_else(|| "-- RPM".into()) }
+fn fmt_mhz(v: Option<f64>) -> String { v.map(|x| format!("{x:.0} MHz")).unwrap_or_else(|| "-- MHz".into()) }
+fn fmt_batt(v: Option<f64>) -> String { v.map(|x| format!("{x:.0}%")).unwrap_or_else(|| "--%".into()) }
+
+/// 内存行：总内存为 0 视为读取失败，显示 -- 而不是伪造 0%。
+fn memory_line(total_mb: u32, free_mb: u32) -> (String, f32) {
+    if total_mb == 0 {
+        return ("内存 --（读取失败）".into(), 0.0);
+    }
+    let used = (total_mb as f64 - free_mb as f64).max(0.0);
+    let pct = (used / total_mb as f64 * 100.0).clamp(0.0, 100.0);
+    (format!("内存 {pct:.0}% · 已用 {:.1}/{:.1} GB", used / 1024.0, total_mb as f64 / 1024.0), pct as f32 / 100.0)
+}
+
+/// 状态行：每个数值都带明确标签，避免“性能 · 自定义 · 80%”这种无法辨认的写法。
+fn status_line(snap: &TelemetrySnapshot) -> String {
+    format!("电源 {} · 风扇 {} · 电量 {}", power_name(snap.power_mode), fan_name(snap.fan_mode), fmt_batt(snap.battery_percent))
+}
 
 fn power_name(mode: i32) -> &'static str {
     match mode { 1 => "省电", 0 => "安静", 3 => "均衡", _ => "性能" }
@@ -151,10 +207,10 @@ fn power_pills(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, snap: &Telem
         let _ = ui;
         // 通过独立绘制保持与 chip 一致的审计
         let r = rect(x0 + i as f32 * (bw + gap), y, bw, h);
-        let f = font(11.0, false);
+        let f = font(FS_CAPTION, false);
         audit.check_text(&format!("mini.p{}", mode), label, f.clone(), bw - 4.0, ui.ctx());
-        ui.painter().rect_filled(r, 5.0, fill.unwrap_or(pal.card_alt));
-        ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, fill.unwrap_or(pal.border)), egui::StrokeKind::Inside);
+        ui.painter().rect_filled(r, 6.0, fill.unwrap_or(pal.card_alt));
+        ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0_f32, fill.unwrap_or(pal.border)), egui::StrokeKind::Inside);
         ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc.unwrap_or(pal.text));
         audit.push(&format!("mini.p{}", mode), r);
     }
@@ -179,15 +235,15 @@ fn paint_row(
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
     title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), snap, out);
-    if draw_button(ui, audit, pal, "mini.vert", rect(246.0, 8.0, 44.0, 24.0), "竖排", false,
+    if ghost_button(ui, audit, pal, "mini.vert", rect(244.0, 9.0, 42.0, 22.0), "竖排", false,
         "切换为竖排布局（自动保存）") { state.toggle_layout(); }
-    if draw_button(ui, audit, pal, "mini.top", rect(300.0, 8.0, 44.0, 24.0), "置顶", state.topmost,
+    if ghost_button(ui, audit, pal, "mini.top", rect(290.0, 9.0, 42.0, 22.0), "置顶", state.topmost,
         "小窗始终置顶于其它窗口（自动保存）") { state.topmost = !state.topmost; }
-    if draw_button(ui, audit, pal, "mini.fs", rect(354.0, 8.0, 44.0, 24.0), "仅全屏", state.fullscreen_only,
+    if ghost_button(ui, audit, pal, "mini.fs", rect(336.0, 9.0, 50.0, 22.0), "仅全屏", state.fullscreen_only,
         "仅在全屏游戏时显示小窗（自动保存）") { state.fullscreen_only = !state.fullscreen_only; }
-    if draw_button(ui, audit, pal, "mini.op", rect(408.0, 8.0, 48.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100,
+    if ghost_button(ui, audit, pal, "mini.op", rect(390.0, 9.0, 46.0, 22.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100,
         "点击循环透明度 100% → 75% → 50% → 30%（自动保存）") { state.cycle_opacity(); }
-    if draw_button(ui, audit, pal, "mini.close", rect(466.0, 8.0, 46.0, 24.0), "关闭", false,
+    if icon_close_button(ui, audit, pal, "mini.close", rect(486.0, 9.0, 24.0, 22.0),
         "关闭监控小窗，可双击托盘图标或菜单重新唤出") { out.exit_clicked = true; }
 
     for (cpu, x) in [(true, 8.0_f32), (false, 265.0_f32)] {
@@ -199,23 +255,15 @@ fn paint_row(
         let mhz = if cpu { snap.cpu_mhz } else { snap.gpu_mhz };
         let watts = if cpu { snap.cpu_watts } else { snap.gpu_watts };
         let rpm = if cpu { snap.cpu_fan_rpm } else { snap.gpu_fan_rpm };
-        draw_cell(ui, audit, pal, &format!("mini.{}.card", tag), rect(x, 38.0, 247.0, 88.0), Some(name), &[
-            (format!("{}  {}", fmt_temp(temp), fmt_pct(util)), 20.0, true, col),
-            (format!("{} · {} · {}", fmt_mhz(mhz), fmt_watt(watts), fmt_rpm(rpm)), 10.5, true, pal.muted),
-        ]);
-        ui.painter().rect_filled(rect(x + 10.0, 116.0, 227.0, 4.0), 2.0, pal.card_alt);
-        ui.painter().rect_filled(rect(x + 10.0, 116.0, 227.0 * (temp.unwrap_or(0.0) / 100.0) as f32, 4.0), 2.0, col);
+        draw_metric_card(ui, audit, pal, &format!("mini.{}.card", tag), rect(x, 38.0, 247.0, 86.0),
+            name, col, temp, util, mhz, watts, rpm, false);
     }
-    let used = (snap.total_ram_mb as f64 - snap.ram_free_mb as f64).max(0.0);
-    let ram_pct = if snap.total_ram_mb > 0 { used / snap.total_ram_mb as f64 * 100.0 } else { 0.0 };
-    c_text(ui, audit, "mini.ram", rect(8.0, 132.0, 270.0, 16.0),
-        &format!("内存 {}% · 已用 {:.1}/{:.1} GB", ram_pct.round(), used / 1024.0, snap.total_ram_mb as f64 / 1024.0),
-        10.0, pal.text, true, Align2::LEFT_CENTER);
-    ui.painter().rect_filled(rect(282.0, 138.0, 70.0, 4.0), 2.0, pal.card_alt);
-    ui.painter().rect_filled(rect(282.0, 138.0, 70.0 * (ram_pct / 100.0) as f32, 4.0), 2.0, pal.accent);
-    c_text(ui, audit, "mini.status", rect(360.0, 132.0, 152.0, 16.0),
-        &format!("{} · {} · {}", power_name(snap.power_mode), fan_name(snap.fan_mode), fmt_batt(snap.battery_percent)),
-        9.0, pal.muted, false, Align2::RIGHT_CENTER);
+    let (mem_text, mem_ratio) = memory_line(snap.total_ram_mb, snap.ram_free_mb);
+    c_text(ui, audit, "mini.ram", rect(8.0, 130.0, 196.0, 16.0), &mem_text, 10.0, pal.text, true, Align2::LEFT_CENTER);
+    ui.painter().rect_filled(rect(212.0, 136.0, 58.0, 4.0), 2.0, pal.card_alt);
+    ui.painter().rect_filled(rect(212.0, 136.0, 58.0 * mem_ratio, 4.0), 2.0, pal.accent);
+    c_text(ui, audit, "mini.status", rect(280.0, 130.0, 232.0, 16.0), &status_line(snap),
+        9.5, pal.muted, false, Align2::RIGHT_CENTER);
     power_pills(ui, audit, pal, snap, 150.0, 8.0, 504.0, 10.0, 18.0);
 }
 
@@ -223,16 +271,16 @@ fn paint_column(
     ui: &mut egui::Ui, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit, out: &mut MiniUiOutcome,
 ) {
-    title_bar(ui, audit, pal, rect(8.0, 8.0, 228.0, 24.0), snap, out);
-    if draw_button(ui, audit, pal, "mini.close", rect(250.0, 8.0, 42.0, 24.0), "×", false,
+    title_bar(ui, audit, pal, rect(8.0, 8.0, 250.0, 24.0), snap, out);
+    if icon_close_button(ui, audit, pal, "mini.close", rect(266.0, 9.0, 24.0, 22.0),
         "关闭监控小窗，可双击托盘图标或菜单重新唤出") { out.exit_clicked = true; }
-    if draw_button(ui, audit, pal, "mini.horiz", rect(8.0, 38.0, 64.0, 24.0), "横排", false,
+    if ghost_button(ui, audit, pal, "mini.horiz", rect(8.0, 38.0, 60.0, 22.0), "横排", false,
         "切换为横排布局（自动保存）") { state.toggle_layout(); }
-    if draw_button(ui, audit, pal, "mini.top", rect(82.0, 38.0, 64.0, 24.0), "置顶", state.topmost,
+    if ghost_button(ui, audit, pal, "mini.top", rect(76.0, 38.0, 60.0, 22.0), "置顶", state.topmost,
         "小窗始终置顶于其它窗口（自动保存）") { state.topmost = !state.topmost; }
-    if draw_button(ui, audit, pal, "mini.fs", rect(156.0, 38.0, 64.0, 24.0), "仅全屏", state.fullscreen_only,
+    if ghost_button(ui, audit, pal, "mini.fs", rect(144.0, 38.0, 76.0, 22.0), "仅全屏", state.fullscreen_only,
         "仅在全屏游戏时显示小窗（自动保存）") { state.fullscreen_only = !state.fullscreen_only; }
-    if draw_button(ui, audit, pal, "mini.op", rect(230.0, 38.0, 62.0, 24.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100,
+    if ghost_button(ui, audit, pal, "mini.op", rect(228.0, 38.0, 56.0, 22.0), &format!("{}%", state.opacity_pct), state.opacity_pct != 100,
         "点击循环透明度 100% → 75% → 50% → 30%（自动保存）") { state.cycle_opacity(); }
 
     for (cpu, y) in [(true, 68.0_f32), (false, 164.0_f32)] {
@@ -244,20 +292,12 @@ fn paint_column(
         let mhz = if cpu { snap.cpu_mhz } else { snap.gpu_mhz };
         let watts = if cpu { snap.cpu_watts } else { snap.gpu_watts };
         let rpm = if cpu { snap.cpu_fan_rpm } else { snap.gpu_fan_rpm };
-        draw_cell(ui, audit, pal, &format!("mini.c.{}.card", tag), rect(8.0, y, 284.0, 86.0), Some(name), &[
-            (format!("{}  {}", fmt_temp(temp), fmt_pct(util)), 22.0, true, col),
-            (format!("{} · {} · {}", fmt_mhz(mhz), fmt_watt(watts), fmt_rpm(rpm)), 10.0, true, pal.muted),
-        ]);
-        ui.painter().rect_filled(rect(18.0, y + 76.0, 264.0, 4.0), 2.0, pal.card_alt);
-        ui.painter().rect_filled(rect(18.0, y + 76.0, 264.0 * (temp.unwrap_or(0.0) / 100.0) as f32, 4.0), 2.0, col);
+        draw_metric_card(ui, audit, pal, &format!("mini.c.{}.card", tag), rect(8.0, y, 284.0, 86.0),
+            name, col, temp, util, mhz, watts, rpm, true);
     }
-    let used = (snap.total_ram_mb as f64 - snap.ram_free_mb as f64).max(0.0);
-    let ram_pct = if snap.total_ram_mb > 0 { used / snap.total_ram_mb as f64 * 100.0 } else { 0.0 };
-    c_text(ui, audit, "mini.c.ram", rect(8.0, 256.0, 284.0, 16.0),
-        &format!("内存 {}% · 已用 {:.1}/{:.1} GB", ram_pct.round(), used / 1024.0, snap.total_ram_mb as f64 / 1024.0),
-        10.0, pal.text, true, Align2::LEFT_CENTER);
-    c_text(ui, audit, "mini.c.status", rect(8.0, 274.0, 284.0, 16.0),
-        &format!("{} · {} · {}", power_name(snap.power_mode), fan_name(snap.fan_mode), fmt_batt(snap.battery_percent)),
+    let (mem_text, _) = memory_line(snap.total_ram_mb, snap.ram_free_mb);
+    c_text(ui, audit, "mini.c.ram", rect(8.0, 256.0, 284.0, 16.0), &mem_text, 10.0, pal.text, true, Align2::LEFT_CENTER);
+    c_text(ui, audit, "mini.c.status", rect(8.0, 274.0, 284.0, 16.0), &status_line(snap),
         10.0, pal.muted, false, Align2::LEFT_CENTER);
     power_pills(ui, audit, pal, snap, 292.0, 8.0, 284.0, 10.0, 20.0);
 }
@@ -282,9 +322,29 @@ pub fn clamp_mini_pos(pos: [f32; 2], size: [f32; 2], screen: [f32; 2]) -> [f32; 
     ]
 }
 
+/// 首次打开且没有保存位置时的默认位置：主屏右上角，距顶部/右侧各 16 逻辑像素。
+pub fn default_mini_pos(size: [f32; 2], screen: [f32; 2]) -> [f32; 2] {
+    const MARGIN: f32 = 16.0;
+    let x = (screen[0] - size[0] - MARGIN).max(8.0);
+    [x, MARGIN.max(8.0)]
+}
+
+/// 横排/竖排切换后的重新定位：
+/// 窗口中心在主屏右半边时保持右边缘不动（右上角小窗切换后仍贴右边缘），
+/// 在左半边时保持左边缘不动；最后按新尺寸做越界钳制。
+pub fn reposition_after_layout(pos: [f32; 2], old_size: [f32; 2], new_size: [f32; 2], screen: [f32; 2]) -> [f32; 2] {
+    let center_x = pos[0] + old_size[0] * 0.5;
+    let mut next = pos;
+    if center_x > screen[0] * 0.5 {
+        next[0] = pos[0] + old_size[0] - new_size[0];
+    }
+    clamp_mini_pos(next, new_size, screen)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fmt_batt, fmt_mhz, fmt_temp, MiniLayout, MiniState};
+    use super::{default_mini_pos, fmt_batt, fmt_mhz, fmt_rpm, fmt_temp, fmt_watt, memory_line,
+        reposition_after_layout, status_line, MiniLayout, MiniState};
 
     #[test]
     fn clamp_mini_pos_allows_multi_monitor_and_rejects_extremes() {
@@ -293,6 +353,33 @@ mod tests {
         assert_eq!(super::clamp_mini_pos([-100.0, -50.0], [520.0, 176.0], s), [-100.0, 8.0]);
         assert_eq!(super::clamp_mini_pos([9999.0, 9999.0], [520.0, 176.0], s), [8.0, 8.0]);
         assert_eq!(super::clamp_mini_pos([f32::NAN, 100.0], [300.0, 320.0], s), [8.0, 100.0]);
+    }
+
+    #[test]
+    fn default_position_is_top_right_with_margin() {
+        let pos = default_mini_pos([520.0, 176.0], [1706.6667, 960.0]);
+        assert!((pos[0] - 1170.6667).abs() < 0.01, "x={}", pos[0]);
+        assert_eq!(pos[1], 16.0);
+        assert_eq!(default_mini_pos([520.0, 176.0], [320.0, 240.0]), [8.0, 16.0]);
+    }
+
+    #[test]
+    fn layout_switch_resizes_position_and_keeps_right_edge() {
+        let screen = [1706.6667, 960.0];
+        let row = default_mini_pos([520.0, 176.0], screen);
+        let col = reposition_after_layout(row, [520.0, 176.0], [300.0, 320.0], screen);
+        // 右上角横排切竖排：右边缘保持 1690.6667 不变
+        assert!((col[0] - (row[0] + 220.0)).abs() < 0.01, "col x={}", col[0]);
+        assert!((col[0] + 300.0 - (row[0] + 520.0)).abs() < 0.01);
+        assert_eq!(col[1], 16.0);
+        // 竖排切回横排恢复原位置
+        let back = reposition_after_layout(col, [300.0, 320.0], [520.0, 176.0], screen);
+        assert!((back[0] - row[0]).abs() < 0.01);
+        assert_eq!(back[1], 16.0);
+        // 左下角切竖排：保持左边缘，并把底部钳制进屏幕
+        let left = reposition_after_layout([40.0, 760.0], [520.0, 176.0], [300.0, 320.0], screen);
+        assert_eq!(left[0], 40.0);
+        assert!(left[1] <= 960.0 - 320.0 - 8.0 + 0.01, "y={}", left[1]);
     }
 
     #[test]
@@ -325,13 +412,32 @@ mod tests {
 
     #[test]
     fn missing_telemetry_formats_as_dashes() {
-        assert_eq!(fmt_temp(None), "  -- °C");
-        assert_eq!(fmt_mhz(None), "--MHz");
+        assert_eq!(fmt_temp(None), "--°C");
+        assert_eq!(fmt_mhz(None), "-- MHz");
+        assert_eq!(fmt_watt(None), "-- W");
+        assert_eq!(fmt_rpm(None), "-- RPM");
         assert_eq!(fmt_batt(None), "--%");
         assert_eq!(fmt_batt(Some(76.4)), "76%");
+        assert_eq!(fmt_temp(Some(67.0)), "67°C");
+        assert_eq!(fmt_mhz(Some(4137.0)), "4137 MHz");
+    }
+
+    #[test]
+    fn memory_and_status_lines_are_labeled_and_degrade_honestly() {
+        let (ok, ratio) = memory_line(32768, 16384);
+        assert!(ok.contains("内存 50%"), "{ok}");
+        assert!(ok.contains("已用 16.0/32.0 GB"), "{ok}");
+        assert!((ratio - 0.5).abs() < 1e-4);
+        let (failed, zero) = memory_line(0, 0);
+        assert_eq!(failed, "内存 --（读取失败）");
+        assert_eq!(zero, 0.0);
+        let mut snap = crate::core::telemetry::TelemetrySnapshot::empty();
+        snap.power_mode = 2;
+        snap.fan_mode = 6;
+        snap.battery_percent = Some(80.0);
+        let line = status_line(&snap);
+        assert!(line.contains("电源 性能"), "{line}");
+        assert!(line.contains("风扇 自定义"), "{line}");
+        assert!(line.contains("电量 80%"), "{line}");
     }
 }
-
-
-
-

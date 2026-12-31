@@ -2,6 +2,14 @@
 
 use egui::{Color32, FontDefinitions, FontFamily, FontId, Stroke, Visuals};
 
+/// 全局圆角与字号阶梯（逻辑像素）
+pub const R_CARD: f32 = 10.0;
+pub const R_BTN: f32 = 6.0;
+pub const FS_NUM: f32 = 22.0;
+pub const FS_TITLE: f32 = 13.0;
+pub const FS_BODY: f32 = 12.0;
+pub const FS_CAPTION: f32 = 11.0;
+
 #[derive(Debug, Clone)]
 pub struct Palette {
     pub bg: Color32,
@@ -171,6 +179,31 @@ mod tests {
             assert!(contrast_ratio(pal.bad, pal.card) >= 3.0, "失败色对比度不足");
         }
     }
+
+    #[test]
+    fn ui_sources_do_not_contain_uncovered_glyph_symbols() {
+        // 这些符号在 Microsoft YaHei UI / Consolas 中缺字形，会渲染成方块；
+        // 对勾/叉号/圆点必须用 egui 矢量绘制，或改用中文/ASCII 短词。
+        let forbidden: Vec<char> = [0x2713u32, 0x2715, 0x2260, 0x2194, 0x25A1, 0x2714, 0x2716]
+            .iter().filter_map(|&c| char::from_u32(c)).collect();
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.is_dir() { walk(&p, out); }
+                    else if p.extension().and_then(|s| s.to_str()) == Some("rs") { out.push(p); }
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        walk(&root, &mut files);
+        assert!(!files.is_empty());
+        for path in files {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            for &ch in &forbidden {
+                assert!(!text.contains(ch), "{} 含缺字形符号 U+{:04X}", path.display(), ch as u32);
+            }
+        }
+    }
 }
-
-

@@ -2,7 +2,7 @@
 //! 真实数据来源：DCHU block 12/13 + AppSettings page 1/2/4 + cmd4 0x1E/0x15 + PDH + NVML + Win32。
 
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use super::dchu::Dchu;
@@ -85,6 +85,68 @@ impl TelemetrySnapshot {
 }
 
 pub type SharedSnapshot = Arc<Mutex<TelemetrySnapshot>>;
+
+#[derive(Default)]
+struct GateState {
+    main: bool,
+    mini: bool,
+}
+
+/// 采样可见性门控：只有主面板或监控小窗至少一个真正可见时才采样。
+/// 关闭页面时采样线程阻塞在 Condvar 上，不调用 DCHU / PDH / NVML / 亮度。
+pub struct SamplingGate {
+    state: Mutex<GateState>,
+    cv: Condvar,
+}
+
+impl SamplingGate {
+    pub fn new(main: bool, mini: bool) -> Self {
+        Self {
+            state: Mutex::new(GateState { main, mini }),
+            cv: Condvar::new(),
+        }
+    }
+
+    pub fn set_main(&self, visible: bool) {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if s.main != visible {
+            s.main = visible;
+            self.cv.notify_all();
+        }
+    }
+
+    pub fn set_mini(&self, visible: bool) {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if s.mini != visible {
+            s.mini = visible;
+            self.cv.notify_all();
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        s.main || s.mini
+    }
+
+    /// 阻塞等待任一页面可见；超时返回当前状态，便于循环检查停止标志。
+    pub fn wait_until_active(&self, poll: Duration) -> bool {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if s.main || s.mini {
+                return true;
+            }
+            let (guard, timeout) = self.cv.wait_timeout(s, poll).unwrap_or_else(|e| e.into_inner());
+            s = guard;
+            if timeout.timed_out() {
+                return s.main || s.mini;
+            }
+        }
+    }
+
+    pub fn wake(&self) {
+        self.cv.notify_all();
+    }
+}
 
 pub fn sample_snapshot_for_diag(
     dchu: &Dchu, pdh: &mut Option<PdhCounters>, nvml: Option<&Nvml>, health: (f64, f64),
@@ -189,6 +251,7 @@ pub fn start_sampler(
     dchu: Arc<Dchu>,
     shared: SharedSnapshot,
     stop: Arc<Mutex<bool>>,
+    gate: Arc<SamplingGate>,
     mock_stress: bool,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
@@ -197,14 +260,43 @@ pub fn start_sampler(
             return;
         }
         let mut smoother = Smoother::new();
-        let mut pdh = PdhCounters::open();
-        let nvml = Nvml::open();
-        let health = os::battery_health();
+        let mut pdh: Option<PdhCounters> = None;
+        let mut nvml: Option<Nvml> = None;
+        let mut health: Option<(f64, f64)> = None;
         let mut tick = 0u32;
         let mut fail_streak = 0u32;
+        let mut active = false;
+        let mut nvml_tried = false;
         loop {
             if *stop.lock().unwrap() { break; }
-            let mut s = sample_real(&dchu, &mut smoother, &mut pdh, nvml.as_ref(), health);
+            if !gate.is_active() {
+                if active {
+                    active = false;
+                    pdh = None;
+                    nvml = None;
+                    nvml_tried = false;
+                }
+                gate.wait_until_active(Duration::from_millis(500));
+                continue;
+            }
+            if !active {
+                active = true;
+                smoother = Smoother::new();
+                tick = 0;
+                fail_streak = 0;
+            }
+            if health.is_none() {
+                health = Some(os::battery_health());
+            }
+            if !gate.is_active() { continue; }
+            if pdh.is_none() { pdh = PdhCounters::open(); }
+            if !nvml_tried {
+                nvml = Nvml::open();
+                nvml_tried = true;
+            }
+            if !gate.is_active() { continue; }
+            let mut s = sample_real(&dchu, &mut smoother, &mut pdh, nvml.as_ref(),
+                health.unwrap_or((0.0, 0.0)));
             tick += 1;
             if tick % 5 == 1 {
                 s.brightness = os::screen_brightness();
@@ -222,7 +314,7 @@ pub fn start_sampler(
 
 #[cfg(test)]
 mod tests {
-    use super::sane_ec_temp;
+    use super::{sane_ec_temp, SamplingGate};
 
     #[test]
     fn ec_temp_rejects_sensor_error_byte() {
@@ -244,8 +336,17 @@ mod tests {
         assert_eq!(s.battery_percent, Some(100.0));
         assert_eq!(s.runtime_t, vec![40, 28, 60, 45, 85, 60, 100, 100]);
     }
+
+    #[test]
+    fn sampling_gate_requires_a_visible_page() {
+        let g = SamplingGate::new(false, false);
+        assert!(!g.is_active());
+        g.set_mini(true);
+        assert!(g.is_active());
+        g.set_main(true);
+        g.set_mini(false);
+        assert!(g.is_active());
+        g.set_main(false);
+        assert!(!g.is_active());
+    }
 }
-
-
-
-

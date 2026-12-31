@@ -5,7 +5,7 @@ use egui::ViewportId;
 use std::time::Instant;
 
 use crate::core::settings::Settings;
-use crate::core::telemetry::SharedSnapshot;
+use crate::core::telemetry::{SamplingGate, SharedSnapshot};
 use crate::core::worker::{WriteCommand, WriteKind, Worker};
 use crate::core::watcher::WatcherEngine;
 use crate::platform::hotkeys::GlobalHotkeys;
@@ -34,6 +34,13 @@ pub struct RuntimeApp {
     pub last_settings_save_at: Option<Instant>,
     pub last_activity_at: Option<Instant>,
     pub last_on_ac: Option<bool>,
+    pub last_dark: Option<bool>,
+    pub sampling: Arc<SamplingGate>,
+    pub main_visible: bool,
+    pub mini_last_style: Arc<Mutex<Option<(i32, bool, bool)>>>,
+    pub mini_last_vis: Arc<Mutex<bool>>,
+    pub mini_last_layout: Arc<Mutex<Option<crate::ui::mini::MiniLayout>>>,
+    pub mini_builder: Arc<Mutex<Option<egui::ViewportBuilder>>>,
     pub last_settings_sig: u64,
     pub led_injected: bool,
     pub last_tick: Instant,
@@ -102,10 +109,14 @@ impl RuntimeApp {
         match action {
             TrayAction::ShowMini => {
                 *self.mini_open.lock().unwrap() = true;
+                self.sampling.set_mini(true);
                 self.main_state.lock().unwrap().sys_toggles[2] = true;
             }
             TrayAction::ShowMain => {
+                self.main_visible = true;
+                self.sampling.set_main(true);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
             TrayAction::Power(mode) => {
@@ -141,6 +152,10 @@ impl RuntimeApp {
                 self.main_state.lock().unwrap().log("请以管理员运行 Install-DchuDriver.ps1 -Apply repair AcpiBridge");
             }
             TrayAction::Exit => {
+                self.sampling.set_main(false);
+                self.sampling.set_mini(false);
+                *self.stop.lock().unwrap() = true;
+                self.sampling.wake();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 std::process::exit(0);
             }
@@ -158,6 +173,8 @@ impl eframe::App for RuntimeApp {
         let repaint_ms = if power_save { 1000 } else { 400 };
         if self.start_hidden {
             self.start_hidden = false;
+            self.main_visible = false;
+            self.sampling.set_main(false);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         let mut actions = Vec::new();
@@ -177,6 +194,9 @@ impl eframe::App for RuntimeApp {
             while let Ok(a) = rx.try_recv() { actions.push(a); }
         }
         for a in actions { self.handle_action(a, ctx); }
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        let main_now_visible = self.main_visible && !minimized;
+        self.sampling.set_main(main_now_visible);
 
         let snap = self.shared.lock().unwrap().clone();
         let tray_overview = self.main_state.lock().unwrap().sys_toggles[5];
@@ -345,15 +365,21 @@ impl eframe::App for RuntimeApp {
             }
         }
         let pal = if dark { Palette::dark() } else { Palette::light() };
-        pal.apply(ctx);
+        // 主题不变时不再每帧重建 Visuals / Style；只在真正切换深浅色时应用。
+        if self.last_dark != Some(dark) {
+            self.last_dark = Some(dark);
+            pal.apply(ctx);
+        }
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(pal.bg))
-            .show(ctx, |ui| {
-                let mut audit = Audit::new("runtime-main", MAIN_SIZE, ctx.pixels_per_point());
-                let mut canvas = Canvas::new(ui, &pal, &mut audit);
-                paint_main(&mut canvas, &mut self.main_state.lock().unwrap(), &snap, self.worker.as_ref());
-            });
+        if main_now_visible {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(pal.bg))
+                .show(ctx, |ui| {
+                    let mut audit = Audit::runtime("runtime-main", MAIN_SIZE, ctx.pixels_per_point());
+                    let mut canvas = Canvas::new(ui, &pal, &mut audit);
+                    paint_main(&mut canvas, &mut self.main_state.lock().unwrap(), &snap, self.worker.as_ref());
+                });
+        }
 
         // 系统页「全局热键」开关：动态安装/卸载 WH_KEYBOARD_LL，状态如实反馈
         let want_hotkeys = self.main_state.lock().unwrap().sys_toggles[6];
@@ -378,6 +404,7 @@ impl eframe::App for RuntimeApp {
 
         if let Some(v) = self.main_state.lock().unwrap().mini_open_request.take() {
             *self.mini_open.lock().unwrap() = v;
+            if !v { self.sampling.set_mini(false); }
         }
 
         if *self.mini_open.lock().unwrap() {
@@ -386,13 +413,16 @@ impl eframe::App for RuntimeApp {
             let mini_pos = self.mini_pos.clone();
             let mini_open = self.mini_open.clone();
             let main_state = self.main_state.clone();
-            let last_style = Arc::new(Mutex::new(None::<(i32, bool)>));
-            let last_vis = Arc::new(Mutex::new(false));
-            let cached_builder = Arc::new(Mutex::new(None::<egui::ViewportBuilder>));
+            let last_style = self.mini_last_style.clone();
+            let last_vis = self.mini_last_vis.clone();
+            let last_layout = self.mini_last_layout.clone();
+            let cached_builder = self.mini_builder.clone();
             let repaint_ms = if power_save { 1000 } else { 400 };
             let layout = self.mini_state.lock().unwrap().layout;
             let pal_c = pal.clone();
-            let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba();
+            let sampling = self.sampling.clone();
+            let dark_c = dark;
+            let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba_sized(64);
             let builder = cached_builder.lock().unwrap().clone();
             let builder = builder.unwrap_or_else(|| {
                 let mut b = egui::ViewportBuilder::default()
@@ -409,38 +439,77 @@ impl eframe::App for RuntimeApp {
             });
             ctx.show_viewport_deferred(ViewportId::from_hash_of("clevo-mini"), builder,
                 move |vctx, _class| {
-                    pal_c.apply(vctx);
-                    if let Some(r) = vctx.input(|i| i.viewport().inner_rect) {
-                        *mini_pos.lock().unwrap() = Some([r.min.x, r.min.y]);
+                    // 先判定小窗是否应该显示；隐藏时不做快照克隆、布局或绘制。
+                    let mut want_vis;
+                    let mut exit_clicked = false;
+                    {
+                        let mut st = mini_state.lock().unwrap();
+                        want_vis = if st.fullscreen_only { foreground_is_fullscreen() } else { true };
+                        if want_vis {
+                            if let Some(r) = vctx.input(|i| i.viewport().inner_rect) {
+                                *mini_pos.lock().unwrap() = Some([r.min.x, r.min.y]);
+                            }
+                            let snap = shared.lock().unwrap().clone();
+                            let mut audit = Audit::runtime("runtime-mini", st.layout.size(), vctx.pixels_per_point());
+                            let out = paint_mini(vctx, &mut st, &snap, &pal_c, &mut audit);
+                            if out.drag_requested {
+                                vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                            }
+                            if out.exit_clicked {
+                                exit_clicked = true;
+                                want_vis = false;
+                            }
+                        }
                     }
-                    let snap = shared.lock().unwrap().clone();
-                    let mut st = mini_state.lock().unwrap();
-                    let mut audit = Audit::new("runtime-mini", st.layout.size(), vctx.pixels_per_point());
-                    let out = paint_mini(vctx, &mut st, &snap, &pal_c, &mut audit);
-                    if out.drag_requested {
-                        vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                    }
-                    // 「仅全屏」：仅前景全屏游戏时显示小窗；退出点击强制隐藏
-                    let want_vis = if out.exit_clicked {
+                    if exit_clicked {
                         *mini_open.lock().unwrap() = false;
                         *cached_builder.lock().unwrap() = None;
                         main_state.lock().unwrap().sys_toggles[2] = false;
-                        false
-                    } else if st.fullscreen_only {
-                        foreground_is_fullscreen()
-                    } else {
-                        true
-                    };
+                        *last_style.lock().unwrap() = None;
+                    }
+                    sampling.set_mini(want_vis);
                     if want_vis != *last_vis.lock().unwrap() {
                         *last_vis.lock().unwrap() = want_vis;
                         vctx.send_viewport_cmd(egui::ViewportCommand::Visible(want_vis));
                     }
-                    let op = st.opacity_pct;
-                    let top = st.topmost;
-                    let changed = last_style.lock().unwrap().map(|(o, t)| o != op || t != top).unwrap_or(true);
-                    if changed {
-                        *last_style.lock().unwrap() = Some((op, top));
-                        apply_window_style(crate::ui::app::MINI_TITLE, op, top);
+                    if want_vis {
+                        // 横排 520×176 / 竖排 300×320：布局切换时必须同步调整原生窗口尺寸，
+                        // 否则窗口仍保持旧尺寸，竖排内容会被裁掉下半部分。
+                        let layout_now = mini_state.lock().unwrap().layout;
+                        let prev_layout = *last_layout.lock().unwrap();
+                        if prev_layout != Some(layout_now) {
+                            *last_layout.lock().unwrap() = Some(layout_now);
+                            if let Some(old_layout) = prev_layout {
+                                let screen = crate::core::os::primary_screen_size();
+                                let new_size = layout_now.size();
+                                let old_size = old_layout.size();
+                                let cur = mini_pos.lock().unwrap().unwrap_or_else(|| {
+                                    crate::ui::mini::default_mini_pos(new_size, screen)
+                                });
+                                let new_pos = crate::ui::mini::reposition_after_layout(cur, old_size, new_size, screen);
+                                *mini_pos.lock().unwrap() = Some(new_pos);
+                                if let Some(b) = cached_builder.lock().unwrap().as_mut() {
+                                    b.inner_size = Some(new_size.into());
+                                    b.position = Some(new_pos.into());
+                                }
+                                vctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(new_pos.into()));
+                                vctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(new_size.into()));
+                            }
+                        }
+                        let (op, top) = {
+                            let st = mini_state.lock().unwrap();
+                            (st.opacity_pct, st.topmost)
+                        };
+                        let prev = *last_style.lock().unwrap();
+                        if prev != Some((op, top, dark_c)) {
+                            if prev.map(|(_, _, d)| d != dark_c).unwrap_or(true) {
+                                pal_c.apply(vctx);
+                            }
+                            *last_style.lock().unwrap() = Some((op, top, dark_c));
+                            if prev.map(|(o, t, _)| o != op || t != top).unwrap_or(true) {
+                                apply_window_style(crate::ui::app::MINI_TITLE, op, top);
+                            }
+                        }
                     }
                     vctx.request_repaint_after(std::time::Duration::from_millis(repaint_ms));
                 });
@@ -450,6 +519,8 @@ impl eframe::App for RuntimeApp {
         if st.exit_requested {
             st.exit_requested = false;
             if st.sys_toggles[1] {
+                self.main_visible = false;
+                self.sampling.set_main(false);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 st.log("主面板已收进托盘，右键托盘可唤出或退出");
             } else {
@@ -460,12 +531,16 @@ impl eframe::App for RuntimeApp {
                 let path = crate::core::settings::settings_path();
                 let _ = self.settings.save(&path);
                 *self.stop.lock().unwrap() = true;
+                self.sampling.set_main(false);
+                self.sampling.set_mini(false);
+                self.sampling.wake();
                 drop(self.worker.take());
                 std::process::exit(0);
             }
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(repaint_ms));
+        let any_page_visible = main_now_visible || *self.mini_open.lock().unwrap();
+        ctx.request_repaint_after(std::time::Duration::from_millis(
+            if any_page_visible { repaint_ms } else { 500 },
+        ));
     }
 }
-
-

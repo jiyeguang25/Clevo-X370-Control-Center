@@ -20,7 +20,6 @@ pub struct MainState {
     pub scene: i32,
     pub auto_switch: bool,
     pub power_plan: i32,  // 0 节能 / 1 平衡 / 2 高性能
-    pub refresh_hz: i32,
     pub gpu_mode: i32,    // 0 核显 / 1 独显 / 2 动态
     pub t2: i32, pub d2: i32, pub t3: i32, pub d3: i32,
     pub curve_preset: i32,
@@ -46,13 +45,13 @@ pub struct MainState {
     pub sys_toggles: [bool; 9],
     pub runtime_sec: u64,
     pub log_kb: u64,
-    pub ops_open: bool,
     pub exit_requested: bool,
     pub mini_open_request: Option<bool>,
     pub power_edit_at: Option<std::time::Instant>,
     pub fan_edit_at: Option<std::time::Instant>,
     pub trip_edit_at: Option<std::time::Instant>,
     pub curve_confirmed_at: Option<std::time::Instant>,
+    pub curve_selected: Option<usize>,
     pub led_preset: i32,
 }
 
@@ -60,11 +59,11 @@ impl Default for MainState {
     fn default() -> Self {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
-            status_text: "键盘灯 · 波动 · 彩虹（多色）".into(),
-            status_log: vec!["ClevoHelper v2.1 已就绪 · X370SN 守卫通过".into()],
+            status_text: "已就绪".into(),
+            status_log: vec!["ClevoHelper v2.2 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
-            power_plan: 2, refresh_hz: 240, gpu_mode: 1,
+            power_plan: 2, gpu_mode: 1,
             t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false,
             curve_last_edit_at: None, brightness: 63,
             led_mode: 2, led_rgb: [255, 255, 255], led_swatch: -1,
@@ -72,9 +71,9 @@ impl Default for MainState {
             dev_toggles: [true, true, false, false, true],
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
-            runtime_sec: 15, log_kb: 820, ops_open: false, exit_requested: false, mini_open_request: None,
+            runtime_sec: 15, log_kb: 820, exit_requested: false, mini_open_request: None,
             power_edit_at: None, fan_edit_at: None, trip_edit_at: None,
-            curve_confirmed_at: None, led_preset: -1,
+            curve_confirmed_at: None, curve_selected: None, led_preset: -1,
         }
     }
 }
@@ -448,5 +447,3 @@ mod tests {
         assert_eq!((st.t2, st.d2, st.t3, st.d3), (65, 55, 90, 70));
     }
 }
-
-

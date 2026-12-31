@@ -24,6 +24,8 @@ pub struct AuditReport {
 
 #[derive(Debug, Default)]
 pub struct Audit {
+    /// 运行时不需要布局审计；关闭后不登记矩形、不做额外文本排版。
+    pub enabled: bool,
     pub case: String,
     pub viewport: [f32; 2],
     pub scale: f32,
@@ -33,10 +35,16 @@ pub struct Audit {
 
 impl Audit {
     pub fn new(case: impl Into<String>, viewport: [f32; 2], scale: f32) -> Self {
-        Self { case: case.into(), viewport, scale, items: Vec::new(), overflow: Vec::new() }
+        Self { enabled: true, case: case.into(), viewport, scale, items: Vec::new(), overflow: Vec::new() }
+    }
+
+    /// 运行时路径：关闭审计，避免每帧重复排版与记录所有控件矩形。
+    pub fn runtime(case: impl Into<String>, viewport: [f32; 2], scale: f32) -> Self {
+        Self { enabled: false, case: case.into(), viewport, scale, items: Vec::new(), overflow: Vec::new() }
     }
 
     pub fn push(&mut self, name: &str, rect: Rect) {
+        if !self.enabled { return; }
         let (w, h) = (rect.width(), rect.height());
         let bad = !rect.min.x.is_finite() || !rect.min.y.is_finite() || !w.is_finite() || !h.is_finite()
             || w < 0.0 || h < 0.0;
@@ -52,6 +60,7 @@ impl Audit {
     }
 
     pub fn check_text(&mut self, name: &str, text: &str, font: egui::FontId, width: f32, ctx: &egui::Context) {
+        if !self.enabled { return; }
         let galley = ctx.fonts(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE));
         let text_w = galley.size().x;
         if text_w > width + 0.5 {
@@ -155,5 +164,13 @@ mod tests {
         assert!(rep.errors.iter().any(|e| e.starts_with("CLIP")));
         assert!(rep.errors.iter().any(|e| e.starts_with("OVERLAP")));
     }
-}
 
+    #[test]
+    fn runtime_audit_skips_recording() {
+        let mut a = Audit::runtime("runtime", [200.0, 100.0], 1.0);
+        a.push("ignored", egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(10.0, 10.0)));
+        assert!(a.items.is_empty());
+        assert!(a.overflow.is_empty());
+        assert!(a.finish().pass);
+    }
+}

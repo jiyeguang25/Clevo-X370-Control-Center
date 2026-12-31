@@ -1,4 +1,4 @@
-# ClevoHelper v2.1 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
+# ClevoHelper v2.2 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
 
 给**七彩虹将星 X17 Pro Max（蓝天 Clevo X370SN 准系统）**做的原生轻量控制中心：
 **一个约 6.0 MB 的 Rust 单文件 EXE**，免安装、冷启动极快、无 WebView2 / Electron / Tauri、无 OSD、无第三方黑名单内核驱动。
@@ -13,7 +13,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist\ClevoHelper.exe` | **v2.0 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll` 与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
+| `dist\ClevoHelper.exe` | **v2.2 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
 | `dist\ClevoHelper-v1.5-backup.exe` | PowerShell v1.5（内部代号 v6.1）应急回滚 |
 | `dist\SHA256SUMS.txt` | 上述文件 SHA-256 |
 
@@ -82,6 +82,8 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 | v1.0 – v1.4 | v1.0 – v1.4 | PowerShell + WPF | 基础七页版式、电池报告、设置持久化、键盘灯启动注入（v1.1） |
 | **v1.5** | **v6.1** | PowerShell + WPF | 三页签、深浅主题、0 截断审计、真机协议全面校准；**作为回滚基线** |
 | **v2.0** | **Rust v7.1** | Rust + eframe/egui | **Rust 重写单文件版**：core/ui/platform 分层、真实读写与读回自检、灯控防熄灭、审阅闭环（P0/P1 竞态与双标题栏修复、UI 减负与列比重排、曲线 44px 避让、状态条降级、运维抽屉、圆形抗锯齿） |
+| **v2.1** | **Rust v2.1** | Rust + eframe/egui | 190+ 轮迭代与持续缺陷收敛版 |
+| **v2.2** | **Rust v2.2** | Rust + eframe/egui | 子进程管道并发修复、dxva2 FFI 根因修复、图标与托盘菜单修复、按需采样、RAM 检测修复、小窗竖排/默认右上角、外观深/浅选择、运维工具常显、UI 视觉精修与多 DPI 极值审计 |
 
 > 版本号映射详见 [docs/VERSION-MAP.md](docs/VERSION-MAP.md)。历史文档中的「v6.1 / v7.0 / v7.1」均为内部代号，分别对应公开版 v1.5 / v2.0。
 
@@ -94,6 +96,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 - 迭代记录：[docs/ITERATIONS-10.md](docs/ITERATIONS-10.md) · [11-20](docs/ITERATIONS-11-20.md) · [21-30](docs/ITERATIONS-21-30.md) · [31-40](docs/ITERATIONS-31-40.md) · [41-50](docs/ITERATIONS-41-50.md) · [51-60](docs/ITERATIONS-51-60.md) · [61-70](docs/ITERATIONS-61-70.md) · [71-80](docs/ITERATIONS-71-80.md) · [81-90](docs/ITERATIONS-81-90.md) · [91-100](docs/ITERATIONS-91-100.md) · [101-110](docs/ITERATIONS-101-110.md) · [111-120](docs/ITERATIONS-111-120.md) · [121-130](docs/ITERATIONS-121-130.md) · [131-140](docs/ITERATIONS-131-140.md) · [141-150](docs/ITERATIONS-141-150.md) · [151-160](docs/ITERATIONS-151-160.md) · [161-170](docs/ITERATIONS-161-170.md) · [171-180](docs/ITERATIONS-171-180.md) · [181-190](docs/ITERATIONS-181-190.md)
 - [docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md](docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md) — v2.0（内部 v7.1）审阅结论、逐文件补丁与验收闭环
 - [docs/RUST-RELEASE-CHECKLIST.md](docs/RUST-RELEASE-CHECKLIST.md) — 发布产物、SHA-256、回归命令、回滚
+- [docs/UI-VISUAL-REFINE-20261231.md](docs/UI-VISUAL-REFINE-20261231.md) — v2.2 UI 视觉精修、信息减负与 100/125/150% DPI 极值截图审计
 - [docs/RUST-V7-REVIEW.md](docs/RUST-V7-REVIEW.md) — 硬件协议逐条与架构说明
 - [开发笔记.md](开发笔记.md) — PowerShell 时代协议权威与历史记录
 - [archive/README.md](archive/README.md) — 旧版截图、探针与规划文档归档（不参与 v2.0 构建）

@@ -15,7 +15,7 @@ use core::dchu::Dchu;
 use core::guard::ModelGuard;
 use core::settings::Settings;
 use core::smoother::Smoother;
-use core::telemetry::{start_sampler, SharedSnapshot, TelemetrySnapshot};
+use core::telemetry::{start_sampler, SamplingGate, SharedSnapshot, TelemetrySnapshot};
 use core::worker::Worker;
 
 #[link(name = "user32")]
@@ -48,7 +48,27 @@ fn find_dchu_dll() -> Option<PathBuf> {
 
 fn settings_path() -> PathBuf { core::settings::settings_path() }
 
+fn install_panic_logger() {
+    std::panic::set_hook(Box::new(|info| {
+        let msg = format!("PANIC: {}\n", info);
+        let path = std::env::var_os("LOCALAPPDATA")
+            .map(|p| std::path::PathBuf::from(p).join(r"ClevoHelper\artifacts\panic.log"))
+            .unwrap_or_else(|| std::path::PathBuf::from("panic.log"));
+        if let Some(p) = path.parent() { let _ = std::fs::create_dir_all(p); }
+        let _ = std::fs::write(&path, &msg);
+        crate::cli_println!("{}", msg.trim_end());
+    }));
+}
+
 fn main() {
+    // NVIDIA 的 OpenGL 线程优化（threaded optimizations）在 Windows 上会让
+    // egui_glow 的普通逐帧上传持续占用 CPU，并让驱动保留/放大缓冲与显存，
+    // 严重时进程提交内存会涨到几十 GB。必须在创建任何 OpenGL 上下文之前设置。
+    // 用户已显式配置时尊重用户设置。
+    if std::env::var_os("__GL_THREADED_OPTIMIZATIONS").is_none() {
+        std::env::set_var("__GL_THREADED_OPTIMIZATIONS", "0");
+    }
+    install_panic_logger();
     unsafe { SetProcessDpiAwarenessContext(-4); } // PerMonitorV2
     let args: Vec<String> = std::env::args().skip(1).collect();
     let is_cli = args.iter().any(|a| a.starts_with("--"))
@@ -171,8 +191,15 @@ fn main() {
     let shared: SharedSnapshot = Arc::new(Mutex::new(TelemetrySnapshot::empty()));
     let dchu = find_dchu_dll().and_then(|p| Dchu::load(&p, guard.clone()).ok()).map(Arc::new);
     let stop = Arc::new(Mutex::new(false));
+    let is_mini_only = args.iter().any(|a| a == "--mini-only");
+    let is_smoke = args.iter().any(|a| a == "--smoke");
+    let start_hidden = args.iter().any(|a| a == "--tray");
+    let main_initial = !is_mini_only && !start_hidden && !is_smoke;
+    let mini_initial = if is_smoke { false } else if is_mini_only { true } else { settings.mini_window != 0 };
+    let sampling = Arc::new(SamplingGate::new(main_initial, mini_initial));
     if let Some(d) = dchu.clone() {
-        start_sampler(d, shared.clone(), stop.clone(), args.iter().any(|a| a == "--mock-stress-live"));
+        start_sampler(d, shared.clone(), stop.clone(), sampling.clone(),
+            args.iter().any(|a| a == "--mock-stress-live"));
     }
     let worker = dchu.map(|d| Arc::new(Worker::start(d)));
     *ui::main_win::UI_WORKER.lock().unwrap() = worker.clone();
@@ -184,6 +211,7 @@ fn main() {
         crate::cli_println!("SMOKE guard={} tray={} hotkeys={} dchu={}",
             guard.allowed, tray_ok, hotkey_ok, dchu_ok);
         *stop.lock().unwrap() = true;
+        sampling.wake();
         drop(worker);
         let ok = guard.allowed && tray_ok && dchu_ok;
         crate::cli_println!("{}", if ok { "PHASE4 SMOKE PASS" } else { "PHASE4 SMOKE FAIL" });
@@ -195,7 +223,7 @@ fn main() {
 
     if args.iter().any(|a| a == "--mini-only") {
         let layout = if settings.mini_layout == "column" { ui::mini::MiniLayout::Column } else { ui::mini::MiniLayout::Row };
-        let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba();
+        let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba_sized(64);
         let mut opts = eframe::NativeOptions::default();
         opts.viewport = egui::ViewportBuilder::default()
             .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
@@ -206,18 +234,37 @@ fn main() {
             .with_transparent(true);
         let app_settings = settings.clone();
         let shared_c = shared.clone();
+        let sampling_c = sampling.clone();
         let _ = eframe::run_native(ui::app::MINI_TITLE, opts, Box::new(move |cc| {
             ui::app::configure_ctx(&cc.egui_ctx, &app_settings);
-            Ok(Box::new(ui::app::MiniApp::new(shared_c, app_settings)))
+            Ok(Box::new(ui::app::MiniApp::new(shared_c, app_settings, sampling_c)))
         }));
     } else {
-        let tray = platform::tray::TrayHost::build().ok();
+        // 开机早期 explorer 托盘可能尚未就绪：重试 3 次并如实记录失败原因
+        let mut tray_err = String::new();
+        let mut tray = None;
+        for attempt in 0..3 {
+            match platform::tray::TrayHost::build() {
+                Ok(t) => { tray = Some(t); break; }
+                Err(e) => {
+                    tray_err = format!("attempt {}: {}", attempt + 1, e);
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                }
+            }
+        }
+        if tray.is_none() {
+            let dir = std::env::var_os("LOCALAPPDATA")
+                .map(|p| std::path::PathBuf::from(p).join(r"ClevoHelper\artifacts"))
+                .unwrap_or_else(|| std::path::PathBuf::from("artifacts"));
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join("tray-error.log"), &tray_err);
+        }
         // 热键由 RuntimeApp 按系统页「全局热键」开关动态安装/卸载（--hotkeys 作为默认开启提示）
         if args.iter().any(|a| a == "--hotkeys") {
             settings.hotkeys = serde_json::json!({ "Enabled": 1 });
         }
         let (hk, hk_rx) = (None, None);
-        let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba();
+        let (ico_rgba, ico_w, ico_h) = ui::assets::app_icon_rgba_sized(64);
         let mut opts = eframe::NativeOptions::default();
         opts.viewport = egui::ViewportBuilder::default()
             .with_icon(egui::IconData { rgba: ico_rgba, width: ico_w, height: ico_h })
@@ -234,12 +281,16 @@ fn main() {
             dark: settings.theme == "dark",
             exit: false,
         };
-        let mini_pos = Arc::new(Mutex::new(settings.mini_pos_x.zip(settings.mini_pos_y)
-            .map(|(x, y)| ui::mini::clamp_mini_pos(
-                [x, y], mini_state.layout.size(),
-                core::os::primary_screen_size()))));
+        let mini_screen = core::os::primary_screen_size();
+        let mini_size = mini_state.layout.size();
+        let initial_mini_pos = match settings.mini_pos_x.zip(settings.mini_pos_y) {
+            Some((x, y)) => ui::mini::clamp_mini_pos([x, y], mini_size, mini_screen),
+            None => ui::mini::default_mini_pos(mini_size, mini_screen),
+        };
+        let mini_pos = Arc::new(Mutex::new(Some(initial_mini_pos)));
         let watcher = worker.as_ref().map(|w| core::watcher::WatcherEngine::new(w.sender()));
         let mini_initially_open = settings.mini_window != 0;
+        let initial_dark = settings.theme == "dark";
         let app = ui::runtime::RuntimeApp {
             shared,
             main_state: Arc::new(Mutex::new(state)),
@@ -256,23 +307,37 @@ fn main() {
             last_settings_save_at: None,
             last_activity_at: None,
             last_on_ac: None,
+            last_dark: Some(initial_dark),
+            sampling: sampling.clone(),
+            main_visible: !start_hidden,
+            mini_last_style: Arc::new(Mutex::new(None)),
+            mini_last_vis: Arc::new(Mutex::new(false)),
+            mini_last_layout: Arc::new(Mutex::new(None)),
+            mini_builder: Arc::new(Mutex::new(None)),
             last_settings_sig: 0,
             led_injected: false,
             last_tick: std::time::Instant::now(),
             led_sig: 0,
             mini_pos,
             last_led_inject_at: None,
-            start_hidden: args.iter().any(|a| a == "--tray"),
+            start_hidden,
             stop: stop.clone(),
             resume_inject_at: None,
             last_tray_sync: None,
         };
-        let _ = eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
-            ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);
-            Ok(Box::new(app))
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            eframe::run_native("ClevoHelper", opts, Box::new(move |cc| {
+                ui::main_win::configure_main_ctx(&cc.egui_ctx, &app.settings);
+                Ok(Box::new(app))
+            }))
         }));
+        if res.is_err() {
+            crate::cli_println!("PANIC 已写入 artifacts/panic.log，主循环安全退出");
+            std::process::exit(2);
+        }
     }
     *stop.lock().unwrap() = true;
+    sampling.wake();
     crate::cli_println!("用法: clevohelper [--self-test --readonly] [--probe] [--dump-snapshot] [--guard] [--smoke] [--functional-test --apply] [--mock-stress] [--mock-stress-main] [--hotkeys] [--mini-only] [(--tray)]");
 }
 
@@ -323,11 +388,3 @@ mod tests {
         assert!(!is_known_flag("--unknown-flag"));
     }
 }
-
-
-
-
-
-
-
-

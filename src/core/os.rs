@@ -28,7 +28,6 @@ struct MemoryStatusEx {
     total_virtual: u64,
     avail_virtual: u64,
     avail_extended: u64,
-    _pad: [u8; 16],
 }
 
 #[link(name = "kernel32")]
@@ -49,15 +48,20 @@ pub fn battery_state() -> (Option<f64>, bool) {
     }
 }
 
-/// 主屏逻辑尺寸（用于小窗越界钳制）
+/// 主屏逻辑尺寸（用于小窗默认位置与越界钳制）。
+/// 注意：GetSystemMetrics 返回物理像素，而 egui 的窗口位置使用逻辑像素，必须按系统 DPI 换算。
 pub fn primary_screen_size() -> [f32; 2] {
     #[link(name = "user32")]
-    unsafe extern "system" { fn GetSystemMetrics(nIndex: i32) -> i32; }
+    unsafe extern "system" {
+        fn GetSystemMetrics(nIndex: i32) -> i32;
+        fn GetDpiForSystem() -> u32;
+    }
     unsafe {
-        [
-            (GetSystemMetrics(0).max(320)) as f32,
-            (GetSystemMetrics(1).max(240)) as f32,
-        ]
+        let w = GetSystemMetrics(0).max(320) as f32;
+        let h = GetSystemMetrics(1).max(240) as f32;
+        let dpi = GetDpiForSystem();
+        let scale = if dpi >= 96 { dpi as f32 / 96.0 } else { 1.0 };
+        [w / scale, h / scale]
     }
 }
 
@@ -124,10 +128,12 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     } else {
         "$p=Join-Path ([Environment]::GetFolderPath('Startup')) 'ClevoHelper.lnk'; if(Test-Path -LiteralPath $p){ Remove-Item -LiteralPath $p -Force };".into()
     };
-    let out = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &cmd])
-        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
-        .output().map_err(|e| e.to_string())?;
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &cmd])
+            .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+            .output()
+    }).map_err(|e| e.to_string())?;
     if out.status.success() { Ok(()) } else { Err("写入 Startup 快捷方式失败".into()) }
 }
 
@@ -245,7 +251,8 @@ struct PhysicalMonitor {
 
 #[link(name = "dxva2")]
 unsafe extern "system" {
-    fn GetPhysicalMonitorsFromHMONITOR(h_monitor: *mut c_void, count: *mut u32, arr: *mut PhysicalMonitor) -> i32;
+    fn GetNumberOfPhysicalMonitorsFromHMONITOR(h_monitor: *mut c_void, count: *mut u32) -> i32;
+    fn GetPhysicalMonitorsFromHMONITOR(h_monitor: *mut c_void, count: u32, arr: *mut PhysicalMonitor) -> i32;
     fn DestroyPhysicalMonitors(count: u32, arr: *mut PhysicalMonitor) -> i32;
     fn GetMonitorBrightness(h: *mut c_void, min: *mut u32, cur: *mut u32, max: *mut u32) -> i32;
     fn SetMonitorBrightness(h: *mut c_void, brightness: u32) -> i32;
@@ -263,11 +270,12 @@ unsafe extern "system" {
 unsafe fn with_first_monitor<T>(f: impl FnOnce(*mut c_void) -> Option<T>) -> Option<T> {
     let hm = MonitorFromPoint(Point { x: 0, y: 0 }, 1); // MONITOR_DEFAULTTOPRIMARY
     if hm.is_null() { return None; }
-    let mut count = 4u32;
-    let mut arr = [PhysicalMonitor { handle: std::ptr::null_mut(), desc: [0; 128] }; 4];
-    if GetPhysicalMonitorsFromHMONITOR(hm, &mut count, arr.as_mut_ptr()) == 0 || count == 0 {
-        return None;
-    }
+    let mut count = 0u32;
+    if GetNumberOfPhysicalMonitorsFromHMONITOR(hm, &mut count) == 0 || count == 0 { return None; }
+    // 防御性上限：正常每个 HMONITOR 只有 1~2 个物理显示器；异常驱动返回离谱数量时放弃原生通道。
+    if count > 64 { return None; }
+    let mut arr = vec![PhysicalMonitor { handle: std::ptr::null_mut(), desc: [0; 128] }; count as usize];
+    if GetPhysicalMonitorsFromHMONITOR(hm, count, arr.as_mut_ptr()) == 0 { return None; }
     let res = if arr[0].handle.is_null() { None } else { f(arr[0].handle) };
     DestroyPhysicalMonitors(count, arr.as_mut_ptr());
     res
@@ -275,10 +283,12 @@ unsafe fn with_first_monitor<T>(f: impl FnOnce(*mut c_void) -> Option<T>) -> Opt
 
 /// 调用一次 powershell 执行 WMI 查询（仅电池健康等启动期低频通道，CREATE_NO_WINDOW 隐藏）。
 fn ps_one(cmd: &str) -> Option<String> {
-    let out = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", cmd])
-        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
-        .output().ok()?;
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", cmd])
+            .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+            .output()
+    }).ok()?;
     if !out.status.success() { return None; }
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -318,10 +328,12 @@ pub fn set_screen_brightness(pct: i32) -> Result<i32, String> {
     let cmd = format!(
         "$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{{Timeout=[uint32]1;Brightness=[byte]{}}} | Out-Null; (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness",
         target);
-    let out = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &cmd])
-        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
-        .output().map_err(|e| e.to_string())?;
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &cmd])
+            .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+            .output()
+    }).map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err("原生 dxva2 与 WMI 亮度控制均不可用".into());
     }
@@ -349,8 +361,10 @@ pub fn set_power_plan(plan: i32) -> Result<(), String> {
         1 => "SCHEME_BALANCED",
         _ => "SCHEME_MAX",
     };
-    let out = std::process::Command::new("powercfg.exe")
-        .args(["/S", guid]).creation_flags(crate::core::process::CREATE_NO_WINDOW).output().map_err(|e| e.to_string())?;
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new("powercfg.exe")
+            .args(["/S", guid]).creation_flags(crate::core::process::CREATE_NO_WINDOW).output()
+    }).map_err(|e| e.to_string())?;
     if out.status.success() { Ok(()) } else { Err("powercfg 切换电源计划失败".into()) }
 }
 
@@ -507,9 +521,16 @@ mod tests {
         let s = redact_text("MY-SERIAL-42 present", "MY-SERIAL-42");
         assert_eq!(s, "[REDACTED-SN] present");
     }
+
+    #[test]
+    fn memory_status_struct_matches_win32_and_reads_physical_memory() {
+        // MEMORYSTATUSEX 必须正好 64 字节；多写填充会让 GlobalMemoryStatusEx 直接失败。
+        assert_eq!(std::mem::size_of::<super::MemoryStatusEx>(), 64);
+        let (total, avail) = super::ram_mb();
+        assert!(total >= 1024, "总内存读取失败：{total} MB");
+        assert!(avail <= total, "可用内存 {avail} MB 大于总内存 {total} MB");
+        let screen = super::primary_screen_size();
+        assert!(screen[0] >= 320.0 && screen[1] >= 240.0);
+    }
 }
-
-
-
-
 

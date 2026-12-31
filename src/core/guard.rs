@@ -76,11 +76,13 @@ fn read_smbios_serial() -> Result<String, String> {
 
 /// SMBIOS 不可用时回退到 WMI（仅一次，约 300ms），拿到真实序列号而不是绕过守卫。
 fn read_wmi_serial() -> Result<String, String> {
-    let out = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystemProduct).IdentifyingNumber"])
-        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| e.to_string())?;
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystemProduct).IdentifyingNumber"])
+            .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+            .output()
+    })
+    .map_err(|e| e.to_string())?;
     if !out.status.success() { return Err("WMI 查询失败".into()); }
     Ok(clean_serial(&String::from_utf8_lossy(&out.stdout)))
 }

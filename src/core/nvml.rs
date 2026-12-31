@@ -16,7 +16,7 @@ type NvmlUtil = unsafe extern "C" fn(*mut std::ffi::c_void, *mut NvmlUtilRates) 
 struct NvmlUtilRates { gpu: u32, memory: u32 }
 
 pub struct Nvml {
-    _lib: &'static Library,
+    _lib: Library,
     shutdown: unsafe extern "C" fn() -> i32,
     handle: *mut std::ffi::c_void,
     clock: unsafe extern "C" fn(*mut std::ffi::c_void, i32, *mut u32) -> i32,
@@ -43,7 +43,6 @@ impl Nvml {
                 let _ = shutdown_fn();
                 return None;
             }
-            let lib: &'static Library = Box::leak(Box::new(lib));
             Some(Self { _lib: lib, shutdown: shutdown_fn, handle: h,
                 clock: clock_fn, power: power_fn, util: util_fn })
         }
@@ -80,10 +79,12 @@ impl Drop for Nvml {
 
 pub fn sample_gpu(nvml: Option<&Nvml>) -> GpuSample {
     if let Some(n) = nvml { return n.sample(); }
-    let out = std::process::Command::new(r"C:\Windows\System32\nvidia-smi.exe")
-        .args(["--query-gpu=clocks.sm,power.draw,utilization.gpu", "--format=csv,noheader,nounits"])
-        .creation_flags(crate::core::process::CREATE_NO_WINDOW)
-        .output().ok();
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new(r"C:\Windows\System32\nvidia-smi.exe")
+            .args(["--query-gpu=clocks.sm,power.draw,utilization.gpu", "--format=csv,noheader,nounits"])
+            .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+            .output()
+    }).ok();
     if let Some(out) = out {
         let s = String::from_utf8_lossy(&out.stdout);
         let parts: Vec<&str> = s.lines().next().unwrap_or("").split(',').map(|p| p.trim()).collect();
@@ -114,7 +115,6 @@ mod tests {
         assert_eq!(bad.util, None);
     }
 }
-
 
 
 

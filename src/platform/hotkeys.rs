@@ -74,7 +74,7 @@ extern "system" fn hook_proc(n_code: i32, w_param: usize, l_param: isize) -> isi
                         b'2' => Some(TrayAction::Power(0)), // 安静
                         b'3' => Some(TrayAction::Power(3)), // 均衡
                         b'4' => Some(TrayAction::Power(2)), // 性能
-                        b'5' => Some(TrayAction::FanCycle),  // 风扇自动 ↔ 最大
+                        b'5' => Some(TrayAction::FanCycle),  // 风扇自动或最大
                         _ => None,
                     };
                     if let Some(a) = action {
@@ -155,5 +155,4 @@ mod tests {
         assert!(super::hotkey_debounced(0x32));
     }
 }
-
 

@@ -3,6 +3,7 @@
 **/bin/
 **/obj/
 /target/
+/target-sym/
 *.user
 *.suo
 

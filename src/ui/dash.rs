@@ -89,17 +89,22 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker
     let (x, y, w) = (RIGHT_X, TOP_Y, RIGHT_W);
     let p = c.pal;
     c.panel(x, y, w, 208.0, None);
-    c.text("dash.profile.title", x + 12.0, y + 10.0, 200.0, 20.0, "性能释放模式", 13.0, p.text, false, Align2::LEFT_CENTER);
+    c.text_tip("dash.profile.title", x + 12.0, y + 10.0, 200.0, 20.0, "性能释放模式", crate::ui::theme::FS_TITLE, p.text, false,
+        Align2::LEFT_CENTER, "控制整机 EC 性能档位（CPU/GPU 功耗上限与散热策略），并同步 Windows 电源计划；这是本面板唯一的电源/性能总开关");
     c.text("dash.profile.en", x + w - 132.0, y + 10.0, 120.0, 20.0, "Power Profiles", 10.0, p.muted, false, Align2::RIGHT_CENTER);
     let profiles = [
-        ("dash.profile.1", "省电", "续航优先", 1),
-        ("dash.profile.0", "安静", "低噪音 · ~30W", 0),
-        ("dash.profile.3", "均衡", "性能·温度平衡", 3),
-        ("dash.profile.2", "性能", "满血释放", 2),
+        ("dash.profile.1", "省电", "续航优先", 1,
+         "省电档：EC 限制 CPU/GPU 功耗与频率，Windows 电源计划同步为「节能」。适合离电办公、追求最长续航。"),
+        ("dash.profile.0", "安静", "低噪音 · ~30W", 0,
+         "安静档：EC 将整机功耗约束在约 30W 并放慢风扇，Windows 电源计划同步为「平衡」。适合阅读、轻办公与夜间使用。"),
+        ("dash.profile.3", "均衡", "性能·温度平衡", 3,
+         "均衡档：EC 在性能与温度之间折中，日常负载保持低噪音，突发负载可短时提升，Windows 电源计划为「平衡」。"),
+        ("dash.profile.2", "性能", "满血释放", 2,
+         "性能档：解除 EC 功耗限制，允许 CPU/GPU 满血释放与风扇全速，Windows 电源计划同步为「高性能」。适合游戏与渲染，插电时使用。"),
     ];
     let gap = 12.0;
     let cw = (w - 24.0 - gap * 3.0) / 4.0;
-    for (i, (id, title, sub, mode)) in profiles.iter().enumerate() {
+    for (i, (id, title, sub, mode, tip)) in profiles.iter().enumerate() {
         let cx = x + 12.0 + i as f32 * (cw + gap);
         let active = st.power_mode == *mode;
         let r = c.r(cx, y + 44.0, cw, 116.0);
@@ -114,112 +119,73 @@ fn power_profiles(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worker
         c.circle(Pos2::new(cx + cw * 0.5, y + 64.0), 4.0, if active { p.accent_text } else { p.border }, None);
         c.text(&format!("{}.title", id), cx + 4.0, y + 92.0, cw - 8.0, 24.0, title, 16.0, tc, false, Align2::CENTER_CENTER);
         c.text(&format!("{}.sub", id), cx + 4.0, y + 128.0, cw - 8.0, 18.0, *sub, 10.5, sc, false, Align2::CENTER_CENTER);
-        if c.ui.interact(r, c.ui.id().with(id), egui::Sense::click()).clicked() {
+        let resp = c.ui.interact(r, c.ui.id().with(id), egui::Sense::click());
+        resp.clone().on_hover_text(*tip);
+        if resp.clicked() {
             st.power_mode = *mode;
             st.power_edit_at = Some(std::time::Instant::now());
-            st.log(format!("性能释放模式：{}", title));
+            // 融合原「电源计划」：切性能档时同步 Windows 电源计划
+            let plan = match *mode { 1 => 0, 2 => 2, _ => 1 };
+            st.power_plan = plan;
+            st.log(format!("性能释放模式：{}（Windows 电源计划同步）", title));
             enqueue(worker, WriteKind::Power, *mode, vec![], title);
+            enqueue(worker, WriteKind::PowerPlan, plan, vec![], title);
         }
     }
     c.line(Pos2::new(x + 12.0, y + 176.0), Pos2::new(x + w - 12.0, y + 176.0), p.border, 0.8);
-    c.text("dash.auto.title", x + 12.0, y + 186.0, 80.0, 22.0, "插电自动切换", 11.5, p.text, false, Align2::LEFT_CENTER);
-    if c.chip("dash.auto.off", x + 108.0, y + 181.0, 56.0, 28.0, "关", !st.auto_switch, None, None) { st.auto_switch = false; st.log("插电自动切换：关"); }
-    if c.chip("dash.auto.on", x + 172.0, y + 181.0, 56.0, 28.0, "开", st.auto_switch, None, None) { st.auto_switch = true; st.log("插电自动切换：开（插电→性能 / 拔电→省电，设置已保存）"); }
-    c.text("dash.auto.hint", x + 246.0, y + 186.0, w - 258.0, 22.0, "插电/电池时自动套用性能配置", 10.0, p.muted, false, Align2::LEFT_CENTER);
+    let auto_tip = "开启后：插上电源自动切到「性能」档（高性能计划），拔掉电源自动切到「省电」档（节能计划）；\n关闭后：只按你手动选择的档位运行，不会随插拔电变化。设置会自动保存。";
+    c.text_tip("dash.auto.title", x + 12.0, y + 186.0, 88.0, 22.0, "插电自动切换", 11.5, p.text, false,
+        Align2::LEFT_CENTER, auto_tip);
+    let off_r = c.r(x + 108.0, y + 181.0, 56.0, 28.0);
+    let on_r = c.r(x + 172.0, y + 181.0, 56.0, 28.0);
+    if c.chip("dash.auto.off", off_r.min.x, off_r.min.y, 56.0, 28.0, "关", !st.auto_switch, None, None) {
+        st.auto_switch = false; st.log("插电自动切换：关（保持手动档位）");
+    }
+    if c.chip("dash.auto.on", on_r.min.x, on_r.min.y, 56.0, 28.0, "开", st.auto_switch, None, None) {
+        st.auto_switch = true; st.log("插电自动切换：开（插电→性能 / 拔电→省电）");
+    }
+    c.ui.interact(off_r, c.ui.id().with("dash.auto.off.tip"), egui::Sense::hover()).on_hover_text(auto_tip);
+    c.ui.interact(on_r, c.ui.id().with("dash.auto.on.tip"), egui::Sense::hover()).on_hover_text(auto_tip);
+    c.text_tip("dash.auto.hint", x + 246.0, y + 186.0, w - 258.0, 22.0, "插电→性能 / 拔电→省电", 10.0, p.muted, false,
+        Align2::LEFT_CENTER, auto_tip);
 }
 
-/// 左侧下半：风扇 / 电源计划 / 场景 / 内存·存储·亮度
+/// 左侧下半：内存 / 存储 / 屏幕亮度（风扇模式、电源计划、场景已由右侧「性能释放」融合替代）
 fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, worker: Option<&Arc<Worker>>) {
     let (x, y, w) = (BOT_LEFT_X, BOT_Y, BOT_LEFT_W);
     let p = c.pal;
     c.panel(x, y, w, BOT_H, None);
 
-    // 风扇模式
-    c.text("dash.fan.label", x + 12.0, y + 8.0, 44.0, 26.0, "风扇", 12.0, p.text, false, Align2::LEFT_CENTER);
-    let mut bx = x + 58.0;
-    if c.chip("dash.fan.auto", bx, y + 6.0, 58.0, 28.0, "自动", st.fan_mode == 0, None, None) {
-        st.fan_mode = 0; st.fan_edit_at = Some(std::time::Instant::now()); st.log("风扇：自动"); enqueue(worker, WriteKind::Fan, 0, vec![], "fan-auto");
-    }
-    bx += 66.0;
-    if c.chip("dash.fan.max", bx, y + 6.0, 58.0, 28.0, "最大", st.fan_mode == 1, None, None) {
-        st.fan_mode = 1; st.fan_edit_at = Some(std::time::Instant::now()); st.log("风扇：最大"); enqueue(worker, WriteKind::Fan, 1, vec![], "fan-max");
-    }
-    bx += 66.0;
-    if c.chip("dash.fan.custom", bx, y + 6.0, 72.0, 28.0, "自定义", st.fan_mode == 2, Some(p.accent_green), Some(p.accent_text)) {
-        st.fan_mode = 2; st.fan_edit_at = Some(std::time::Instant::now()); st.log("风扇：自定义曲线"); enqueue(worker, WriteKind::Fan, 6, vec![], "fan-custom");
-    }
-    let chealth = snap.curve_health.as_deref().unwrap_or("曲线正常");
-    let ccol = if chealth.contains("正常") || chealth.eq_ignore_ascii_case("ok") { p.good } else { p.accent_orange };
-    c.text_tip("dash.fan.health", x + 58.0, y + 40.0, 150.0, 16.0, chealth, 10.5, ccol,
-        false, Align2::LEFT_CENTER, "来自 EC block 13 曲线表读回校验；若显示异常，请点「应用」重新写入或恢复 EC 自动");
-    for i in 0..4 {
-        let bh = 3.0 + i as f32 * 2.5;
-        c.ui.painter().rect_filled(c.r(x + 210.0 + i as f32 * 10.0, y + 54.0 - bh, 8.0, bh), 2.0, p.accent_green);
-    }
-    c.line(Pos2::new(x + 12.0, y + 62.0), Pos2::new(x + w - 12.0, y + 62.0), p.border, 0.8);
-
-    // 电源计划
-    c.text("dash.plan.label", x + 12.0, y + 70.0, 76.0, 26.0, "电源计划", 11.5, p.text, false, Align2::LEFT_CENTER);
-    let mut px = x + 94.0;
-    for (id, label, mode) in [("dash.plan.0", "节能", 0), ("dash.plan.1", "平衡", 1), ("dash.plan.2", "高性能", 2)] {
-        if c.chip(id, px, y + 69.0, 62.0, 28.0, label, st.power_plan == mode, None, None) {
-            st.power_plan = mode; st.log(format!("电源计划：{}", label));
-            enqueue(worker, WriteKind::PowerPlan, mode, vec![], label);
-        }
-        px += 70.0;
-    }
-    c.text("dash.refresh", x + 12.0, y + 102.0, w - 24.0, 18.0,
-        &format!("刷新率 {} Hz  ·  2560×1440", st.refresh_hz), 10.0, p.muted, false, Align2::LEFT_CENTER);
-    c.line(Pos2::new(x + 12.0, y + 126.0), Pos2::new(x + w - 12.0, y + 126.0), p.border, 0.8);
-
-    // 场景（从右侧移入左侧，由性能选项区统一承载）
-    c.text("dash.scene.title", x + 12.0, y + 134.0, 48.0, 26.0, "场景", 11.5, p.text, false, Align2::LEFT_CENTER);
-    let mut sx = x + 64.0;
-    for (id, label, v) in [("dash.scene.0", "游戏", 0), ("dash.scene.1", "安静", 1), ("dash.scene.2", "省电", 2)] {
-        if c.chip(id, sx, y + 133.0, 64.0, 28.0, label, st.scene == v, None, None) {
-            st.scene = v; st.log(format!("场景「{}」：电源/风扇/键盘灯/亮度已按顺序提交", label));
-            let (mode, fan, bright, led_mode) = match v {
-                0 => (2, 1, 100, 2), 1 => (0, 0, 55, 1), _ => (1, 0, 40, 0),
-            };
-            st.power_mode = mode; st.fan_mode = fan; st.brightness = bright; st.led_mode = led_mode;
-            enqueue(worker, WriteKind::Power, mode, vec![], "scene-power");
-            enqueue(worker, WriteKind::Fan, fan, vec![], "scene-fan");
-            enqueue(worker, WriteKind::Brightness, bright, vec![], "scene-brightness");
-            enqueue(worker, WriteKind::Led, led_mode, st.led_reports(st.led_rgb), "scene-led");
-        }
-        sx += 74.0;
-    }
-    c.text("dash.scene.hint", sx + 8.0, y + 134.0, w - (sx - x) - 20.0, 26.0,
-        "一键联动", 9.5, p.muted, false, Align2::LEFT_CENTER);
-    c.line(Pos2::new(x + 12.0, y + 168.0), Pos2::new(x + w - 12.0, y + 168.0), p.border, 0.8);
-
-    // 内存 / 硬盘 / 亮度（原右侧「存储与亮度」搬入左侧）
+    // 内存
     let used = (snap.total_ram_mb as f64 - snap.ram_free_mb as f64).max(0.0);
     let ram_pct = if snap.total_ram_mb > 0 { used / snap.total_ram_mb as f64 * 100.0 } else { 47.0 };
-    c.text("dash.ram.label", x + 12.0, y + 174.0, 48.0, 22.0, "内存", 11.0, p.text, false, Align2::LEFT_CENTER);
-    c.bar("dash.ram.bar", x + 64.0, y + 181.0, 110.0, 8.0, (ram_pct / 100.0) as f32, p.accent);
-    c.text("dash.ram.text", x + 184.0, y + 174.0, 160.0, 22.0,
+    c.text("dash.ram.label", x + 12.0, y + 18.0, 48.0, 22.0, "内存", 11.0, p.text, false, Align2::LEFT_CENTER);
+    c.bar("dash.ram.bar", x + 64.0, y + 25.0, 110.0, 8.0, (ram_pct / 100.0) as f32, p.accent);
+    c.text("dash.ram.text", x + 184.0, y + 18.0, 160.0, 22.0,
         &format!("已用 {:.1} / 31.8 GB", used / 1024.0), 10.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("dash.ram.pct", x + w - 52.0, y + 174.0, 40.0, 22.0,
+    c.text("dash.ram.pct", x + w - 52.0, y + 18.0, 40.0, 22.0,
         &format!("{}%", ram_pct.round() as i32), 11.0, p.accent_blue, true, Align2::RIGHT_CENTER);
+    c.line(Pos2::new(x + 12.0, y + 54.0), Pos2::new(x + w - 12.0, y + 54.0), p.border, 0.8);
 
-
-    c.text("dash.disk.label", x + 12.0, y + 200.0, 48.0, 22.0, "存储", 11.0, p.text, false, Align2::LEFT_CENTER);
-    c.text("dash.disk.name", x + 64.0, y + 200.0, w - 76.0, 22.0,
+    // 存储
+    c.text("dash.disk.label", x + 12.0, y + 66.0, 48.0, 20.0, "存储", 11.0, p.text, false, Align2::LEFT_CENTER);
+    c.text("dash.disk.name", x + 64.0, y + 66.0, w - 76.0, 20.0,
         "SAMSUNG MZVL21T0HCLR-00B00 954 GB", 9.5, p.muted, false, Align2::LEFT_CENTER);
-    c.text("dash.disk.c", x + 12.0, y + 224.0, 76.0, 18.0, "C: Windows", 10.0, p.text, false, Align2::LEFT_CENTER);
-    c.bar("dash.disk.bar", x + 92.0, y + 229.0, 110.0, 7.0, 506.0 / 952.0, p.accent_blue);
-    c.text("dash.disk.size", x + 210.0, y + 224.0, 120.0, 18.0, "506 / 952 GB", 10.0, p.text, true, Align2::LEFT_CENTER);
-    c.text("dash.disk.pct", x + w - 52.0, y + 224.0, 40.0, 18.0, "53%", 10.5, p.accent_blue, true, Align2::RIGHT_CENTER);
+    c.text("dash.disk.c", x + 12.0, y + 92.0, 76.0, 18.0, "C: Windows", 10.0, p.text, false, Align2::LEFT_CENTER);
+    c.bar("dash.disk.bar", x + 92.0, y + 97.0, 110.0, 7.0, 506.0 / 952.0, p.accent_blue);
+    c.text("dash.disk.size", x + 210.0, y + 92.0, 120.0, 18.0, "506 / 952 GB", 10.0, p.text, true, Align2::LEFT_CENTER);
+    c.text("dash.disk.pct", x + w - 52.0, y + 92.0, 40.0, 18.0, "53%", 10.5, p.accent_blue, true, Align2::RIGHT_CENTER);
+    c.line(Pos2::new(x + 12.0, y + 126.0), Pos2::new(x + w - 12.0, y + 126.0), p.border, 0.8);
 
-    c.text("dash.bright.label", x + 12.0, y + 246.0, 76.0, 22.0, "屏幕亮度", 11.0, p.text, false, Align2::LEFT_CENTER);
+    // 屏幕亮度
+    c.text("dash.bright.label", x + 12.0, y + 144.0, 76.0, 22.0, "屏幕亮度", 11.0, p.text, false, Align2::LEFT_CENTER);
     let sx = x + 94.0;
     let sw = 230.0;
-    c.ui.painter().rect_filled(c.r(sx, y + 251.0, sw, 7.0), 3.5, p.card_alt);
-    c.ui.painter().rect_filled(c.r(sx, y + 251.0, sw * (st.brightness as f32 / 100.0), 7.0), 3.5, p.accent);
+    c.ui.painter().rect_filled(c.r(sx, y + 149.0, sw, 7.0), 3.5, p.card_alt);
+    c.ui.painter().rect_filled(c.r(sx, y + 149.0, sw * (st.brightness as f32 / 100.0), 7.0), 3.5, p.accent);
     let knob = sx + sw * (st.brightness as f32 / 100.0);
-    c.ui.painter().rect_filled(c.r(knob - 4.0, y + 246.0, 8.0, 17.0), 2.0, p.accent_text);
-    let hit = c.r(sx, y + 243.0, sw, 24.0);
+    c.ui.painter().rect_filled(c.r(knob - 4.0, y + 144.0, 8.0, 17.0), 2.0, p.accent_text);
+    let hit = c.r(sx, y + 141.0, sw, 24.0);
     let drag = c.ui.interact(hit, c.ui.id().with("dash.bright.slider"), Sense::drag());
     drag.clone().on_hover_text("拖动调整屏幕亮度，松手后写入并读回校验（dxva2 / WMI 回退）");
     if drag.dragged() {
@@ -232,16 +198,16 @@ fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot,
         st.log(format!("屏幕亮度 → {}%（读回校验）", st.brightness));
     }
     c.audit.push("dash.bright.slider", hit);
-    c.text("dash.bright.pct", x + w - 52.0, y + 246.0, 40.0, 22.0,
+    c.text("dash.bright.pct", x + w - 52.0, y + 144.0, 40.0, 22.0,
         &format!("{}%", st.brightness), 11.0, p.text, true, Align2::RIGHT_CENTER);
 }
 
 fn segment_tabs(c: &mut Canvas, st: &mut MainState) {
     let x = BOT_RIGHT_X + 12.0;
-    let y = BOT_Y + 10.0;
+    let y = BOT_Y + 6.0;
     for (i, (id, label)) in ["dash.seg.0", "dash.seg.1"].iter().zip(["风扇曲线", "显卡模式"].iter()).enumerate() {
-        let r = c.r(x + i as f32 * 120.0, y, 108.0, 30.0);
-        if c.chip(id, r.min.x, r.min.y, 108.0, 30.0, label, st.dash_seg == i, None, None) {
+        let r = c.r(x + i as f32 * 120.0, y, 108.0, 28.0);
+        if c.chip(id, r.min.x, r.min.y, 108.0, 28.0, label, st.dash_seg == i, None, None) {
             st.dash_seg = i;
         }
         c.ui.interact(r, c.ui.id().with(format!("{}.tip", id)), egui::Sense::hover())
@@ -252,5 +218,3 @@ fn segment_tabs(c: &mut Canvas, st: &mut MainState) {
             });
     }
 }
-
-

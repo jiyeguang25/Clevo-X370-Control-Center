@@ -4,7 +4,7 @@
 use egui::{Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, vec2};
 
 use crate::ui::audit::Audit;
-use crate::ui::theme::{font, Palette};
+use crate::ui::theme::{font, Palette, FS_BODY, R_BTN, R_CARD};
 
 /// 允许整数/浮点字面量混用于坐标参数，减少 `.0` 噪声。
 pub trait Num: Copy { fn n(self) -> f32; }
@@ -31,7 +31,7 @@ impl<'a> Canvas<'a> {
     /// 卡片背景（不登记为叶子，避免与内部文字误判重叠）
     pub fn panel(&mut self, x: impl Num, y: impl Num, w: impl Num, h: impl Num, fill: Option<Color32>) -> Rect {
         let r = self.r(x, y, w, h);
-        self.ui.painter().rect_filled(r, 8.0, fill.unwrap_or(self.pal.card));
+        self.ui.painter().rect_filled(r, R_CARD, fill.unwrap_or(self.pal.card));
         self.ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0_f32, self.pal.border), egui::StrokeKind::Inside);
         if self.pal.dark {
             self.ui.painter().line_segment(
@@ -87,9 +87,9 @@ impl<'a> Canvas<'a> {
         let (r, w) = (self.r(x, y, w, h), w.n());
         let bg = fill.unwrap_or_else(|| if active { self.pal.accent } else { self.pal.card_alt });
         let border = if active { bg } else { self.pal.border };
-        self.ui.painter().rect_filled(r, 7.0, bg);
-        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
-        let f = font(12.0, false);
+        self.ui.painter().rect_filled(r, R_BTN, bg);
+        self.ui.painter().rect_stroke(r, R_BTN, Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
+        let f = font(FS_BODY, false);
         self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
         let tc = text_color.unwrap_or_else(|| if active && fill.is_none() { self.pal.accent_text } else { self.pal.text });
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc);
@@ -101,8 +101,8 @@ impl<'a> Canvas<'a> {
 
     pub fn outlined_chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str) -> bool {
         let (r, w) = (self.r(x, y, w, h), w.n());
-        self.ui.painter().rect_filled(r, 7.0, self.pal.card);
-        self.ui.painter().rect_stroke(r, 7.0, Stroke::new(1.0_f32, self.pal.accent), egui::StrokeKind::Inside);
+        self.ui.painter().rect_filled(r, R_BTN, self.pal.card);
+        self.ui.painter().rect_stroke(r, R_BTN, Stroke::new(1.0_f32, self.pal.accent), egui::StrokeKind::Inside);
         let f = font(12.0, false);
         self.audit.check_text(name, label, f.clone(), w - 4.0, self.ui.ctx());
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, self.pal.accent);
@@ -153,5 +153,33 @@ impl<'a> Canvas<'a> {
         }
         let rect = self.r(c.x - radius, c.y - radius, radius * 2.0, radius * 2.0);
         super::assets::paint_disc(self.ui, rect, r, fill);
+    }
+
+    /// 矢量对勾（不依赖字体 glyph，杜绝缺字形方块）
+    pub fn icon_check(&mut self, center: Pos2, size: f32, color: Color32) {
+        let s = size * 0.5;
+        let w = (size * 0.16).max(1.4);
+        let a = Pos2::new(center.x - s * 0.62, center.y + s * 0.02);
+        let b = Pos2::new(center.x - s * 0.12, center.y + s * 0.46);
+        let c = Pos2::new(center.x + s * 0.64, center.y - s * 0.46);
+        self.ui.painter().line_segment([a, b], Stroke::new(w, color));
+        self.ui.painter().line_segment([b, c], Stroke::new(w, color));
+    }
+
+    /// 矢量叉号（不依赖字体 glyph）
+    pub fn icon_cross(&mut self, center: Pos2, size: f32, color: Color32) {
+        let s = size * 0.40;
+        let w = (size * 0.15).max(1.4);
+        self.ui.painter().line_segment(
+            [Pos2::new(center.x - s, center.y - s), Pos2::new(center.x + s, center.y + s)],
+            Stroke::new(w, color));
+        self.ui.painter().line_segment(
+            [Pos2::new(center.x - s, center.y + s), Pos2::new(center.x + s, center.y - s)],
+            Stroke::new(w, color));
+    }
+
+    /// 状态圆点（矢量圆）
+    pub fn dot(&mut self, center: Pos2, radius: f32, color: Color32) {
+        self.ui.painter().circle_filled(center, radius.max(0.5), color);
     }
 }

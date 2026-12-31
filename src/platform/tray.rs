@@ -1,8 +1,8 @@
-//! 系统托盘：双击默认开监控小窗，右键保留电源/显卡/主面板/修复驱动/退出。
+//! 系统托盘：左键单击/双击默认开监控小窗，右键保留电源/显卡/主面板/修复驱动/退出。
 //! 菜单项带勾选态，随主窗口实时同步。
 
 use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayAction {
@@ -24,7 +24,7 @@ pub struct TrayHost {
 }
 
 fn make_icon() -> Icon {
-    let (rgba, w, h) = crate::ui::assets::app_icon_rgba();
+    let (rgba, w, h) = crate::ui::assets::app_icon_rgba_sized(32);
     Icon::from_rgba(rgba, w, h).unwrap_or_else(|_| {
         let mut rgba = Vec::with_capacity(32 * 32 * 4);
         for y in 0..32u32 {
@@ -41,24 +41,25 @@ fn make_icon() -> Icon {
 impl TrayHost {
     pub fn build() -> Result<Self, String> {
         let menu = Menu::new();
-        let mini_item = CheckMenuItem::new("性能监控小窗", true, false, None);
-        let main = MenuItem::new("显示主面板", true, None);
+        // 必须使用显式 ID：muda 的 new() 会生成内部数字 ID，不能拿中文标题当 MenuId 匹配。
+        let mini_item = CheckMenuItem::with_id("show-mini", "性能监控小窗", true, false, None);
+        let main = MenuItem::with_id("show-main", "显示主面板", true, None);
         let power = Submenu::new("电源模式", true);
         let power_items = [
-            (1, CheckMenuItem::new("省电", true, false, None)),
-            (0, CheckMenuItem::new("安静", true, false, None)),
-            (3, CheckMenuItem::new("均衡", true, false, None)),
-            (2, CheckMenuItem::new("性能", true, false, None)),
+            (1, CheckMenuItem::with_id("power-1", "省电", true, false, None)),
+            (0, CheckMenuItem::with_id("power-0", "安静", true, false, None)),
+            (3, CheckMenuItem::with_id("power-3", "均衡", true, false, None)),
+            (2, CheckMenuItem::with_id("power-2", "性能", true, false, None)),
         ];
         for (_, item) in &power_items { power.append(item).map_err(|e| e.to_string())?; }
-        let fan_max_item = CheckMenuItem::new("风扇最大（Ctrl+Alt+5）", true, false, None);
+        let fan_max_item = CheckMenuItem::with_id("fan-max", "风扇最大（Ctrl+Alt+5）", true, false, None);
         let gpu = Submenu::new("显卡模式（需重启生效）", true);
-        let g0 = MenuItem::new("核显", true, None);
-        let g1 = MenuItem::new("独显", true, None);
-        let g2 = MenuItem::new("动态", true, None);
+        let g0 = MenuItem::with_id("gpu-0", "核显", true, None);
+        let g1 = MenuItem::with_id("gpu-1", "独显", true, None);
+        let g2 = MenuItem::with_id("gpu-2", "动态", true, None);
         gpu.append_items(&[&g0, &g1, &g2]).map_err(|e| e.to_string())?;
-        let repair = MenuItem::new("修复 DCHU 驱动", true, None);
-        let exit = MenuItem::new("退出", true, None);
+        let repair = MenuItem::with_id("repair-dchu", "修复 DCHU 驱动", true, None);
+        let exit = MenuItem::with_id("exit", "退出", true, None);
         menu.append_items(&[
             &mini_item, &main, &PredefinedMenuItem::separator(),
             &power, &fan_max_item, &gpu, &PredefinedMenuItem::separator(), &repair, &exit,
@@ -99,8 +100,11 @@ impl TrayHost {
     pub fn poll(&self) -> Vec<TrayAction> {
         let mut out = Vec::new();
         while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
-            if matches!(ev, TrayIconEvent::DoubleClick { .. }) {
-                out.push(TrayAction::ShowMini);
+            match ev {
+                // 左键单击与双击都唤出小窗（重复触发由 handle_action 幂等处理）
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
+                | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => out.push(TrayAction::ShowMini),
+                _ => {}
             }
         }
         while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
@@ -112,18 +116,18 @@ impl TrayHost {
 
 fn action_from_menu_id(id: &str) -> Option<TrayAction> {
     Some(match id {
-        "性能监控小窗" => TrayAction::ShowMini,
-        "显示主面板" => TrayAction::ShowMain,
-        "省电" => TrayAction::Power(1),
-        "安静" => TrayAction::Power(0),
-        "均衡" => TrayAction::Power(3),
-        "性能" => TrayAction::Power(2),
-        "风扇最大（Ctrl+Alt+5）" => TrayAction::FanCycle,
-        "核显" => TrayAction::Gpu(0),
-        "独显" => TrayAction::Gpu(1),
-        "动态" => TrayAction::Gpu(2),
-        "修复 DCHU 驱动" => TrayAction::RepairDriver,
-        "退出" => TrayAction::Exit,
+        "show-mini" => TrayAction::ShowMini,
+        "show-main" => TrayAction::ShowMain,
+        "power-1" => TrayAction::Power(1),
+        "power-0" => TrayAction::Power(0),
+        "power-3" => TrayAction::Power(3),
+        "power-2" => TrayAction::Power(2),
+        "fan-max" => TrayAction::FanCycle,
+        "gpu-0" => TrayAction::Gpu(0),
+        "gpu-1" => TrayAction::Gpu(1),
+        "gpu-2" => TrayAction::Gpu(2),
+        "repair-dchu" => TrayAction::RepairDriver,
+        "exit" => TrayAction::Exit,
         _ => return None,
     })
 }
@@ -134,10 +138,15 @@ mod tests {
 
     #[test]
     fn menu_ids_map_to_expected_actions() {
-        assert_eq!(action_from_menu_id("性能监控小窗"), Some(TrayAction::ShowMini));
-        assert_eq!(action_from_menu_id("风扇最大（Ctrl+Alt+5）"), Some(TrayAction::FanCycle));
-        assert_eq!(action_from_menu_id("独显"), Some(TrayAction::Gpu(1)));
-        assert_eq!(action_from_menu_id("退出"), Some(TrayAction::Exit));
+        assert_eq!(action_from_menu_id("show-mini"), Some(TrayAction::ShowMini));
+        assert_eq!(action_from_menu_id("show-main"), Some(TrayAction::ShowMain));
+        assert_eq!(action_from_menu_id("fan-max"), Some(TrayAction::FanCycle));
+        assert_eq!(action_from_menu_id("gpu-1"), Some(TrayAction::Gpu(1)));
+        assert_eq!(action_from_menu_id("power-3"), Some(TrayAction::Power(3)));
+        assert_eq!(action_from_menu_id("exit"), Some(TrayAction::Exit));
+        // 旧实现误把中文标题当 MenuId；muda 实际给的是自动数字 ID，这里明确防止回归
+        assert_eq!(action_from_menu_id("性能监控小窗"), None);
+        assert_eq!(action_from_menu_id("1"), None);
         assert_eq!(action_from_menu_id("未知菜单"), None);
     }
 }

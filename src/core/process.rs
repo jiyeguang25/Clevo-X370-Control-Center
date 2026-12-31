@@ -5,6 +5,16 @@ use std::ffi::c_void;
 
 
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+static SPAWN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 串行化所有 std::process::Command::output() 调用。
+/// Windows Rust std 的 child_pipe::AsyncPipe::schedule_read 在并发读取多个子进程管道时
+/// 会触发 `assertion failed: state.is_none()`（0xc0000409 fastfail）。
+pub fn spawn_locked<T>(f: impl FnOnce() -> T) -> T {
+    let _guard = SPAWN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    f()
+}
 const GENERIC_READ: u32 = 0x80000000;
 const GENERIC_WRITE: u32 = 0x40000000;
 const OPEN_EXISTING: u32 = 3;
