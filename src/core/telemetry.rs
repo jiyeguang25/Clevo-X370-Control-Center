@@ -263,6 +263,7 @@ pub fn start_sampler(
         let mut pdh: Option<PdhCounters> = None;
         let mut nvml: Option<Nvml> = None;
         let mut health: Option<(f64, f64)> = None;
+        let mut last_health_try: Option<std::time::Instant> = None;
         let mut tick = 0u32;
         let mut fail_streak = 0u32;
         let mut active = false;
@@ -285,8 +286,17 @@ pub fn start_sampler(
                 tick = 0;
                 fail_streak = 0;
             }
-            if health.is_none() {
-                health = Some(os::battery_health());
+            // 电池健康只在启动时查一次 WMI；若首次查询失败/返回 0，每 30 秒重试直到拿到真实值，
+            // 避免整个运行期一直显示“健康度 -- / 容量 -- Wh”。
+            let health_missing = health.map(|(h, w)| h <= 0.0 || w <= 0.0).unwrap_or(true);
+            if health_missing
+                && last_health_try.map(|t: std::time::Instant| t.elapsed() >= Duration::from_secs(30)).unwrap_or(true)
+            {
+                last_health_try = Some(std::time::Instant::now());
+                let (h, w) = os::battery_health();
+                if h > 0.0 || w > 0.0 {
+                    health = Some((h, w));
+                }
             }
             if !gate.is_active() { continue; }
             if pdh.is_none() { pdh = PdhCounters::open(); }

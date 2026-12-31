@@ -98,6 +98,21 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
     c.text_tip("sys.health.remain", LX + LW - 160.0, 452, 146.0, 18,
         &remain, 10.5, p.accent_blue, false, Align2::RIGHT_CENTER,
         "来自 Windows GetSystemPowerStatus 的剩余续航估算；仅电池供电时显示，接电源或未知时降级。");
+    c.line(egui::Pos2::new(LX + 12.0, 482.0), egui::Pos2::new(LX + LW - 12.0, 482.0), p.border, 0.8);
+    if c.chip("sys.batt.report", LX + 14.0, 494.0, 126.0, 30.0, "生成电池报告", false, None, None) {
+        st.log("正在生成电池报告…");
+        enqueue(None, WriteKind::BatteryReport, 0, vec![], "battery-report");
+    }
+    if c.chip("sys.batt.openreport", LX + 150.0, 494.0, 88.0, 30.0, "打开报告", false, None, None) {
+        match crate::core::os::open_battery_report() {
+            Ok(()) => st.log("已打开电池报告"),
+            Err(e) => st.log(format!("打开电池报告失败：{}", e)),
+        }
+    }
+    c.text_tip("sys.batt.report.hint", LX + 14.0, 534.0, LW - 28.0, 18.0,
+        "保存到 artifacts\\battery-report.html，生成后自动用系统默认程序打开",
+        9.8, p.muted, false, Align2::LEFT_CENTER,
+        &crate::core::os::battery_report_path().to_string_lossy());
 
     // 右上：精简开关（8 个）+ 外观（深色/浅色二选一，不是开关）
     c.panel(RX, 110.0, RW, 116.0, None);
@@ -156,7 +171,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
                 },
                 1 => { enqueue(None, WriteKind::ExportConfig, 0, vec![], "export-config"); st.log("配置导出已提交"); },
                 2 => { enqueue(None, WriteKind::ImportConfig, 0, vec![], "import-config"); st.log("配置导入已提交"); },
-            _ => st.log("已是最新版本 ClevoHelper v2.2.1 · Rust"),
+            _ => st.log("已是最新版本 ClevoHelper v2.2.2 · Rust"),
             }
         }
     }
@@ -193,7 +208,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         .corner_radius(24.0)
         .paint_at(c.ui, av);
     c.text("sys.about.title", RX + 76.0, 338, 100, 22, "极夜光", 14.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("sys.about.ver", RX + 76.0, 362, 180, 16, "ClevoHelper v2.2.1", 11.0, p.accent, false, Align2::LEFT_CENTER);
+    c.text("sys.about.ver", RX + 76.0, 362, 180, 16, "ClevoHelper v2.2.2", 11.0, p.accent, false, Align2::LEFT_CENTER);
     c.text("sys.about.mail", RX + 76.0, 380, 240, 16, "yeguang225@outlook.com", 10.5, p.muted, false, Align2::LEFT_CENTER);
     c.line(egui::Pos2::new(RX + 14.0, 410.0), egui::Pos2::new(RX + RW - 14.0, 410.0), p.border, 0.8);
     c.text("sys.about.line1", RX + 14.0, 422, RW - 28.0, 20,
@@ -297,8 +312,6 @@ mod tests {
         assert_eq!(format_remaining(None, false), "续航估算 --");
     }
 }
-
-
 
 
 

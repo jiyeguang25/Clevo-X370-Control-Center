@@ -11,6 +11,8 @@ const VID: u16 = 0x048D;
 const PID: u16 = 0x8910;
 const LED_USAGE_PAGE: u16 = 0xFF89;
 const LED_CMD_USAGE: u16 = 0x00CC;
+/// Windows HID 解析函数的成功码（NTSTATUS 0x00110000），不是 0。
+const HIDP_STATUS_SUCCESS: i32 = 0x0011_0000;
 const DIGCF_PRESENT: u32 = 0x0002;
 const DIGCF_DEVICEINTERFACE: u32 = 0x0010;
 const GENERIC_READ: u32 = 0x80000000;
@@ -126,8 +128,8 @@ impl HidLed {
                     let mut pp = null_mut();
                     if HidD_GetPreparsedData(h, &mut pp) != 0 {
                         let mut caps = std::mem::zeroed::<HIDP_CAPS>();
-                        if HidP_GetCaps(pp, &mut caps) == 0 {
-                            usage_ok = caps.UsagePage == LED_USAGE_PAGE && caps.Usage == LED_CMD_USAGE;
+                        if caps_are_led_command(HidP_GetCaps(pp, &mut caps), caps.UsagePage, caps.Usage) {
+                            usage_ok = true;
                         }
                         HidD_FreePreparsedData(pp);
                     }
@@ -159,14 +161,41 @@ impl HidLed {
 
 }
 
+fn caps_are_led_command(status: i32, usage_page: u16, usage: u16) -> bool {
+    status == HIDP_STATUS_SUCCESS && usage_page == LED_USAGE_PAGE && usage == LED_CMD_USAGE
+}
+
 #[cfg(test)]
 mod tests {
-    use super::SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+    use super::{caps_are_led_command, HidLed, ModelGuard, SP_DEVICE_INTERFACE_DETAIL_DATA_W};
 
     #[test]
     fn detail_struct_path_offset_matches_windows_abi() {
         let off = std::mem::offset_of!(SP_DEVICE_INTERFACE_DETAIL_DATA_W, DevicePath);
         assert_eq!(off, std::mem::size_of::<u32>());
         assert!(std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() >= off + 2);
+    }
+
+    #[test]
+    fn hidp_success_is_0x00110000_not_zero() {
+        assert!(caps_are_led_command(0x0011_0000, 0xFF89, 0xCC));
+        assert!(!caps_are_led_command(0, 0xFF89, 0xCC));
+        assert!(!caps_are_led_command(0x0011_0000, 0xFF89, 0x10));
+        assert!(!caps_are_led_command(0x0011_0000, 0xFF89, 0xCE));
+    }
+
+    #[test]
+    #[ignore = "需要真机 048D:8910 键盘灯命令集合"]
+    fn real_device_command_collection_is_found() {
+        assert!(HidLed::find_device_path().is_some(), "应能找到 0xFF89:0xCC 命令集合");
+    }
+
+    #[test]
+    #[ignore = "需要真机 048D:8910；仅发送当前亮度/速度帧，不改变视觉效果"]
+    fn real_device_accepts_feature_report() {
+        let guard = ModelGuard { allowed: true, forced: false, serial: "test".into(), reason: "test".into() };
+        let mut led = HidLed::new(guard);
+        // 与当前 settings.json 一致：bright=2→10，speed=1→5
+        led.write_report(&[0xCC, 0x09, 10, 5, 0, 0, 0]).expect("HidD_SetFeature 应成功");
     }
 }

@@ -14,7 +14,7 @@ use super::protocol::{self, duty_pct_to_raw, SUB_FAN_MODE, SUB_LOAD_FAN_DEFAULTS
 pub enum WriteKind {
     Power, Fan, Curve, Gpu, Led, LedMirror, FlexiCharger, Keyboard, PowerPlan,
     Touchpad, NumLock, Brightness, FanDefaults,
-    Boost, Restore, Diagnostic, ExportConfig, ImportConfig,
+    Boost, Restore, Diagnostic, ExportConfig, ImportConfig, BatteryReport,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +59,7 @@ impl Worker {
             let mut boost_deadline: Option<Instant> = None;
             let mut saved_fan_mode: i32 = 0;
             let mut fail_streak = 0u32;
+            let mut led_hid_error: Option<String> = None;
             let start_state = StartState {
                 power_mode: dchu_c.read_app_settings(1, 1, 1).first().copied().unwrap_or(2) as i32,
                 fan_mode: dchu_c.read_app_settings(4, 5, 1).first().copied().unwrap_or(0) as i32,
@@ -86,6 +87,21 @@ impl Worker {
                     Err(_) => break,
                 };
                 let mut res = execute(&dchu_c, &cmd, &boost_c, &mut boost_deadline, &mut saved_fan_mode, start_state);
+                // HID 帧与 AppSettings 镜像分两条命令入队；镜像成功不能掩盖前一条 HID 失败，
+                // 否则底栏会误报“灯效已下发”。把 HID 失败合并进镜像结果里。
+                if cmd.kind == WriteKind::Led {
+                    led_hid_error = if res.ok { None } else { Some(res.message.clone()) };
+                } else if cmd.kind == WriteKind::LedMirror {
+                    if let Some(e) = led_hid_error.take() {
+                        let mirror_ok = res.ok;
+                        res.ok = false;
+                        res.message = if mirror_ok {
+                            format!("HID 灯效写入失败：{e}")
+                        } else {
+                            format!("HID 灯效写入失败：{e}；镜像写入也失败：{}", res.message)
+                        };
+                    }
+                }
                 fail_streak = if res.ok { 0 } else { (fail_streak + 1).min(u32::MAX) };
                 if fail_streak >= 3 {
                     res.message.push_str(&format!("（连续失败 {} 次，请检查驱动/权限）", fail_streak));
@@ -275,6 +291,12 @@ fn execute(
 ) -> LastWriteResult {
     let at = Instant::now();
     let mk = |ok, message: String| LastWriteResult { ok, message, at, kind: cmd.kind.clone() };
+    if cmd.kind == WriteKind::BatteryReport {
+        return match os::generate_battery_report() {
+            Ok(msg) => mk(true, msg),
+            Err(e) => mk(false, e),
+        };
+    }
     if let Err(e) = dchu.guard.ensure_write() { return mk(false, e); }
     if let Err(e) = validate_cmd(cmd) { return mk(false, e); }
 
@@ -466,6 +488,7 @@ fn execute(
                 Err(e) => mk(false, format!("读取导出文件失败：{}", e)),
             }
         }
+        WriteKind::BatteryReport => mk(false, "电池报告命令应由专用路径处理".into()),
     }
 }
 
@@ -482,5 +505,3 @@ impl Drop for Worker {
         if let Some(h) = self.handle.take() { let _ = h.join(); }
     }
 }
-
-

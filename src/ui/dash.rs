@@ -186,14 +186,16 @@ fn left_perf_panel(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot,
     let knob = sx + sw * (st.brightness as f32 / 100.0);
     c.ui.painter().rect_filled(c.r(knob - 4.0, y + 144.0, 8.0, 17.0), 2.0, p.accent_text);
     let hit = c.r(sx, y + 141.0, sw, 24.0);
-    let drag = c.ui.interact(hit, c.ui.id().with("dash.bright.slider"), Sense::drag());
-    drag.clone().on_hover_text("拖动调整屏幕亮度，松手后写入并读回校验（dxva2 / WMI 回退）");
-    if drag.dragged() {
+    let drag = c.ui.interact(hit, c.ui.id().with("dash.bright.slider"), Sense::click_and_drag());
+    drag.clone().on_hover_text("拖动或点击调整屏幕亮度，松手后写入并读回校验（dxva2 / WMI 回退）");
+    if drag.dragged() || drag.clicked() {
         if let Some(mx) = c.ui.input(|i| i.pointer.interact_pos()).map(|pt| pt.x) {
             st.brightness = (((mx - sx) / sw) * 100.0).clamp(0.0, 100.0) as i32;
+            st.bright_edit_at = Some(std::time::Instant::now());
         }
     }
-    if drag.drag_stopped() {
+    if drag.drag_stopped() || drag.clicked() {
+        st.bright_edit_at = Some(std::time::Instant::now());
         enqueue(worker, WriteKind::Brightness, st.brightness, vec![], "brightness-slider");
         st.log(format!("屏幕亮度 → {}%（读回校验）", st.brightness));
     }

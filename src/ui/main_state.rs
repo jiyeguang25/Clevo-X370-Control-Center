@@ -26,6 +26,7 @@ pub struct MainState {
     pub curve_dirty: bool,
     pub curve_last_edit_at: Option<std::time::Instant>,
     pub brightness: i32,
+    pub bright_edit_at: Option<std::time::Instant>,
 
     // 灯效与外设
     pub led_mode: i32,    // 0 关闭 / 1 静态 / 2 波动 / 3 呼吸 / 4 循环
@@ -60,12 +61,12 @@ impl Default for MainState {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
             status_text: "已就绪".into(),
-    status_log: vec!["ClevoHelper v2.2.1 已就绪 · X370SN 守卫通过".into()],
+    status_log: vec!["ClevoHelper v2.2.2 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, gpu_mode: 1,
             t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false,
-            curve_last_edit_at: None, brightness: 63,
+            curve_last_edit_at: None, brightness: 63, bright_edit_at: None,
             led_mode: 2, led_rgb: [255, 255, 255], led_swatch: -1,
             led_dir: 0, led_bright: 1, led_speed: 1, test_blink_until: None,
             dev_toggles: [true, true, false, false, true],
@@ -159,7 +160,13 @@ impl MainState {
             if t3 <= t2 { t3 = (t2 + 5).min(95); }
             self.t2 = t2; self.d2 = d2; self.t3 = t3; self.d3 = d3;
         }
-        self.brightness = snap.brightness.unwrap_or(self.brightness);
+        // 拖动/写入亮度期间不被秒级旧快照回填，否则滑杆会弹回、松手写回旧值
+        if self.bright_edit_at.map(|t| t.elapsed() < std::time::Duration::from_secs(5)).unwrap_or(false) {
+            // 等待 WMI 写入与下一次快照刷新
+        } else {
+            self.bright_edit_at = None;
+            self.brightness = snap.brightness.unwrap_or(self.brightness);
+        }
         self.charge_start = snap.charger_start.clamp(40, 95);
         self.charge_stop = snap.charger_stop.clamp(60, 100);
         // 自定义模式由用户点击保持，不被秒级快照覆盖回「推荐」
@@ -405,6 +412,20 @@ mod tests {
         assert_eq!(st.led_bright, 2);
         assert_eq!(st.led_speed, 0);
         assert_eq!(st.led_rgb, [1, 2, 3]);
+    }
+
+    #[test]
+    fn brightness_edit_is_not_overwritten_by_stale_snapshot() {
+        let mut st = MainState::default();
+        let mut snap = TelemetrySnapshot::empty();
+        snap.brightness = Some(72);
+        st.brightness = 30;
+        st.bright_edit_at = Some(Instant::now());
+        st.sync_from_snapshot(&snap);
+        assert_eq!(st.brightness, 30);
+        st.bright_edit_at = None;
+        st.sync_from_snapshot(&snap);
+        assert_eq!(st.brightness, 72);
     }
 
     #[test]

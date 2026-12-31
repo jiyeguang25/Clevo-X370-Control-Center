@@ -38,6 +38,18 @@ unsafe extern "system" {
     fn keybd_event(bVk: u8, bScan: u8, dwFlags: u32, dwExtraInfo: usize);
 }
 
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn ShellExecuteW(
+        hwnd: *mut c_void,
+        lpOperation: *const u16,
+        lpFile: *const u16,
+        lpParameters: *const u16,
+        lpDirectory: *const u16,
+        nShowCmd: i32,
+    ) -> *mut c_void;
+}
+
 pub fn battery_state() -> (Option<f64>, bool) {
     unsafe {
         let mut s = std::mem::zeroed::<SystemPowerStatus>();
@@ -354,6 +366,70 @@ pub fn battery_health() -> (f64, f64) {
     (health, f / 1000.0)
 }
 
+/// Windows 电池报告输出路径（与旧版 PowerShell 面板一致）
+pub fn battery_report_path() -> std::path::PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("ClevoHelper")
+        .join("artifacts")
+        .join("battery-report.html")
+}
+
+fn shell_open(path: &std::path::Path) -> Result<(), String> {
+    let file: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let op = to_wide("open");
+    let r = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1)
+    };
+    if r as isize > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecuteW 打开失败（code={}）", r as isize))
+    }
+}
+
+/// 打开上次生成的电池报告；尚未生成时返回明确错误
+pub fn open_battery_report() -> Result<(), String> {
+    let path = battery_report_path();
+    if !path.is_file() {
+        return Err("还没有生成过电池报告，请先点击“生成电池报告”".into());
+    }
+    shell_open(&path)
+}
+
+/// 调用 powercfg /batteryreport 生成 HTML 报告，并用系统默认程序打开
+pub fn generate_battery_report_file() -> Result<(std::path::PathBuf, u64), String> {
+    let path = battery_report_path();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建 artifacts 目录失败：{e}"))?;
+    }
+    let path_s = path.to_string_lossy().into_owned();
+    let out = crate::core::process::spawn_locked(|| {
+        std::process::Command::new("powercfg.exe")
+            .args(["/batteryreport", "/output", path_s.as_str()])
+            .creation_flags(crate::core::process::CREATE_NO_WINDOW)
+            .output()
+    }).map_err(|e| format!("启动 powercfg 失败：{e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("powercfg 生成电池报告失败：{}", err.trim()));
+    }
+    if !path.is_file() {
+        return Err("powercfg 已结束但未找到 battery-report.html".into());
+    }
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    Ok((path, size))
+}
+
+pub fn generate_battery_report() -> Result<String, String> {
+    let (path, size) = generate_battery_report_file()?;
+    match shell_open(&path) {
+        Ok(()) => Ok(format!("电池报告已生成并打开：{}（{} 字节）", path.display(), size)),
+        Err(e) => Ok(format!("电池报告已生成：{}（{} 字节，自动打开失败：{}）", path.display(), size, e)),
+    }
+}
+
 /// Windows 电源计划（节能/平衡/高性能）
 pub fn set_power_plan(plan: i32) -> Result<(), String> {
     let guid = match plan {
@@ -532,5 +608,38 @@ mod tests {
         let screen = super::primary_screen_size();
         assert!(screen[0] >= 320.0 && screen[1] >= 240.0);
     }
-}
 
+    #[test]
+    #[ignore = "会真实修改屏幕亮度并还原"]
+    fn real_screen_brightness_write_roundtrips() {
+        let orig = super::screen_brightness().expect("应能读取当前亮度");
+        let target = if orig >= 50 { orig - 5 } else { orig + 5 };
+        let got = super::set_screen_brightness(target).expect("应能写入亮度并读回");
+        assert!((got - target).abs() <= 2, "写入 {target}% 读回 {got}%");
+        let back = super::set_screen_brightness(orig).expect("应能还原亮度");
+        assert!((back - orig).abs() <= 2, "还原 {orig}% 读回 {back}%");
+    }
+
+    #[test]
+    fn battery_report_path_points_to_artifacts_html() {
+        let p = super::battery_report_path();
+        assert_eq!(p.file_name().and_then(|s| s.to_str()), Some("battery-report.html"));
+        assert!(p.to_string_lossy().replace('\\', "/").contains("ClevoHelper/artifacts/battery-report.html"));
+    }
+
+    #[test]
+    #[ignore = "需要真机电池 WMI 数据"]
+    fn real_battery_health_reads_nonzero() {
+        let (health, full_wh) = super::battery_health();
+        assert!(health > 0.0 && health <= 100.0, "健康度异常：{health}");
+        assert!(full_wh > 0.0, "满充容量异常：{full_wh}");
+    }
+
+    #[test]
+    #[ignore = "会真实调用 powercfg 生成 battery-report.html"]
+    fn real_battery_report_generates_html() {
+        let (path, size) = super::generate_battery_report_file().expect("应能生成电池报告");
+        assert!(path.is_file());
+        assert!(size > 1024, "报告文件过小：{size}");
+    }
+}
