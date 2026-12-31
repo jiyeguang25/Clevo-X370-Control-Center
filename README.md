@@ -1,4 +1,4 @@
-# ClevoHelper v2.2 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
+# ClevoHelper v2.2.1 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
 
 给**七彩虹将星 X17 Pro Max（蓝天 Clevo X370SN 准系统）**做的原生轻量控制中心：
 **一个约 6.0 MB 的 Rust 单文件 EXE**，免安装、冷启动极快、无 WebView2 / Electron / Tauri、无 OSD、无第三方黑名单内核驱动。
@@ -13,7 +13,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist\ClevoHelper.exe` | **v2.2 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
+| `dist\ClevoHelper.exe` | **v2.2.1 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
 | `dist\ClevoHelper-v1.5-backup.exe` | PowerShell v1.5（内部代号 v6.1）应急回滚 |
 | `dist\SHA256SUMS.txt` | 上述文件 SHA-256 |
 
@@ -84,6 +84,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 | **v2.0** | **Rust v7.1** | Rust + eframe/egui | **Rust 重写单文件版**：core/ui/platform 分层、真实读写与读回自检、灯控防熄灭、审阅闭环（P0/P1 竞态与双标题栏修复、UI 减负与列比重排、曲线 44px 避让、状态条降级、运维抽屉、圆形抗锯齿） |
 | **v2.1** | **Rust v2.1** | Rust + eframe/egui | 190+ 轮迭代与持续缺陷收敛版 |
 | **v2.2** | **Rust v2.2** | Rust + eframe/egui | 子进程管道并发修复、dxva2 FFI 根因修复、图标与托盘菜单修复、按需采样、RAM 检测修复、小窗竖排/默认右上角、外观深/浅选择、运维工具常显、UI 视觉精修与多 DPI 极值审计 |
+| **v2.2.1** | **Rust v2.2.1** | Rust + eframe/egui | **修复主面板收进托盘后托盘菜单失效**：托盘事件独立监听线程 + 唤醒隐藏主循环；显示主面板/小窗/电源模式/退出等菜单动作恢复；同时消除隐藏启动时根视口空转占用约 100% 单核 |
 
 > 版本号映射详见 [docs/VERSION-MAP.md](docs/VERSION-MAP.md)。历史文档中的「v6.1 / v7.0 / v7.1」均为内部代号，分别对应公开版 v1.5 / v2.0。
 
@@ -97,6 +98,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 - [docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md](docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md) — v2.0（内部 v7.1）审阅结论、逐文件补丁与验收闭环
 - [docs/RUST-RELEASE-CHECKLIST.md](docs/RUST-RELEASE-CHECKLIST.md) — 发布产物、SHA-256、回归命令、回滚
 - [docs/UI-VISUAL-REFINE-20261231.md](docs/UI-VISUAL-REFINE-20261231.md) — v2.2 UI 视觉精修、信息减负与 100/125/150% DPI 极值截图审计
+- [docs/TRAY-MENU-HIDDEN-FIX-20261231.md](docs/TRAY-MENU-HIDDEN-FIX-20261231.md) — v2.2.1 收进托盘后菜单失效的根因、修复与实机验证
 - [docs/RUST-V7-REVIEW.md](docs/RUST-V7-REVIEW.md) — 硬件协议逐条与架构说明
 - [开发笔记.md](开发笔记.md) — PowerShell 时代协议权威与历史记录
 - [archive/README.md](archive/README.md) — 旧版截图、探针与规划文档归档（不参与 v2.0 构建）

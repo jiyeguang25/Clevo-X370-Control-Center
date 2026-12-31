@@ -538,9 +538,11 @@ impl eframe::App for RuntimeApp {
                 std::process::exit(0);
             }
         }
-        let any_page_visible = main_now_visible || *self.mini_open.lock().unwrap();
-        ctx.request_repaint_after(std::time::Duration::from_millis(
-            if any_page_visible { repaint_ms } else { 500 },
-        ));
+        // 只在主窗可见时给根视口预约重绘。主窗隐藏后 Windows 不会给隐藏 HWND 投递
+        // WM_PAINT，eframe/winit 的 request_redraw 会落空并停在 ControlFlow::Poll 忙等；
+        // 小窗有独立视口自行驱动，主循环改为由托盘事件线程按需唤醒（wake_main_window）。
+        if self.main_visible && !minimized {
+            ctx.request_repaint_after(std::time::Duration::from_millis(repaint_ms));
+        }
     }
 }

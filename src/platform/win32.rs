@@ -17,6 +17,7 @@ unsafe extern "system" {
     fn GetWindowRect(hWnd: *mut std::ffi::c_void, lpRect: *mut RECT) -> i32;
     fn GetClassNameW(hWnd: *mut std::ffi::c_void, lpClassName: *mut u16, nMaxCount: i32) -> i32;
     fn GetSystemMetrics(nIndex: i32) -> i32;
+    fn PostMessageW(hWnd: *mut std::ffi::c_void, Msg: u32, wParam: usize, lParam: isize) -> i32;
 }
 
 #[repr(C)]
@@ -32,6 +33,7 @@ const SWP_NOSIZE: u32 = 0x0001;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const SM_CXSCREEN: i32 = 0;
 const SM_CYSCREEN: i32 = 1;
+const WM_PAINT: u32 = 0x000F;
 
 fn to_wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
@@ -41,6 +43,18 @@ pub fn find_by_title(title: &str) -> Option<*mut std::ffi::c_void> {
     let w = to_wide(title);
     let h = unsafe { FindWindowW(std::ptr::null(), w.as_ptr()) };
     if h.is_null() { None } else { Some(h) }
+}
+
+/// 唤醒隐藏的 eframe 主窗口：Windows 不会给不可见窗口投递普通重绘（RDW_INTERNALPAINT
+/// 对隐藏窗口无效），这里直接投递一条 WM_PAINT，让 winit 派发 RedrawRequested，
+/// 驱动一帧 `update()`。托盘事件线程用它把「显示主面板 / 小窗 / 电源模式 / 退出」
+/// 等动作送进主循环。
+pub fn wake_main_window() {
+    if let Some(hwnd) = find_by_title("ClevoHelper") {
+        unsafe {
+            let _ = PostMessageW(hwnd, WM_PAINT, 0, 0);
+        }
+    }
 }
 
 pub fn apply_window_style(title: &str, opacity_pct: i32, topmost: bool) {
@@ -80,4 +94,3 @@ pub fn foreground_is_fullscreen() -> bool {
         (r.right - r.left) >= w - 2 && (r.bottom - r.top) >= h - 2 && r.left <= 2 && r.top <= 2
     }
 }
-

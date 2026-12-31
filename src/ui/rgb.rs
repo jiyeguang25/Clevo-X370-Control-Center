@@ -271,7 +271,7 @@ fn hardware_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::teleme
     c.text("rgb.hw.title", RX + 14.0, 510, 120, 24, "硬件摘要", 12.5, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("rgb.hw.copy", RX + RW - 118.0, 509, 104, 28, "一键复制配置") {
         let raw = format!(
-            "ClevoHelper v2.2 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
+        "ClevoHelper v2.2.1 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
             snap.cpu_temp.map(|v| v.round()), snap.gpu_temp.map(|v| v.round()),
             snap.battery_percent.map(|v| v.round()), st.power_mode, st.fan_mode,
             st.charge_start, st.charge_stop, if st.dark { "dark" } else { "light" },
@@ -320,4 +320,3 @@ mod tests {
         assert_eq!(s, 0.0);
     }
 }
-

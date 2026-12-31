@@ -1,6 +1,10 @@
 //! 系统托盘：左键单击/双击默认开监控小窗，右键保留电源/显卡/主面板/修复驱动/退出。
 //! 菜单项带勾选态，随主窗口实时同步。
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+
 use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -21,6 +25,9 @@ pub struct TrayHost {
     power_items: [(i32, CheckMenuItem); 4],
     fan_max_item: CheckMenuItem,
     last_tooltip: String,
+    action_rx: crossbeam_channel::Receiver<TrayAction>,
+    pump_stop: Arc<AtomicBool>,
+    pump: Option<JoinHandle<()>>,
 }
 
 fn make_icon() -> Icon {
@@ -71,8 +78,18 @@ impl TrayHost {
             .with_menu_on_left_click(false)
             .build()
             .map_err(|e| e.to_string())?;
+        // 托盘事件不能只在 eframe 的 update() 里轮询：主面板收进托盘后窗口不可见，
+        // Windows 不会给隐藏窗口投递重绘，update() 随之停摆，菜单动作就永远没人消费。
+        // 这里用独立线程阻塞等待 tray/menu 事件，入队后主动唤醒主窗口跑一帧 update()。
+        let (action_tx, action_rx) = crossbeam_channel::unbounded::<TrayAction>();
+        let pump_stop = Arc::new(AtomicBool::new(false));
+        let stop = pump_stop.clone();
+        let pump = std::thread::Builder::new()
+            .name("clevo-tray-pump".into())
+            .spawn(move || tray_pump(action_tx, stop))
+            .map_err(|e| format!("tray pump: {e}"))?;
         Ok(Self { _icon: icon, mini_item, power_items, fan_max_item,
-            last_tooltip: "ClevoHelper · X370SN".into() })
+            last_tooltip: "ClevoHelper · X370SN".into(), action_rx, pump_stop, pump: Some(pump) })
     }
 
     /// 托盘速览：按遥测动态更新悬停提示（仅在文本变化时调用 Win32）
@@ -96,21 +113,58 @@ impl TrayHost {
         for (mode, item) in &self.power_items { item.set_checked(*mode == power_mode); }
     }
 
-    /// 轮询托盘与菜单事件（必须在创建 TrayHost 的线程调用）
+    /// 取走托盘后台线程已解析好的动作；不再直接碰 tray-icon/muda 的全局接收器。
     pub fn poll(&self) -> Vec<TrayAction> {
-        let mut out = Vec::new();
-        while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
-            match ev {
-                // 左键单击与双击都唤出小窗（重复触发由 handle_action 幂等处理）
-                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
-                | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => out.push(TrayAction::ShowMini),
-                _ => {}
-            }
+        self.action_rx.try_iter().collect()
+    }
+}
+
+impl Drop for TrayHost {
+    fn drop(&mut self) {
+        self.pump_stop.store(true, Ordering::Relaxed);
+        if let Some(h) = self.pump.take() {
+            let _ = h.join();
         }
-        while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
-            if let Some(action) = action_from_menu_id(&ev.id.0) { out.push(action); }
+    }
+}
+
+fn tray_pump(tx: crossbeam_channel::Sender<TrayAction>, stop: Arc<AtomicBool>) {
+    use crossbeam_channel::select;
+    let tray_rx = TrayIconEvent::receiver();
+    let menu_rx = tray_icon::menu::MenuEvent::receiver();
+    while !stop.load(Ordering::Relaxed) {
+        let mut fired = false;
+        select! {
+            recv(tray_rx) -> msg => {
+                if let Ok(ev) = msg {
+                    if let Some(action) = action_from_tray_event(ev) {
+                        let _ = tx.send(action);
+                        fired = true;
+                    }
+                }
+            },
+            recv(menu_rx) -> msg => {
+                if let Ok(ev) = msg {
+                    if let Some(action) = action_from_menu_id(&ev.id.0) {
+                        let _ = tx.send(action);
+                        fired = true;
+                    }
+                }
+            },
+            default(std::time::Duration::from_millis(200)) => {}
         }
-        out
+        if fired {
+            crate::platform::win32::wake_main_window();
+        }
+    }
+}
+
+fn action_from_tray_event(ev: TrayIconEvent) -> Option<TrayAction> {
+    match ev {
+        // 左键单击与双击都唤出小窗（重复触发由 handle_action 幂等处理）
+        TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
+        | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => Some(TrayAction::ShowMini),
+        _ => None,
     }
 }
 
@@ -134,7 +188,19 @@ fn action_from_menu_id(id: &str) -> Option<TrayAction> {
 
 #[cfg(test)]
 mod tests {
-    use super::{action_from_menu_id, TrayAction};
+    use super::{action_from_menu_id, action_from_tray_event, TrayAction};
+    use tray_icon::dpi::PhysicalPosition;
+    use tray_icon::{MouseButton, MouseButtonState, Rect, TrayIconEvent, TrayIconId};
+
+    fn click(button: MouseButton, button_state: MouseButtonState) -> TrayIconEvent {
+        TrayIconEvent::Click {
+            id: TrayIconId::new("test"),
+            position: PhysicalPosition::new(0.0, 0.0),
+            rect: Rect::default(),
+            button,
+            button_state,
+        }
+    }
 
     #[test]
     fn menu_ids_map_to_expected_actions() {
@@ -148,5 +214,18 @@ mod tests {
         assert_eq!(action_from_menu_id("性能监控小窗"), None);
         assert_eq!(action_from_menu_id("1"), None);
         assert_eq!(action_from_menu_id("未知菜单"), None);
+    }
+
+    #[test]
+    fn tray_left_clicks_open_mini_and_other_buttons_are_ignored() {
+        assert_eq!(action_from_tray_event(click(MouseButton::Left, MouseButtonState::Up)), Some(TrayAction::ShowMini));
+        assert_eq!(action_from_tray_event(click(MouseButton::Right, MouseButtonState::Up)), None);
+        assert_eq!(action_from_tray_event(click(MouseButton::Left, MouseButtonState::Down)), None);
+        assert_eq!(action_from_tray_event(TrayIconEvent::DoubleClick {
+            id: TrayIconId::new("test"),
+            position: PhysicalPosition::new(0.0, 0.0),
+            rect: Rect::default(),
+            button: MouseButton::Left,
+        }), Some(TrayAction::ShowMini));
     }
 }
