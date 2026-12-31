@@ -61,7 +61,7 @@ impl Default for MainState {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
             status_text: "已就绪".into(),
-    status_log: vec!["ClevoHelper v2.2.2 已就绪 · X370SN 守卫通过".into()],
+    status_log: vec!["ClevoHelper v2.2.3 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, gpu_mode: 1,
@@ -120,6 +120,7 @@ impl MainState {
         self.led_swatch = if cfg.rainbow { -1 } else { cfg.color.clamp(-2, 5) };
         self.led_bright = cfg.bright.clamp(0, 2);
         self.led_speed = cfg.speed.clamp(0, 2);
+        self.led_dir = cfg.dir.clamp(0, 3);
         self.led_preset = -1;
     }
 
@@ -131,6 +132,7 @@ impl MainState {
             use_custom: self.led_swatch == -2,
             r: self.led_rgb[0], g: self.led_rgb[1], b: self.led_rgb[2],
             bright: self.led_bright, speed: self.led_speed,
+            dir: self.led_dir,
         }
     }
 
@@ -219,7 +221,8 @@ impl MainState {
         };
         let bright = [2u8, 6, 10][self.led_bright.clamp(0, 2) as usize];
         let speed = [1u8, 5, 10][self.led_speed.clamp(0, 2) as usize];
-        let rainbow = self.led_swatch < 0;
+        // -1 才是彩虹（固件调色板）；-2 是自定义 HSV 纯色，必须走 0xA1 系列参数。
+        let rainbow = self.led_swatch == -1;
         push(0x09, bright, speed, 0, 0); // CmdBrightSpeed 必须先发
         match self.led_mode {
             0 => push(0x00, 0x0C, 0, 0, 0), // ClearColor
@@ -404,7 +407,7 @@ mod tests {
         let mut st = MainState::default();
         let cfg = LedConfig {
             mode: "wave".into(), color: 99, rainbow: false, use_custom: true,
-            r: 1, g: 2, b: 3, bright: 50, speed: -5,
+            r: 1, g: 2, b: 3, bright: 50, speed: -5, dir: 99,
         };
         st.apply_led_config(&cfg);
         assert_eq!(st.led_mode, 2);
@@ -412,6 +415,27 @@ mod tests {
         assert_eq!(st.led_bright, 2);
         assert_eq!(st.led_speed, 0);
         assert_eq!(st.led_rgb, [1, 2, 3]);
+        assert_eq!(st.led_dir, 3);
+    }
+
+    #[test]
+    fn led_wave_direction_changes_hid_parameter() {
+        let mut st = MainState::default();
+        st.led_mode = 2;
+        st.led_swatch = -2;
+        st.led_rgb = [10, 20, 30];
+        for dir in 0..4 {
+            st.led_dir = dir;
+            let reports = st.led_reports(st.led_rgb);
+            // 第 0 帧是亮度/速度，第 1 帧是 WaveColor：[CC 15 param R G B 00]
+            assert_eq!(reports[7], 0xCC);
+            assert_eq!(reports[8], 0x15);
+            assert_eq!(reports[9], 0xA1 + dir as u8);
+        }
+        st.led_swatch = -1; // 彩虹走固件调色板 0x71+dir
+        st.led_dir = 2;
+        let rainbow = st.led_reports(st.led_rgb);
+        assert_eq!(rainbow[9], 0x73);
     }
 
     #[test]

@@ -44,13 +44,15 @@ pub struct LedConfig {
     pub bright: i32,
     #[serde(alias = "Speed")]
     pub speed: i32,
+    #[serde(alias = "Dir")]
+    pub dir: i32,
 }
 
 impl Default for LedConfig {
     fn default() -> Self {
         Self {
             mode: "wave".into(), color: 0, rainbow: true, use_custom: false,
-            r: 255, g: 255, b: 255, bright: 1, speed: 1,
+            r: 255, g: 255, b: 255, bright: 1, speed: 1, dir: 0,
         }
     }
 }
@@ -306,4 +308,3 @@ mod tests {
         assert!(s.start_to_tray);
     }
 }
-

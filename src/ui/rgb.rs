@@ -129,14 +129,23 @@ fn mode_panel(c: &mut Canvas, st: &mut MainState, _snap: &crate::core::telemetry
         "预设色与右侧取色盘实时同步；自定义取色请点右侧 HSV 圆盘", 9.5, p.muted, false, Align2::LEFT_CENTER,
         "彩虹不是颜色值，走固件自己的调色板；自定义色从右侧 HSV 取色盘点/拖获得，立即写入 HID 帧。");
 
-    c.text("rgb.dir.label", LX + 14.0, 246, 50, 28, "方向", 12.0, p.text, false, Align2::LEFT_CENTER);
-    for (i, (id, label)) in ["rgb.dir.0", "rgb.dir.1", "rgb.dir.2", "rgb.dir.3"]
-        .iter().zip(["右", "左", "上", "下"].iter()).enumerate() {
-        if c.chip(id, LX + 70.0 + i as f32 * 70.0, 245, 62, 30, label, st.led_dir == i as i32, None, None) {
-            st.led_dir = i as i32;
+    if st.led_mode == 2 {
+        c.text("rgb.dir.label", LX + 14.0, 246, 50, 28, "方向", 12.0, p.text, false, Align2::LEFT_CENTER);
+        for (i, (id, label)) in ["rgb.dir.0", "rgb.dir.1", "rgb.dir.2", "rgb.dir.3"]
+            .iter().zip(["右", "左", "上", "下"].iter()).enumerate() {
+            if c.chip(id, LX + 70.0 + i as f32 * 70.0, 245, 62, 30, label, st.led_dir == i as i32, None, None) {
+                st.led_dir = i as i32;
+                st.led_preset = -1;
+                st.log(format!("键盘灯方向：{}（波动）", label));
+                enqueue(None, WriteKind::Led, st.led_mode, st.led_reports(st.led_rgb), "led-direction");
+            }
         }
+        c.text("rgb.dir.hint", LX + 360.0, 246, 70, 28, "色带滚过方向", 10.0, p.muted, false, Align2::LEFT_CENTER);
+    } else {
+        c.text_tip("rgb.dir.onlywave", LX + 14.0, 246, LW - 28.0, 28,
+            "方向仅对「波动」模式生效", 10.5, p.muted, false, Align2::LEFT_CENTER,
+            "选择“波动”模式后会出现 右/左/上/下 方向按钮；方向会立即写入 HID 帧并保存。");
     }
-    c.text("rgb.dir.hint", LX + 360.0, 246, 70, 28, "色带滚过方向", 10.0, p.muted, false, Align2::LEFT_CENTER);
 }
 
 fn bright_speed_panel(c: &mut Canvas, st: &mut MainState) {
@@ -271,7 +280,7 @@ fn hardware_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::teleme
     c.text("rgb.hw.title", RX + 14.0, 510, 120, 24, "硬件摘要", 12.5, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("rgb.hw.copy", RX + RW - 118.0, 509, 104, 28, "一键复制配置") {
         let raw = format!(
-        "ClevoHelper v2.2.2 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
+        "ClevoHelper v2.2.3 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
             snap.cpu_temp.map(|v| v.round()), snap.gpu_temp.map(|v| v.round()),
             snap.battery_percent.map(|v| v.round()), st.power_mode, st.fan_mode,
             st.charge_start, st.charge_stop, if st.dark { "dark" } else { "light" },

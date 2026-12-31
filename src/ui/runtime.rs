@@ -95,6 +95,7 @@ impl RuntimeApp {
                     r: m.rgb[0], g: m.rgb[1], b: m.rgb[2],
                     bright: ((m.bright / 4).clamp(0, 2)),
                     speed: ((m.speed / 4).clamp(0, 2)),
+                    dir: 0,
                 };
                 self.main_state.lock().unwrap().apply_led_config(&cfg);
                 self.settings.led = Some(cfg);
@@ -326,6 +327,7 @@ impl eframe::App for RuntimeApp {
                 | ((st.led_swatch as i64 + 4) as u64) << 8
                 | ((st.led_rgb[0] as u64) << 16) | ((st.led_rgb[1] as u64) << 24) | ((st.led_rgb[2] as u64) << 32)
                 | ((st.led_bright as u64) << 40) | ((st.led_speed as u64) << 44);
+            let led_sig = led_sig | ((st.led_dir as u64) << 48);
             let led_changed = led_sig != self.led_sig;
             if led_changed { self.led_sig = led_sig; }
             let cur_pos = *self.mini_pos.lock().unwrap();

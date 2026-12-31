@@ -14,7 +14,8 @@
 | **v2.1** | **Rust v2.1** | Rust + `eframe/egui` | 190+ 轮迭代与持续缺陷收敛版（备份 `ClevoHelper-v2.1-backup.exe`） |
 | **v2.2** | **Rust v2.2** | Rust + `eframe/egui` | 内存暴涨/图标/小窗/UI 视觉精修与多 DPI 极值审计版 |
 | **v2.2.1** | **Rust v2.2.1** | Rust + `eframe/egui` | 修复主面板收进托盘后托盘菜单无人响应；消除隐藏时根视口空转占满单核 |
-| **v2.2.2** | **Rust v2.2.2** | Rust + `eframe/egui` | 当前交付版：修复灯效注入（HIDP_STATUS_SUCCESS）、亮度滑杆回弹、电池健康重试；恢复电池报告生成/打开 |
+| **v2.2.2** | **Rust v2.2.2** | Rust + `eframe/egui` | 修复灯效注入（HIDP_STATUS_SUCCESS）、亮度滑杆回弹、电池健康重试；恢复电池报告生成/打开 |
+| **v2.2.3** | **Rust v2.2.3** | Rust + `eframe/egui` | 当前交付版：修复灯效方向按钮下发与持久化，方向仅在波动模式显示；修正自定义纯色被误判彩虹 |
 
 ## 阅读历史文档的规则
 
@@ -22,13 +23,13 @@
   其中的「v6.1」= 公开 **v1.5**；协议与硬件事实在 v2.0 中继续有效。
 - `docs/RUST-V7-REVIEW.md`、`docs/RUST-V7.1-REVIEW-AND-CHANGELOG.md`：
   其中的「v7.0 / v7.1」= 公开 **v2.0**；这是 Rust 重写期的内部里程碑代号。
-- 源码 `Cargo.toml` / UI 徽标 / README / 发布清单统一使用**公开版本号**（当前 `2.2.2` / `v2.2.2`）。
+- 源码 `Cargo.toml` / UI 徽标 / README / 发布清单统一使用**公开版本号**（当前 `2.2.3` / `v2.2.3`）。
 
 ## 回滚文件命名
 
-- `dist\ClevoHelper.exe` → 公开 v2.2.2
+- `dist\ClevoHelper.exe` → 公开 v2.2.3
 - `dist\ClevoHelper-v1.5-backup.exe` → 公开 v1.5（原 `ClevoHelper-v6.1-backup.exe`）
 
 ## 迭代轮次说明
-- 源码与 `target\release\clevohelper.exe` 已累计 190+ 轮自主迭代（第 151–160 轮见 `docs/ITERATIONS-151-160.md`，第 161–170 轮见 `docs/ITERATIONS-161-170.md`，第 171–180 轮见 `docs/ITERATIONS-171-180.md`，第 181–190 轮见 `docs/ITERATIONS-181-190.md`），当前公开版本 **v2.2.2**。
-- 已安装运行的 `dist\ClevoHelper.exe` 与 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 已更新为 **v2.2.2**；v2.2.1、v2.2、v2.1 与 v2.0 备份分别在 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper-v2.2.1-backup-20261231-183000.exe`、`ClevoHelper-v2.2-trayfix-backup-20261231-170431.exe`、`ClevoHelper-v2.1-backup.exe` 与 `ClevoHelper-v2.0-backup.exe`；v1.5 回滚文件保留在 `dist\ClevoHelper-v1.5-backup.exe`。
+- 源码与 `target\release\clevohelper.exe` 已累计 190+ 轮自主迭代（第 151–160 轮见 `docs/ITERATIONS-151-160.md`，第 161–170 轮见 `docs/ITERATIONS-161-170.md`，第 171–180 轮见 `docs/ITERATIONS-171-180.md`，第 181–190 轮见 `docs/ITERATIONS-181-190.md`），当前公开版本 **v2.2.3**。
+- 已安装运行的 `dist\ClevoHelper.exe` 与 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 已更新为 **v2.2.3**；v2.2.2、v2.2.1、v2.2、v2.1 与 v2.0 备份分别在 `%LOCALAPPDATA%\ClevoHelper\ClevoHelper-v2.2.2-backup-20261231-184000.exe`、`ClevoHelper-v2.2.1-backup-20261231-183000.exe`、`ClevoHelper-v2.2-trayfix-backup-20261231-170431.exe`、`ClevoHelper-v2.1-backup.exe` 与 `ClevoHelper-v2.0-backup.exe`；v1.5 回滚文件保留在 `dist\ClevoHelper-v1.5-backup.exe`。
