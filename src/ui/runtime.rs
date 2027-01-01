@@ -356,7 +356,8 @@ impl eframe::App for RuntimeApp {
                         ]);
                     }
                     self.settings.auto_switch = st.auto_switch;
-                    self.settings.start_to_tray = st.sys_toggles[1];
+            self.settings.start_to_tray = st.sys_toggles[1];
+            self.settings.auto_start_show_window = st.sys_toggles[4];
                     self.settings.idle_auto = st.sys_toggles[3] as i32;
                     self.settings.mini_drawer = st.sys_toggles[5] as i32;
                     self.settings.mini_window = if *self.mini_open.lock().unwrap() { 1 } else { 0 };

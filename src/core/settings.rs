@@ -62,6 +62,8 @@ impl Default for LedConfig {
 pub struct Settings {
     #[serde(alias = "StartToTray")]
     pub start_to_tray: bool,
+    #[serde(alias = "AutoStartShowWindow")]
+    pub auto_start_show_window: bool,
     #[serde(alias = "MiniWindow")]
     pub mini_window: i32,
     #[serde(alias = "MiniLayout")]
@@ -105,7 +107,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            start_to_tray: true, mini_window: 0, mini_layout: "row".into(),
+            start_to_tray: true, auto_start_show_window: false, mini_window: 0, mini_layout: "row".into(),
             mini_opacity: 100, mini_topmost: 1, mini_fullscreen_only: 0,
             mini_pos_x: None, mini_pos_y: None,
             theme: "dark".into(), scene_auto: false, idle_auto: 0, mini_drawer: 1,
@@ -306,5 +308,17 @@ mod tests {
         assert_eq!(s.watchers.as_array().map(|a| a.len()), Some(1));
         assert!(!s.auto_switch);
         assert!(s.start_to_tray);
+        assert!(!s.auto_start_show_window);
+    }
+
+    #[test]
+    fn autostart_show_window_roundtrips() {
+        let p = tmp_path("autostart_show");
+        let mut s = Settings::default();
+        s.auto_start_show_window = true;
+        s.save(&p).unwrap();
+        let loaded = Settings::load(&p);
+        assert!(loaded.auto_start_show_window);
+        let _ = std::fs::remove_file(&p);
     }
 }

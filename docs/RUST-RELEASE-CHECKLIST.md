@@ -1,4 +1,4 @@
-# ClevoHelper v2.2.4（Rust）发布与验收清单
+# ClevoHelper v2.2.5（Rust）发布与验收清单
 
 > 目标机型：`COLORFUL X17 Pro Max`（Clevo X370SN）；单文件原生 EXE；无 WebView2 / Electron / Tauri；无 OSD；无第三方黑名单内核驱动。
 > 工具链：`stable-x86_64-pc-windows-gnu` + `C:\msys64\mingw64\bin`（本机无 MSVC `link.exe`）。
@@ -6,7 +6,7 @@
 ## 1. 发布产物
 | 文件 | 大小 | SHA-256 | 用途 |
 |---|---|---|---|
-| `dist\ClevoHelper.exe` | 6,449,152 B | `095B4FA257678481606CD345AF0E7AED7FA6E7FDE9CC9D660F5F8C41A0148138` | **v2.2.4 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`；5–15 MB 目标内） |
+| `dist\ClevoHelper.exe` | 6,450,688 B | `32B6904781CFFCC533ED56FDA01CDE816DC4946B6EA29946DCC7BA7B4D2A4CAB` | **v2.2.5 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`；5–15 MB 目标内） |
 | `dist\ClevoHelper-v1.5-backup.exe` | 9,969,664 B | `53AD6D6310A2CA8661BE2151C6CADA11095EDB6FCDDE18A23FB089B3E2EA7ADF` | **应急回滚**：PowerShell v1.5（内部代号 v6.1） |
 | `dist\SHA256SUMS.txt` | — | — | 上述两文件校验和 |
 
@@ -36,6 +36,6 @@ powershell -File "$root\tools\publish-rust.ps1"         # 发布 + SHA-256 + 回
 将 `dist\ClevoHelper-v1.5-backup.exe` 复制为 `dist\ClevoHelper.exe` 即回到公开 v1.5（PowerShell v6.1）（SHA-256 见上表）。
 
 ## 5. 百轮修正专项状态
-- 源码与 `target\release\clevohelper.exe` 为 **v2.2.4**（190+ 轮迭代 + 缺陷收敛 + UI 精修 + 托盘/灯效/亮度/电池/方向/取色修复），`cargo test` 99 项全绿（5 项真机忽略测试单独执行全过）、`cargo check --all-targets` 零警告、`--mock-stress` 12 例 + `--mock-stress-main` 36 例极值审计全绿。
-- 已安装运行的 `dist\ClevoHelper.exe` / `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 已更新为 **v2.2.4**（SHA-256 `095B4FA2…148138`）。
+- 源码与 `target\release\clevohelper.exe` 为 **v2.2.5**（190+ 轮迭代 + 缺陷收敛 + UI 精修 + 托盘/灯效/亮度/电池/方向/取色修复 + 自启窗口开关），`cargo test` 101 项全绿（6 项真机忽略测试单独执行全过）、`cargo check --all-targets` 零警告、`--mock-stress` 12 例 + `--mock-stress-main` 36 例极值审计全绿。
+- 已安装运行的 `dist\ClevoHelper.exe` / `%LOCALAPPDATA%\ClevoHelper\ClevoHelper.exe` 已更新为 **v2.2.5**（SHA-256 `32B69047…4D2A4CAB`）。
 - 发布前请重新计算 `dist\ClevoHelper.exe` 的 SHA-256 并更新第 1 节表格与 `dist\SHA256SUMS.txt`。

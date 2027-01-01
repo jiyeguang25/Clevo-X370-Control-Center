@@ -114,9 +114,9 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         9.8, p.muted, false, Align2::LEFT_CENTER,
         &crate::core::os::battery_report_path().to_string_lossy());
 
-    // 右上：精简开关（8 个）+ 外观（深色/浅色二选一，不是开关）
+    // 右上：精简开关（9 个）+ 外观（深色/浅色二选一，不是开关）
     c.panel(RX, 110.0, RW, 116.0, None);
-    let left = [("开机自启", 0), ("收进托盘", 1), ("监控小窗", 2), ("空闲省电", 3)];
+    let left = [("开机自启", 0), ("自启显示主窗", 4), ("关闭时收进托盘", 1), ("监控小窗", 2), ("空闲省电", 3)];
     let right = [("托盘速览", 5), ("全局热键", 6), ("一键强冷", 7), ("自动规则", 8)];
     for (i, (label, idx)) in left.iter().enumerate() {
         let y = 115.0 + i as f32 * 22.0;
@@ -128,17 +128,6 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
             on_toggle(*idx, st);
         }
     }
-    let theme_y = 115.0 + 4.0 * 22.0;
-    c.text_tip("sys.appearance.label", RX + 14.0, theme_y, 96, 20, "外观", 11.0, p.text, false,
-        Align2::LEFT_CENTER, "界面配色：点击右侧“深色”或“浅色”切换，立即生效并保存");
-    for (i, (id, label, want_dark)) in [("sys.theme.dark", "深色", true), ("sys.theme.light", "浅色", false)].iter().enumerate() {
-        let active = st.dark == *want_dark;
-        let x = RX + 146.0 + i as f32 * 52.0;
-        if c.chip(id, x, theme_y + 1.0, 48.0, 20.0, label, active, None, None) && !active {
-            st.dark = *want_dark;
-            st.log(format!("外观：{}模式", label));
-        }
-    }
     for (i, (label, idx)) in right.iter().enumerate() {
         let y = 115.0 + i as f32 * 22.0;
         c.text_tip(&format!("sys.tog.{}.label", idx), RX + 270.0, y, 96, 20, label, 11.0, p.text, false,
@@ -147,6 +136,17 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
             st.sys_toggles[*idx] = !st.sys_toggles[*idx];
             st.log(format!("{}：{}", label, if st.sys_toggles[*idx] { "开" } else { "关" }));
             on_toggle(*idx, st);
+        }
+    }
+    let theme_y = 115.0 + 4.0 * 22.0;
+    c.text_tip("sys.appearance.label", RX + 270.0, theme_y, 56, 20, "外观", 11.0, p.text, false,
+        Align2::LEFT_CENTER, "界面配色：点击右侧“深色”或“浅色”切换，立即生效并保存");
+    for (i, (id, label, want_dark)) in [("sys.theme.dark", "深色", true), ("sys.theme.light", "浅色", false)].iter().enumerate() {
+        let active = st.dark == *want_dark;
+        let x = RX + 334.0 + i as f32 * 54.0;
+        if c.chip(id, x, theme_y + 1.0, 48.0, 20.0, label, active, None, None) && !active {
+            st.dark = *want_dark;
+            st.log(format!("外观：{}模式", label));
         }
     }
 
@@ -171,7 +171,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
                 },
                 1 => { enqueue(None, WriteKind::ExportConfig, 0, vec![], "export-config"); st.log("配置导出已提交"); },
                 2 => { enqueue(None, WriteKind::ImportConfig, 0, vec![], "import-config"); st.log("配置导入已提交"); },
-            _ => st.log("已是最新版本 ClevoHelper v2.2.4 · Rust"),
+            _ => st.log("已是最新版本 ClevoHelper v2.2.5 · Rust"),
             }
         }
     }
@@ -208,7 +208,7 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
         .corner_radius(24.0)
         .paint_at(c.ui, av);
     c.text("sys.about.title", RX + 76.0, 338, 100, 22, "极夜光", 14.5, p.text, false, Align2::LEFT_CENTER);
-    c.text("sys.about.ver", RX + 76.0, 362, 180, 16, "ClevoHelper v2.2.4", 11.0, p.accent, false, Align2::LEFT_CENTER);
+    c.text("sys.about.ver", RX + 76.0, 362, 180, 16, "ClevoHelper v2.2.5", 11.0, p.accent, false, Align2::LEFT_CENTER);
     c.text("sys.about.mail", RX + 76.0, 380, 240, 16, "yeguang225@outlook.com", 10.5, p.muted, false, Align2::LEFT_CENTER);
     c.line(egui::Pos2::new(RX + 14.0, 410.0), egui::Pos2::new(RX + RW - 14.0, 410.0), p.border, 0.8);
     c.text("sys.about.line1", RX + 14.0, 422, RW - 28.0, 20,
@@ -226,9 +226,21 @@ pub fn paint(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot) {
 
 fn on_toggle(idx: usize, st: &mut MainState) {
     match idx {
-        0 => match crate::core::os::set_autostart(st.sys_toggles[0]) {
-            Ok(()) => st.log(if st.sys_toggles[0] { "开机自启已启用（Startup 快捷方式）" } else { "开机自启已关闭" }),
+        0 => match crate::core::os::set_autostart(st.sys_toggles[0], st.sys_toggles[4]) {
+            Ok(()) => st.log(if st.sys_toggles[0] {
+                if st.sys_toggles[4] { "开机自启已启用（显示主窗）" } else { "开机自启已启用（从托盘启动）" }
+            } else { "开机自启已关闭" }),
             Err(e) => { st.sys_toggles[0] = !st.sys_toggles[0]; st.log(format!("开机自启设置失败：{}", e)); }
+        },
+        4 => {
+            if st.sys_toggles[0] {
+                match crate::core::os::set_autostart(true, st.sys_toggles[4]) {
+                    Ok(()) => st.log(if st.sys_toggles[4] { "开机自启：登录后将显示主窗口" } else { "开机自启：登录后默认从托盘启动" }),
+                    Err(e) => { st.sys_toggles[4] = !st.sys_toggles[4]; st.log(format!("更新开机自启快捷方式失败：{}", e)); }
+                }
+            } else {
+                st.log(if st.sys_toggles[4] { "已保存：以后启用开机自启时显示主窗口" } else { "已保存：以后启用开机自启时从托盘启动" });
+            }
         },
         2 => st.mini_open_request = Some(st.sys_toggles[2]),
         7 => enqueue(None, WriteKind::Boost, st.sys_toggles[7] as i32, vec![], "boost-toggle"),
@@ -271,11 +283,12 @@ fn format_remaining(minutes: Option<u32>, on_ac: bool) -> String {
 
 fn toggle_tip(idx: usize, on: bool) -> String {
     let desc = match idx {
-        0 => "开机自启：随 Windows 登录自动启动（写入启动项）",
-        1 => "收进托盘：关闭主面板后保留托盘图标，不退出程序",
+        0 => "开机自启：随 Windows 登录自动启动（写入启动项）；启动后是否显示主窗由下一项决定",
+        1 => "关闭时收进托盘：开启后点击主面板关闭按钮只隐藏到托盘，不退出程序；关闭则点击关闭按钮直接退出",
+        4 => "自启显示主窗：开启后开机自启时直接显示主面板；关闭（默认）则从托盘启动，不弹窗",
         2 => "监控小窗：显示/隐藏可拖动的独立性能小窗，状态会保存",
         3 => "空闲省电：无操作后自动降低遥测采样频率",
-        5 => "托盘速览：托盘图标显示实时 CPU/GPU 温度提示",
+        5 => "托盘速览：开启后鼠标悬停在托盘图标上时，提示文字显示实时 CPU/GPU 温度与电量",
         6 => "全局热键：Ctrl+Alt+1 省电 / 2 安静 / 3 均衡 / 4 性能 / 5 风扇最大或自动（无 OSD，写操作需守卫通过）",
         7 => "一键强冷：强制全速散热 15 秒，超时自动还原 EC Auto",
         8 => "自动规则：按温度触发预设动作（默认 CPU>92°C 强冷 15s，30s 冷却，动作经串行写队列）",
@@ -312,5 +325,3 @@ mod tests {
         assert_eq!(format_remaining(None, false), "续航估算 --");
     }
 }
-
-

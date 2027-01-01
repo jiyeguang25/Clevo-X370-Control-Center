@@ -123,7 +123,11 @@ pub fn autostart_enabled() -> bool {
 }
 
 /// 启用/关闭开机自启：与 v1.5 一致使用 Startup 目录 .lnk（不使用会被 Defender 隔离的 .vbs）
-pub fn set_autostart(enabled: bool) -> Result<(), String> {
+pub fn autostart_arguments(show_window: bool) -> &'static str {
+    if show_window { "" } else { "--tray" }
+}
+
+pub fn set_autostart(enabled: bool, show_window: bool) -> Result<(), String> {
     let ps_quote = |s: String| s.replace('\'', "''");
     let cmd = if enabled {
         let exe = std::env::var_os("LOCALAPPDATA")
@@ -132,9 +136,11 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
             .or_else(|| std::env::current_exe().ok())
             .ok_or_else(|| "无法确定开机自启目标 exe".to_string())?;
         let dir = exe.parent().unwrap_or(std::path::Path::new("."));
+        let args = autostart_arguments(show_window);
         format!(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'ClevoHelper.lnk')); $s.TargetPath='{}'; $s.Arguments='--tray'; $s.WorkingDirectory='{}'; $s.Save();",
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'ClevoHelper.lnk')); $s.TargetPath='{}'; $s.Arguments='{}'; $s.WorkingDirectory='{}'; $s.Save();",
             ps_quote(exe.to_string_lossy().into_owned()),
+            args,
             ps_quote(dir.to_string_lossy().into_owned()),
         )
     } else {
@@ -625,6 +631,29 @@ mod tests {
         let p = super::battery_report_path();
         assert_eq!(p.file_name().and_then(|s| s.to_str()), Some("battery-report.html"));
         assert!(p.to_string_lossy().replace('\\', "/").contains("ClevoHelper/artifacts/battery-report.html"));
+    }
+
+    #[test]
+    fn autostart_defaults_to_tray_and_can_show_window() {
+        assert_eq!(super::autostart_arguments(false), "--tray");
+        assert_eq!(super::autostart_arguments(true), "");
+    }
+
+    #[test]
+    #[ignore = "会改写真实 Startup 快捷方式并最终恢复为 --tray"]
+    fn real_autostart_shortcut_switches_arguments() {
+        if !super::autostart_enabled() { return; }
+        let read_args = || -> String {
+            let out = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-Command",
+                    "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'ClevoHelper.lnk')); [Console]::Out.Write($s.Arguments)"])
+                .output().expect("read shortcut");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        super::set_autostart(true, true).expect("write show-window shortcut");
+        assert_eq!(read_args(), "", "显示主窗模式应不带 --tray");
+        super::set_autostart(true, false).expect("write tray shortcut");
+        assert_eq!(read_args(), "--tray", "托盘模式应带 --tray");
     }
 
     #[test]
