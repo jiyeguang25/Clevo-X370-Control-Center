@@ -84,6 +84,12 @@ impl<'a> Canvas<'a> {
 
     pub fn chip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str,
                 active: bool, fill: Option<Color32>, text_color: Option<Color32>) -> bool {
+        self.chip_tip(name, x, y, w, h, label, active, fill, text_color, label)
+    }
+
+    /// 与 `chip` 相同，但悬停提示使用自定义文本。
+    pub fn chip_tip(&mut self, name: &str, x: impl Num, y: impl Num, w: impl Num, h: impl Num, label: &str,
+                    active: bool, fill: Option<Color32>, text_color: Option<Color32>, tip: &str) -> bool {
         let (r, w) = (self.r(x, y, w, h), w.n());
         let bg = fill.unwrap_or_else(|| if active { self.pal.accent } else { self.pal.card_alt });
         let border = if active { bg } else { self.pal.border };
@@ -95,7 +101,7 @@ impl<'a> Canvas<'a> {
         self.ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc);
         self.audit.push(name, r);
         let resp = self.ui.interact(r, self.ui.id().with(name), Sense::click());
-        resp.clone().on_hover_text(label);
+        resp.clone().on_hover_text(tip);
         resp.clicked()
     }
 

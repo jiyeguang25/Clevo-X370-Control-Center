@@ -63,7 +63,7 @@ impl Default for MainState {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
             status_text: "已就绪".into(),
-    status_log: vec!["ClevoHelper v2.2.7 已就绪 · X370SN 守卫通过".into()],
+    status_log: vec!["ClevoHelper v2.2.8 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
             power_plan: 2, gpu_mode: 1, gpu_staged: None,

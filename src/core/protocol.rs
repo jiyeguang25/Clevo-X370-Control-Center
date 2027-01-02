@@ -75,6 +75,20 @@ pub fn build_curve_frame(t2: i32, d2: i32, t3: i32, d3: i32) -> Vec<u8> {
     f
 }
 
+/// block 13（EEVT 运行时表）的 CPU 风扇组是否与 block 14 帧一致。
+/// 帧只携带 T2/D2、T3/D3（偏移 2..6）；T1/D1（40°C/28%）由 EC 固定，不在帧里，
+/// 因此必须与 EC 固定值比较，不能拿 frame[0]（恒为 0）当 T1。
+pub fn curve_readback_matches(b13: &[u8], frame: &[u8]) -> bool {
+    b13.len() >= 22
+        && frame.len() >= 6
+        && b13[16] == 40
+        && b13[17] == duty_pct_to_raw(28)
+        && b13[18] == frame[2]
+        && b13[19] == frame[3]
+        && b13[20] == frame[4]
+        && b13[21] == frame[5]
+}
+
 /// WMI 121 模式写入 + AppSettings 镜像 + 读回校验（v6.1 的 Write-WmiMode）。
 pub fn write_wmi_mode(dchu: &Dchu, sub: u8, value: i32, page: i32, offset: i32) -> Result<bool, String> {
     let payload = [value as u8, 0, 0, sub];
@@ -273,6 +287,23 @@ mod tests {
         assert_eq!(fan_raw_to_rpm(0), 0);
         assert!(fan_raw_to_rpm(100) > fan_raw_to_rpm(200));
         assert_eq!(fan_raw_to_rpm(1), 30000);
+    }
+
+    #[test]
+    fn curve_readback_uses_ec_fixed_t1_not_frame_zero() {
+        let f = build_curve_frame(55, 30, 85, 45);
+        assert_eq!(f[0], 0, "帧不携带 T1/D1");
+        let mut b13 = vec![0u8; 256];
+        b13[16..24].copy_from_slice(&[40, 71, 55, 77, 85, 115, 100, 255]);
+        assert!(curve_readback_matches(&b13, &f));
+        let mut wrong_t2 = b13.clone();
+        wrong_t2[18] = 60;
+        assert!(!curve_readback_matches(&wrong_t2, &f));
+        let mut wrong_d3 = b13.clone();
+        wrong_d3[21] = 100;
+        assert!(!curve_readback_matches(&wrong_d3, &f));
+        assert!(!curve_readback_matches(&b13[..21], &f));
+        assert!(!curve_readback_matches(&b13, &f[..5]));
     }
 
     #[test]

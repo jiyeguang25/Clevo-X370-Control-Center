@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::dchu::Dchu;
 use super::hid_led::HidLed;
 use super::os;
-use super::protocol::{self, duty_pct_to_raw, SUB_FAN_MODE, SUB_LOAD_FAN_DEFAULTS, SUB_POWER_MODE};
+use super::protocol::{self, SUB_FAN_MODE, SUB_LOAD_FAN_DEFAULTS, SUB_POWER_MODE};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteKind {
@@ -321,6 +321,39 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2500));
         println!("restore last={:?} final={:?}", worker.last_write.lock().unwrap().clone().map(|r| (r.ok, r.message)), dchu.read_app_settings(1, 1, 1));
     }
+
+    #[test]
+    #[ignore = "真机诊断：按 UI 顺序写入静音曲线并打印每一步返回码/读回，结束恢复 Auto"]
+    fn real_fan_curve_diagnostic() {
+        use super::Worker;
+        use crate::core::dchu::Dchu;
+        use std::sync::Arc;
+        use std::time::Duration;
+        let local = std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA");
+        let dll = std::path::PathBuf::from(local).join("ClevoHelper").join("lib").join("InsydeDCHU.dll");
+        let guard = crate::core::guard::ModelGuard::new(&[]);
+        let dchu = Arc::new(Dchu::load(&dll, guard).expect("load dchu"));
+        let orig_mode = dchu.read_app_settings(4, 5, 1).first().copied().unwrap_or(0) as i32;
+        let b13 = dchu.get_buffer(13, 256);
+        println!("orig fan_mode(page4[5])={orig_mode} block13[16..24]={:?}", &b13[16..24]);
+        println!("raw set_data(121, [6,0,0,1]) rc={:?}", dchu.set_data(121, &[6, 0, 0, 1]));
+        println!("raw write_app(4,5,[6]) rc={:?} readback={:?}", dchu.write_app_settings(4, 5, &[6]), dchu.read_app_settings(4, 5, 1));
+        let w6 = crate::core::protocol::write_wmi_mode(&dchu, 1, 6, 4, 5);
+        println!("write_wmi_mode(sub=1,value=6,page=4,off=5)={w6:?} readback={:?}", dchu.read_app_settings(4, 5, 1));
+        let _ = crate::core::protocol::write_wmi_mode(&dchu, 1, orig_mode, 4, 5);
+        let worker = Worker::start(dchu.clone());
+        let frame = crate::core::protocol::build_curve_frame(55, 30, 85, 45);
+        println!("frame[0..8]={:?} slopes={:?}", &frame[..8], &frame[0x0E..0x14]);
+        worker.enqueue(WriteCommand { kind: WriteKind::Curve, mode: 0, frame, label: "diag-silent".into() }).unwrap();
+        std::thread::sleep(Duration::from_millis(3000));
+        let lw = worker.last_write.lock().unwrap().clone().map(|r| (r.ok, r.message));
+        let b13b = dchu.get_buffer(13, 256);
+        println!("curve last={lw:?}");
+        println!("after curve: fan_mode={:?} block13[16..24]={:?}", dchu.read_app_settings(4, 5, 1), &b13b[16..24]);
+        worker.enqueue(WriteCommand { kind: WriteKind::Fan, mode: orig_mode, frame: vec![], label: "diag-restore".into() }).unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        println!("restore last={:?} fan_mode={:?}", worker.last_write.lock().unwrap().clone().map(|r| (r.ok, r.message)), dchu.read_app_settings(4, 5, 1));
+    }
 }
 
 fn execute(
@@ -375,15 +408,17 @@ fn execute(
                 let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 0, 4, 5);
                 return mk(false, "切换自定义风扇模式失败，已尝试交回 EC Auto（如未恢复请手动切回自动）".into());
             }
-            std::thread::sleep(Duration::from_millis(450));
-            let b13 = dchu.get_buffer(13, 256);
-            let ok = b13.len() >= 21
-                && b13[16] == cmd.frame[0]  // T1 40
-                && b13[18] == cmd.frame[2]  // T2
-                && b13[20] == cmd.frame[4]  // T3
-                && b13[17] == duty_pct_to_raw(28)
-                && b13[19] == cmd.frame[3]
-                && b13[21] == cmd.frame[5];
+            // 等 EC 锁存运行时表：首次 450ms（v6.1 实测锁存时间），随后最多再重试 7 次 × 100ms。
+            // T1/D1 由 EC 固定为 40°C/28%，帧里不携带，不能拿 frame[0] 比较。
+            let mut ok = false;
+            for attempt in 0..8 {
+                std::thread::sleep(Duration::from_millis(if attempt == 0 { 450 } else { 100 }));
+                let b13 = dchu.get_buffer(13, 256);
+                if protocol::curve_readback_matches(&b13, &cmd.frame) {
+                    ok = true;
+                    break;
+                }
+            }
             if !ok {
                 let _ = protocol::write_wmi_mode(dchu, SUB_FAN_MODE, 0, 4, 5);
                 return mk(false, "曲线写回读回不一致，已尝试交回 EC Auto（如未恢复请手动切回自动）".into());

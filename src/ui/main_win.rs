@@ -35,7 +35,7 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
     let tex = crate::ui::assets::app_icon_texture(c.ui.ctx());
     egui::Image::new((tex.id(), egui::vec2(16.0, 16.0))).paint_at(c.ui, c.r(24.0, 18.0, 16.0, 16.0));
     c.text("main.title", 48.0, 12, 108, 28, "ClevoHelper", 17.0, p.text, false, Align2::LEFT_CENTER);
-    let _ = c.chip("main.version", 158.0, 17, 46, 18, "v2.2.7", false, Some(p.accent_soft), Some(p.accent));
+    let _ = c.chip("main.version", 158.0, 17, 46, 18, "v2.2.8", false, Some(p.accent_soft), Some(p.accent));
     c.text_tip("main.model", 208.0, 12, 140, 28, "X17 Pro Max", 12.0, p.muted, false,
         Align2::LEFT_CENTER, "COLORFUL X17 Pro Max · Clevo X370SN · BIOS 1.07.10TCOLO");
     let ec_bad = snap.err.is_some();
@@ -125,13 +125,11 @@ pub fn paint_main(c: &mut Canvas, st: &mut MainState, snap: &TelemetrySnapshot, 
             &format!("{} 项失败", err_count), 10.0, p.bad, false, Align2::LEFT_CENTER,
             "最近 12 条操作日志中的写入失败次数；点右侧「展开」查看带时间戳的详情");
     }
-    let expand_r = c.r(crate::ui::dash::LEFT_X + 900.0, 605, 42, 20);
-    if c.chip("main.status.expand", crate::ui::dash::LEFT_X + 900.0, 605, 42, 20,
-        if st.status_expanded { "收起" } else { "展开" }, false, None, None) {
+    if c.chip_tip("main.status.expand", crate::ui::dash::LEFT_X + 900.0, 605, 42, 20,
+        if st.status_expanded { "收起" } else { "展开" }, false, None, None,
+        "最近 5 条带本地时间戳的操作日志（红色=失败，绿色=成功）") {
         st.status_expanded = !st.status_expanded;
     }
-    c.ui.interact(expand_r, c.ui.id().with("main.status.expand.tip"), egui::Sense::hover())
-        .on_hover_text("最近 5 条带本地时间戳的操作日志（红色=失败，绿色=成功）");
     if st.status_expanded {
         c.panel(crate::ui::dash::LEFT_X, 470.0, 948.0, 126.0, Some(p.card));
         if c.chip("main.log.clear", crate::ui::dash::LEFT_X + 896.0, 476.0, 42.0, 20.0,
@@ -210,7 +208,7 @@ mod tests {
         assert_eq!(short_status("led-mirror 已写入 AppSettings 镜像（灯无软件读回）"), "灯效已下发");
         assert_eq!(short_status("外观：浅色模式"), "外观已切换");
         assert_eq!(short_status("曲线写回读回不一致，已尝试交回 EC Auto"), "写入失败");
-        assert_eq!(short_status("ClevoHelper v2.2.7 已就绪 · X370SN 守卫通过"), "已就绪");
+        assert_eq!(short_status("ClevoHelper v2.2.8 已就绪 · X370SN 守卫通过"), "已就绪");
         assert!(short_status("某条很长的未知状态消息：后面的细节不应进入底栏").chars().count() <= 10);
     }
 }
