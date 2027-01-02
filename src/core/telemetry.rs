@@ -225,7 +225,8 @@ fn sample_real(dchu: &Dchu, smoother: &mut Smoother, pdh: &mut Option<PdhCounter
     s.charge_start_options = fc.start_options;
     s.charge_stop_options = fc.stop_options;
     let (gpu_mode, mask) = protocol::get_gpu_active_mode(dchu);
-    s.gpu_mode = match gpu_mode { 1 => 0, 4 => 2, _ => 1 };
+    // 归一化为 UI 语义：0=核显 1=独显 2=动态 3=混合 -1=读取失败/未知
+    s.gpu_mode = match gpu_mode { 1 => 0, 2 => 1, 3 => 3, 4 => 2, _ => -1 };
     s.gpu_supported_mask = mask;
 
     // CPU PDH（常驻 query）

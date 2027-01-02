@@ -20,7 +20,8 @@ pub struct MainState {
     pub scene: i32,
     pub auto_switch: bool,
     pub power_plan: i32,  // 0 节能 / 1 平衡 / 2 高性能
-    pub gpu_mode: i32,    // 0 核显 / 1 独显 / 2 动态
+    pub gpu_mode: i32,    // 当前生效：0 核显 / 1 独显 / 2 动态 / 3 混合 / -1 未知
+    pub gpu_staged: Option<i32>, // 本会话暂存的 pre-boot 模式（重启后生效）
     pub t2: i32, pub d2: i32, pub t3: i32, pub d3: i32,
     pub curve_preset: i32,
     pub curve_dirty: bool,
@@ -37,6 +38,7 @@ pub struct MainState {
     pub led_speed: i32,   // 0 慢 / 1 中 / 2 快
     pub test_blink_until: Option<Instant>,
     pub dev_toggles: [bool; 5],
+    pub dev_edit_at: Option<Instant>,
 
     // 电池与系统
     pub charge_mode: i32, // 0 最大电量 / 1 推荐 / 2 自定义
@@ -61,15 +63,15 @@ impl Default for MainState {
         Self {
             tab: 0, dash_seg: 0, dark: true, status_expanded: false,
             status_text: "已就绪".into(),
-    status_log: vec!["ClevoHelper v2.2.5 已就绪 · X370SN 守卫通过".into()],
+    status_log: vec!["ClevoHelper v2.2.6 已就绪 · X370SN 守卫通过".into()],
             last_write_ok: None,
             power_mode: 2, fan_mode: 2, scene: -1, auto_switch: false,
-            power_plan: 2, gpu_mode: 1,
+            power_plan: 2, gpu_mode: 1, gpu_staged: None,
             t2: 60, d2: 45, t3: 85, d3: 60, curve_preset: 3, curve_dirty: false,
             curve_last_edit_at: None, brightness: 63, bright_edit_at: None,
             led_mode: 2, led_rgb: [255, 255, 255], led_swatch: -1,
             led_dir: 0, led_bright: 1, led_speed: 1, test_blink_until: None,
-            dev_toggles: [true, true, false, false, true],
+            dev_toggles: [true, true, false, false, true], dev_edit_at: None,
             charge_mode: 1, charge_start: 70, charge_stop: 80, trip_charge: false,
             sys_toggles: [false, true, true, false, true, true, false, false, false],
             runtime_sec: 15, log_kb: 820, exit_requested: false, mini_open_request: None,
@@ -152,7 +154,8 @@ impl MainState {
             self.fan_edit_at = None;
             self.fan_mode = match snap.fan_mode { 0 => 0, 1 => 1, 6 => 2, _ => 2 };
         }
-        self.gpu_mode = match snap.gpu_mode { 0 => 0, 1 => 2, _ => 1 };
+        // snap.gpu_mode 已是归一化后的当前生效模式，不能再做二次映射。
+        self.gpu_mode = snap.gpu_mode;
         if !self.curve_dirty && snap.runtime_t.len() >= 4 && snap.runtime_raw.len() >= 4 {
             let snap5 = |v: u8| -> i32 { ((v as i32 + 2) / 5 * 5).clamp(45, 95) };
             let pct = |v: u8| -> i32 { ((v as f64 / 255.0 * 100.0).round() as i32).clamp(20, 100) };
@@ -182,11 +185,18 @@ impl MainState {
             self.trip_edit_at = None;
             self.trip_charge = snap.charger_enabled && snap.charger_stop >= 100;
         }
-        self.dev_toggles[0] = snap.touchpad_on.unwrap_or(self.dev_toggles[0]);
-        self.dev_toggles[1] = snap.win_key;
-        self.dev_toggles[2] = snap.fn_lock;
-        self.dev_toggles[3] = snap.win_fn_swap;
-        self.dev_toggles[4] = snap.numlock_on;
+        // 设备开关以系统/EC 实时读回为准；但用户刚点击后 3 秒内先保留目标态，
+        // 避免写入尚未完成时被上一帧旧快照弹回。写入失败会在 runtime 中清除此保持。
+        if self.dev_edit_at.map(|t| t.elapsed() < std::time::Duration::from_secs(3)).unwrap_or(false) {
+            // 等待设备写入与下一次快照刷新
+        } else {
+            self.dev_edit_at = None;
+            self.dev_toggles[0] = snap.touchpad_on.unwrap_or(self.dev_toggles[0]);
+            self.dev_toggles[1] = snap.win_key;
+            self.dev_toggles[2] = snap.fn_lock;
+            self.dev_toggles[3] = snap.win_fn_swap;
+            self.dev_toggles[4] = snap.numlock_on;
+        }
     }
 
     /// 记录一次曲线写结果；仅在成功且不早于最后一次编辑时解锁
@@ -455,6 +465,31 @@ mod tests {
         st.bright_edit_at = None;
         st.sync_from_snapshot(&snap);
         assert_eq!(st.brightness, 72);
+    }
+
+    #[test]
+    fn gpu_sync_keeps_active_dgpu_and_pending_stage_separate() {
+        let mut st = MainState::default();
+        let mut snap = TelemetrySnapshot::empty();
+        snap.gpu_mode = 1; // 归一化后的 dGPU 独显
+        st.gpu_staged = Some(2); // 本会话暂存动态，但当前仍是独显
+        st.sync_from_snapshot(&snap);
+        assert_eq!(st.gpu_mode, 1);
+        assert_eq!(st.gpu_staged, Some(2));
+    }
+
+    #[test]
+    fn device_toggle_edit_holds_until_write_settles() {
+        let mut st = MainState::default();
+        let mut snap = TelemetrySnapshot::empty();
+        snap.numlock_on = false;
+        st.dev_toggles[4] = true;
+        st.dev_edit_at = Some(Instant::now());
+        st.sync_from_snapshot(&snap);
+        assert!(st.dev_toggles[4]);
+        st.dev_edit_at = None;
+        st.sync_from_snapshot(&snap);
+        assert!(!st.dev_toggles[4]);
     }
 
     #[test]

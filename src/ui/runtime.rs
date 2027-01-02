@@ -142,7 +142,7 @@ impl RuntimeApp {
             }
             TrayAction::Gpu(mode) => {
                 let mut st = self.main_state.lock().unwrap();
-                st.gpu_mode = mode;
+                st.gpu_staged = Some(mode);
                 st.log("显卡模式已暂存（需重启生效，不会自动重启）");
                 let vendor = match mode { 0 => 1, 1 => 2, _ => 4 };
                 let _ = self.worker.as_ref().map(|w| w.enqueue(WriteCommand {
@@ -306,6 +306,9 @@ impl eframe::App for RuntimeApp {
                         st.fan_edit_at = None;
                         st.trip_edit_at = None; // 写入失败，立即回填真实硬件状态
                         st.bright_edit_at = None;
+                    }
+                    if !last.ok && matches!(last.kind, WriteKind::Touchpad | WriteKind::NumLock | WriteKind::Keyboard) {
+                        st.dev_edit_at = None; // 设备写入失败，立即回填实时读回状态
                     }
                     st.log(if last.ok { last.message.clone() } else { format!("写入失败：{}", last.message) });
                 }

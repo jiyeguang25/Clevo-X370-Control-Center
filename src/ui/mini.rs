@@ -166,7 +166,7 @@ fn memory_line(total_mb: u32, free_mb: u32) -> (String, f32) {
 
 /// 状态行：每个数值都带明确标签，避免“性能 · 自定义 · 80%”这种无法辨认的写法。
 fn status_line(snap: &TelemetrySnapshot) -> String {
-    format!("电源 {} · 风扇 {} · 电量 {}", power_name(snap.power_mode), fan_name(snap.fan_mode), fmt_batt(snap.battery_percent))
+    format!("EC电源 {} · EC风扇 {} · 电量 {}", power_name(snap.power_mode), fan_name(snap.fan_mode), fmt_batt(snap.battery_percent))
 }
 
 fn power_name(mode: i32) -> &'static str {
@@ -436,8 +436,8 @@ mod tests {
         snap.fan_mode = 6;
         snap.battery_percent = Some(80.0);
         let line = status_line(&snap);
-        assert!(line.contains("电源 性能"), "{line}");
-        assert!(line.contains("风扇 自定义"), "{line}");
+        assert!(line.contains("EC电源 性能"), "{line}");
+        assert!(line.contains("EC风扇 自定义"), "{line}");
         assert!(line.contains("电量 80%"), "{line}");
     }
 }

@@ -254,6 +254,7 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
     let p = c.pal;
     c.panel(RX, 300.0, RW, 196.0, None);
     c.text("rgb.dev.title", RX + 14.0, 308, 160, 20, "快捷设备开关", 12.5, p.text, false, Align2::LEFT_CENTER);
+    c.text("rgb.dev.live", RX + RW - 150.0, 308, 136, 20, "状态自动读回", 9.5, p.muted, false, Align2::RIGHT_CENTER);
     let items = [
         ("触控板", "注册表 + 原厂通知"),
         ("Win 键", "误触不会切走游戏"),
@@ -266,6 +267,7 @@ fn device_panel(c: &mut Canvas, st: &mut MainState) {
         c.text(&format!("rgb.dev.{}.label", i), RX + 14.0, y, 90, 26, label, 11.0, p.text, false, Align2::LEFT_CENTER);
         if c.toggle(&format!("rgb.dev.{}.tog", i), RX + 106.0, y + 4.0, 38, 18, st.dev_toggles[i]) {
             st.dev_toggles[i] = !st.dev_toggles[i];
+            st.dev_edit_at = Some(Instant::now());
             st.log(format!("{}：{}", label, if st.dev_toggles[i] { "开" } else { "关" }));
             match i {
                 0 => enqueue(None, WriteKind::Touchpad, st.dev_toggles[0] as i32, vec![], "touchpad"),
@@ -290,7 +292,7 @@ fn hardware_panel(c: &mut Canvas, st: &mut MainState, snap: &crate::core::teleme
     c.text("rgb.hw.title", RX + 14.0, 510, 120, 24, "硬件摘要", 12.5, p.text, false, Align2::LEFT_CENTER);
     if c.outlined_chip("rgb.hw.copy", RX + RW - 118.0, 509, 104, 28, "一键复制配置") {
         let raw = format!(
-        "ClevoHelper v2.2.5 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
+        "ClevoHelper v2.2.6 · COLORFUL X17 Pro Max (X370SN)\nCPU {:?}°C · GPU {:?}°C · 电池 {:?}%\n电源模式 {} · 风扇模式 {} · 充电窗口 {}%→{}%\n主题 {} · 小窗 {} · 自启 {}",
             snap.cpu_temp.map(|v| v.round()), snap.gpu_temp.map(|v| v.round()),
             snap.battery_percent.map(|v| v.round()), st.power_mode, st.fan_mode,
             st.charge_start, st.charge_stop, if st.dark { "dark" } else { "light" },

@@ -213,20 +213,35 @@ pub fn gpu_segment(c: &mut Canvas, st: &mut MainState, worker: Option<&Arc<Worke
     let p = c.pal;
     let x = BOT_RIGHT_X + 12.0;
     let w = BOT_RIGHT_W - 24.0;
-    c.panel(x, 366.0, w, 84.0, None);
+    c.panel(x, 366.0, w, 112.0, None);
     c.text("gpu.mode.label", x + 14.0, 376.0, 50.0, 30.0, "显卡", 12.0, p.text, false, Align2::LEFT_CENTER);
+    let selected = st.gpu_staged.unwrap_or(st.gpu_mode).clamp(0, 2);
     for (i, (id, label)) in ["gpu.mode.0", "gpu.mode.1", "gpu.mode.2"].iter().zip(["核显", "独显", "动态"].iter()).enumerate() {
-        if c.chip(id, x + 86.0 + i as f32 * 130.0, 376.0, 118.0, 30.0, label, st.gpu_mode == i as i32, None, None) {
-            st.gpu_mode = i as i32;
+        if c.chip(id, x + 86.0 + i as f32 * 130.0, 376.0, 118.0, 30.0, label, selected == i as i32, None, None) {
+            st.gpu_staged = Some(i as i32);
             let vendor = match i { 0 => 1, 1 => 2, _ => 4 };
             st.log(format!("显卡模式已暂存：{}（需重启生效，不会自动重启）", label));
             enqueue(worker, WriteKind::Gpu, vendor, vec![], label);
         }
     }
-    let cur = ["当前 iGPU 核显", "当前 dGPU 独显", "当前动态切换"][st.gpu_mode.clamp(0, 2) as usize];
-    c.text("gpu.mode.current", x, 412.0, w, 28.0, cur, 11.0, p.text, false, Align2::CENTER_CENTER);
-    c.text("gpu.mode.hint", x, 466.0, w, 28.0,
-        "显卡模式是 pre-boot 暂存值，在线读回不反映暂存结果；本面板不会自动重启。", 10.5, p.muted, false, Align2::LEFT_CENTER);
+    let cur = match st.gpu_mode {
+        0 => "当前生效：iGPU 核显（硬件读回）",
+        1 => "当前生效：dGPU 独显（硬件读回）",
+        2 => "当前生效：Dynamic 动态（硬件读回）",
+        3 => "当前生效：MSHybrid 混合（硬件读回）",
+        _ => "当前生效：未知（EC 读回失败）",
+    };
+    c.text("gpu.mode.current", x, 412.0, w, 24.0, cur, 11.0, p.text, false, Align2::CENTER_CENTER);
+    let staged_txt = match st.gpu_staged {
+        Some(s) if s == st.gpu_mode => format!("已暂存：{}（与当前生效一致）", ["核显", "独显", "动态"][s.clamp(0, 2) as usize]),
+        Some(s) => format!("已暂存：{}（重启后生效；当前仍是 {}）",
+            ["核显", "独显", "动态"][s.clamp(0, 2) as usize],
+            ["核显", "独显", "动态"][st.gpu_mode.clamp(0, 2) as usize]),
+        None => "未暂存切换（点击上方按钮才会暂存）".into(),
+    };
+    c.text("gpu.mode.staged", x, 438.0, w, 24.0, &staged_txt, 10.5, p.muted, false, Align2::CENTER_CENTER);
+    c.text("gpu.mode.hint", x, 486.0, w, 28.0,
+        "按钮只暂存 pre-boot 模式；不会自动重启，当前生效状态始终来自硬件读回。", 10.5, p.muted, false, Align2::LEFT_CENTER);
 }
 
 fn persist_fan_curve(st: &mut MainState) {
