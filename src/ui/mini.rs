@@ -55,6 +55,7 @@ impl MiniState {
 pub struct MiniUiOutcome {
     pub exit_clicked: bool,
     pub drag_requested: bool,
+    pub power_clicked: Option<i32>,
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -198,13 +199,12 @@ fn title_bar(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, r: Rect,
     audit.push("mini.title", r);
 }
 
-fn power_pills(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, snap: &TelemetrySnapshot, y: f32, x0: f32, w: f32, gap: f32, h: f32) {
+fn power_pills(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, snap: &TelemetrySnapshot, y: f32, x0: f32, w: f32, gap: f32, h: f32, out: &mut MiniUiOutcome) {
     let bw = (w - gap * 3.0) / 4.0;
     for (i, (mode, label)) in [(1, "省电"), (0, "安静"), (3, "均衡"), (2, "性能")].iter().enumerate() {
         let active = snap.power_mode == *mode;
         let fill = if active { Some(pal.accent_orange) } else { None };
         let tc = if active { Some(pal.accent_text) } else { None };
-        let _ = ui;
         // 通过独立绘制保持与 chip 一致的审计
         let r = rect(x0 + i as f32 * (bw + gap), y, bw, h);
         let f = font(FS_CAPTION, false);
@@ -213,6 +213,9 @@ fn power_pills(ui: &mut egui::Ui, audit: &mut Audit, pal: &Palette, snap: &Telem
         ui.painter().rect_stroke(r, 6.0, Stroke::new(1.0_f32, fill.unwrap_or(pal.border)), egui::StrokeKind::Inside);
         ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, tc.unwrap_or(pal.text));
         audit.push(&format!("mini.p{}", mode), r);
+        let resp = ui.interact(r, ui.id().with(format!("mini.power.{}", mode)), Sense::click());
+        resp.clone().on_hover_text(format!("切换到「{}」档（同步 Windows 电源计划）", label));
+        if resp.clicked() { out.power_clicked = Some(*mode); }
     }
 }
 
@@ -220,7 +223,7 @@ pub fn paint(
     ctx: &egui::Context, state: &mut MiniState, snap: &TelemetrySnapshot,
     pal: &Palette, audit: &mut Audit,
 ) -> MiniUiOutcome {
-    let mut outcome = MiniUiOutcome { exit_clicked: false, drag_requested: false };
+    let mut outcome = MiniUiOutcome { exit_clicked: false, drag_requested: false, power_clicked: None };
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(pal.bg))
         .show(ctx, |ui| {
@@ -264,7 +267,7 @@ fn paint_row(
     ui.painter().rect_filled(rect(212.0, 136.0, 58.0 * mem_ratio, 4.0), 2.0, pal.accent);
     c_text(ui, audit, "mini.status", rect(280.0, 130.0, 232.0, 16.0), &status_line(snap),
         9.5, pal.muted, false, Align2::RIGHT_CENTER);
-    power_pills(ui, audit, pal, snap, 150.0, 8.0, 504.0, 10.0, 18.0);
+    power_pills(ui, audit, pal, snap, 150.0, 8.0, 504.0, 10.0, 18.0, out);
 }
 
 fn paint_column(
@@ -299,7 +302,7 @@ fn paint_column(
     c_text(ui, audit, "mini.c.ram", rect(8.0, 256.0, 284.0, 16.0), &mem_text, 10.0, pal.text, true, Align2::LEFT_CENTER);
     c_text(ui, audit, "mini.c.status", rect(8.0, 274.0, 284.0, 16.0), &status_line(snap),
         10.0, pal.muted, false, Align2::LEFT_CENTER);
-    power_pills(ui, audit, pal, snap, 292.0, 8.0, 284.0, 10.0, 20.0);
+    power_pills(ui, audit, pal, snap, 292.0, 8.0, 284.0, 10.0, 20.0, out);
 }
 
 fn c_text(ui: &mut egui::Ui, audit: &mut Audit, name: &str, r: Rect, s: &str, size: f32,

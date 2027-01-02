@@ -438,10 +438,12 @@ pub fn generate_battery_report() -> Result<String, String> {
 
 /// Windows 电源计划（节能/平衡/高性能）
 pub fn set_power_plan(plan: i32) -> Result<(), String> {
+    // 用明确 GUID，避免 SCHEME_MIN/SCHEME_MAX 别名在不同系统上语义混淆：
+    // 0=节能(a1841308) 1=平衡(381b4222) 2=高性能(8c5e7fda)
     let guid = match plan {
-        0 => "SCHEME_MIN",
-        1 => "SCHEME_BALANCED",
-        _ => "SCHEME_MAX",
+        0 => "a1841308-3541-4fab-bc81-f71556f20b4a",
+        1 => "381b4222-f694-41f0-9685-ff5bb260df2e",
+        _ => "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
     };
     let out = crate::core::process::spawn_locked(|| {
         std::process::Command::new("powercfg.exe")
@@ -637,6 +639,21 @@ mod tests {
     fn autostart_defaults_to_tray_and_can_show_window() {
         assert_eq!(super::autostart_arguments(false), "--tray");
         assert_eq!(super::autostart_arguments(true), "");
+    }
+
+    #[test]
+    #[ignore = "会切换真实 Windows 电源计划并最终恢复平衡"]
+    fn real_power_plan_guids_map_correctly() {
+        let active = || -> String {
+            let out = std::process::Command::new("powercfg.exe").arg("/getactivescheme").output().expect("powercfg");
+            String::from_utf8_lossy(&out.stdout).to_lowercase()
+        };
+        super::set_power_plan(0).expect("saver");
+        assert!(active().contains("a1841308-3541-4fab-bc81-f71556f20b4a"), "节能映射错误: {}", active());
+        super::set_power_plan(2).expect("high performance");
+        assert!(active().contains("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"), "高性能映射错误: {}", active());
+        super::set_power_plan(1).expect("balanced");
+        assert!(active().contains("381b4222-f694-41f0-9685-ff5bb260df2e"), "平衡映射错误: {}", active());
     }
 
     #[test]

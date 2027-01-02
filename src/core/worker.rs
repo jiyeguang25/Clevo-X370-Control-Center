@@ -60,6 +60,7 @@ impl Worker {
             let mut saved_fan_mode: i32 = 0;
             let mut fail_streak = 0u32;
             let mut led_hid_error: Option<String> = None;
+            let mut power_error: Option<String> = None;
             let start_state = StartState {
                 power_mode: dchu_c.read_app_settings(1, 1, 1).first().copied().unwrap_or(2) as i32,
                 fan_mode: dchu_c.read_app_settings(4, 5, 1).first().copied().unwrap_or(0) as i32,
@@ -99,6 +100,21 @@ impl Worker {
                             format!("HID 灯效写入失败：{e}")
                         } else {
                             format!("HID 灯效写入失败：{e}；镜像写入也失败：{}", res.message)
+                        };
+                    }
+                }
+                // 点击性能档会连续入队 Power + PowerPlan；EC 电源写入失败不能被
+                // 随后的 Windows 电源计划切换成功掩盖。
+                if cmd.kind == WriteKind::Power {
+                    power_error = if res.ok { None } else { Some(res.message.clone()) };
+                } else if cmd.kind == WriteKind::PowerPlan {
+                    if let Some(e) = power_error.take() {
+                        let plan_ok = res.ok;
+                        res.ok = false;
+                        res.message = if plan_ok {
+                            format!("EC 电源模式写入失败：{e}")
+                        } else {
+                            format!("EC 电源模式写入失败：{e}；Windows 电源计划也失败：{}", res.message)
                         };
                     }
                 }
@@ -279,6 +295,31 @@ mod tests {
         assert!(super::canonicalize_import(br#"{"Theme":"light","theme":"dark"}"#).is_err());
         assert!(super::canonicalize_import(br#"{"ExportVersion":"9.0.0","Theme":"light"}"#).is_err());
         assert!(super::canonicalize_import(br#"{"ExportVersion":"2.0.0","Theme":"light"}"#).is_ok());
+    }
+
+    #[test]
+    #[ignore = "真机诊断：按 UI 顺序执行 Power + PowerPlan 并还原"]
+    fn real_power_sequence_diagnostic() {
+        use super::Worker;
+        use crate::core::dchu::Dchu;
+        use std::sync::Arc;
+        use std::time::Duration;
+        let local = std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA");
+        let dll = std::path::PathBuf::from(local).join("ClevoHelper").join("lib").join("InsydeDCHU.dll");
+        let guard = crate::core::guard::ModelGuard::new(&[]);
+        let dchu = Arc::new(Dchu::load(&dll, guard).expect("load dchu"));
+        let orig = dchu.read_app_settings(1, 1, 1).first().copied().unwrap_or(3) as i32;
+        let target = if orig == 3 { 2 } else { 3 };
+        let plan = match target { 1 => 0, 2 => 2, _ => 1 };
+        let worker = Worker::start(dchu.clone());
+        worker.enqueue(WriteCommand { kind: WriteKind::Power, mode: target, frame: vec![], label: "diag".into() }).unwrap();
+        worker.enqueue(WriteCommand { kind: WriteKind::PowerPlan, mode: plan, frame: vec![], label: "diag".into() }).unwrap();
+        std::thread::sleep(Duration::from_millis(2500));
+        println!("target={target} plan={plan} last={:?}", worker.last_write.lock().unwrap().clone().map(|r| (r.ok, r.message)));
+        worker.enqueue(WriteCommand { kind: WriteKind::Power, mode: orig, frame: vec![], label: "restore".into() }).unwrap();
+        worker.enqueue(WriteCommand { kind: WriteKind::PowerPlan, mode: 1, frame: vec![], label: "restore".into() }).unwrap();
+        std::thread::sleep(Duration::from_millis(2500));
+        println!("restore last={:?} final={:?}", worker.last_write.lock().unwrap().clone().map(|r| (r.ok, r.message)), dchu.read_app_settings(1, 1, 1));
     }
 }
 

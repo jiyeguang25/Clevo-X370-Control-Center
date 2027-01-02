@@ -124,10 +124,13 @@ impl RuntimeApp {
                 let mut st = self.main_state.lock().unwrap();
                 st.power_mode = mode;
                 st.power_edit_at = Some(Instant::now());
-                st.log(format!("电源模式：{}", ["安静", "性能", "均衡", "省电"][(mode as usize).clamp(0, 3)]));
-                let _ = self.worker.as_ref().map(|w| w.enqueue(WriteCommand {
-                    kind: WriteKind::Power, mode, frame: Vec::new(), label: "tray-power".into(),
-                }));
+                let label = match mode { 1 => "省电", 0 => "安静", 3 => "均衡", 2 => "性能", _ => "均衡" };
+                st.log(format!("性能释放模式：{}（托盘）", label));
+                let plan = match mode { 1 => 0, 2 => 2, _ => 1 };
+                if let Some(w) = &self.worker {
+                    let _ = w.enqueue(WriteCommand { kind: WriteKind::Power, mode, frame: Vec::new(), label: "tray-power".into() });
+                    let _ = w.enqueue(WriteCommand { kind: WriteKind::PowerPlan, mode: plan, frame: Vec::new(), label: label.into() });
+                }
             }
             TrayAction::FanCycle => {
                 let mut st = self.main_state.lock().unwrap();
@@ -429,6 +432,7 @@ impl eframe::App for RuntimeApp {
             let pal_c = pal.clone();
             let sampling = self.sampling.clone();
             let dark_c = dark;
+            let worker_mini = self.worker.clone();
             let (ico_rgba, ico_w, ico_h) = crate::ui::assets::app_icon_rgba_sized(64);
             let builder = cached_builder.lock().unwrap().clone();
             let builder = builder.unwrap_or_else(|| {
@@ -449,6 +453,7 @@ impl eframe::App for RuntimeApp {
                     // 先判定小窗是否应该显示；隐藏时不做快照克隆、布局或绘制。
                     let mut want_vis;
                     let mut exit_clicked = false;
+                    let mut power_clicked = None;
                     {
                         let mut st = mini_state.lock().unwrap();
                         want_vis = if st.fullscreen_only { foreground_is_fullscreen() } else { true };
@@ -466,6 +471,7 @@ impl eframe::App for RuntimeApp {
                                 exit_clicked = true;
                                 want_vis = false;
                             }
+                            power_clicked = out.power_clicked;
                         }
                     }
                     if exit_clicked {
@@ -473,6 +479,20 @@ impl eframe::App for RuntimeApp {
                         *cached_builder.lock().unwrap() = None;
                         main_state.lock().unwrap().sys_toggles[2] = false;
                         *last_style.lock().unwrap() = None;
+                    }
+                    if let Some(mode) = power_clicked {
+                        let label = match mode { 1 => "省电", 0 => "安静", 3 => "均衡", 2 => "性能", _ => "均衡" };
+                        let plan = match mode { 1 => 0, 2 => 2, _ => 1 };
+                        {
+                            let mut ms = main_state.lock().unwrap();
+                            ms.power_mode = mode;
+                            ms.power_edit_at = Some(Instant::now());
+                            ms.log(format!("性能释放模式：{}（小窗）", label));
+                        }
+                        if let Some(w) = &worker_mini {
+                            let _ = w.enqueue(WriteCommand { kind: WriteKind::Power, mode, frame: Vec::new(), label: "mini-power".into() });
+                            let _ = w.enqueue(WriteCommand { kind: WriteKind::PowerPlan, mode: plan, frame: Vec::new(), label: label.into() });
+                        }
                     }
                     sampling.set_mini(want_vis);
                     if want_vis != *last_vis.lock().unwrap() {

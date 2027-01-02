@@ -78,11 +78,24 @@ pub fn build_curve_frame(t2: i32, d2: i32, t3: i32, d3: i32) -> Vec<u8> {
 /// WMI 121 模式写入 + AppSettings 镜像 + 读回校验（v6.1 的 Write-WmiMode）。
 pub fn write_wmi_mode(dchu: &Dchu, sub: u8, value: i32, page: i32, offset: i32) -> Result<bool, String> {
     let payload = [value as u8, 0, 0, sub];
-    dchu.set_data(WMI_CMD, &payload)?;
+    let rc = dchu.set_data(WMI_CMD, &payload)?;
+    if rc != WMI_CMD {
+        return Err(format!("EC 拒绝写入（cmd={} rc={}）", WMI_CMD, rc));
+    }
     let mirror = [value as u8];
-    dchu.write_app_settings(page, offset, &mirror)?;
-    let back = dchu.read_app_settings(page, offset, 1);
-    Ok(back.first().copied() == Some(value as u8))
+    let _ = dchu.write_app_settings(page, offset, &mirror)?;
+    // 采样线程与写线程共用 DCHU 缓冲，EC 镜像也可能异步落定；短暂重试读回，
+    // 避免一次瞬时读到旧值就误报“写入失败”。
+    for attempt in 0..8 {
+        let back = dchu.read_app_settings(page, offset, 1);
+        if back.first().copied() == Some(value as u8) {
+            return Ok(true);
+        }
+        if attempt < 7 {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    }
+    Ok(false)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -263,6 +276,29 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "真机诊断：切换一次电源模式并还原，打印 DCHU 返回码与读回"]
+    fn real_power_mode_write_diagnostic() {
+        let local = std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA");
+        let dll = std::path::PathBuf::from(local).join("ClevoHelper").join("lib").join("InsydeDCHU.dll");
+        let guard = crate::core::guard::ModelGuard::new(&[]);
+        let dchu = Dchu::load(&dll, guard).expect("load dchu");
+        let orig = dchu.read_app_settings(1, 1, 1).first().copied().unwrap_or(255) as i32;
+        println!("orig power={orig}");
+        let target = if orig == 3 { 2 } else { 3 };
+        let payload = [target as u8, 0, 0, SUB_POWER_MODE];
+        println!("set_data({target}) rc={:?}", dchu.set_data(WMI_CMD, &payload));
+        println!("write_app({target}) rc={:?}", dchu.write_app_settings(1, 1, &[target as u8]));
+        println!("readback after raw writes={:?}", dchu.read_app_settings(1, 1, 1));
+        println!("write_wmi_mode({target})={:?}", write_wmi_mode(&dchu, SUB_POWER_MODE, target, 1, 1));
+        println!("readback after write_wmi_mode={:?}", dchu.read_app_settings(1, 1, 1));
+        let restore = write_wmi_mode(&dchu, SUB_POWER_MODE, orig, 1, 1);
+        println!("restore {orig} -> {restore:?}, final={:?}", dchu.read_app_settings(1, 1, 1));
+        let same = write_wmi_mode(&dchu, SUB_POWER_MODE, orig, 1, 1);
+        println!("write same {orig} -> {same:?}, readback={:?}", dchu.read_app_settings(1, 1, 1));
+        assert_eq!(dchu.read_app_settings(1, 1, 1).first().copied(), Some(orig as u8));
+    }
+
+    #[test]
     fn curve_frame_writes_cpu_group_and_keeps_gpu_slots_zero() {
         let f = build_curve_frame(60, 45, 85, 60);
         assert_eq!(f.len(), 256);
@@ -302,4 +338,3 @@ mod tests {
         assert!(led_mode_from_mirror(&[0u8; 8]).is_none());
     }
 }
-

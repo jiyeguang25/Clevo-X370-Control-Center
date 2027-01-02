@@ -1,4 +1,4 @@
-# ClevoHelper v2.2.6 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
+# ClevoHelper v2.2.7 —— 蓝天 Clevo X370SN 控制中心（Rust 单文件版）
 
 给**七彩虹将星 X17 Pro Max（蓝天 Clevo X370SN 准系统）**做的原生轻量控制中心：
 **一个约 6.0 MB 的 Rust 单文件 EXE**，免安装、冷启动极快、无 WebView2 / Electron / Tauri、无 OSD、无第三方黑名单内核驱动。
@@ -13,7 +13,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist\ClevoHelper.exe` | **v2.2.6 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
+| `dist\ClevoHelper.exe` | **v2.2.7 单文件原生 EXE**（内嵌原厂 `InsydeDCHU.dll`、应用图标与头像，首次运行释放到 `%LOCALAPPDATA%\ClevoHelper\lib`） |
 | `dist\ClevoHelper-v1.5-backup.exe` | PowerShell v1.5（内部代号 v6.1）应急回滚 |
 | `dist\SHA256SUMS.txt` | 上述文件 SHA-256 |
 
@@ -90,6 +90,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 | **v2.2.4** | **Rust v2.2.4** | Rust + eframe/egui | **修复自定义取色不自动更换**（HSV 拖动改为松手/单击才写入，消除每帧完整灯效堆积）；**修复测试闪烁**（先临时拉满亮度再全键白亮，2 秒后还原） |
 | **v2.2.5** | **Rust v2.2.5** | Rust + eframe/egui | 新增“自启显示主窗”开关（默认关闭=从托盘启动）；“收进托盘”更名“关闭时收进托盘”并补全 Tooltip；调整 9 开关布局 |
 | **v2.2.6** | **Rust v2.2.6** | Rust + eframe/egui | 修复 GPU 模式二次映射导致独显显示成动态；当前生效与暂存分离；小窗状态改标“EC电源/EC风扇”；设备开关实时读回并避免点击后被旧快照弹回 |
+| **v2.2.7** | **Rust v2.2.7** | Rust + eframe/egui | 修复性能释放/电源切换写入失败：小窗电源按钮接线、电源计划显式 GUID、读回重试、Power+PowerPlan 失败合并；托盘电源同步 Windows 计划 |
 
 > 版本号映射详见 [docs/VERSION-MAP.md](docs/VERSION-MAP.md)。历史文档中的「v6.1 / v7.0 / v7.1」均为内部代号，分别对应公开版 v1.5 / v2.0。
 
@@ -109,6 +110,7 @@ powershell -File "$root\tools\publish-rust.ps1"            # 发布 + SHA-256
 - [docs/HSV-TEST-BLINK-FIX-20261231.md](docs/HSV-TEST-BLINK-FIX-20261231.md) — v2.2.4 自定义取色写入节流与测试闪烁修复记录
 - [docs/AUTOSTART-WINDOW-TOGGLE-20270101.md](docs/AUTOSTART-WINDOW-TOGGLE-20270101.md) — v2.2.5 开机自启显示主窗开关与托盘开关说明
 - [docs/STATUS-TRUTH-FIX-20270102.md](docs/STATUS-TRUTH-FIX-20270102.md) — v2.2.6 GPU/EC 状态与设备开关事实对齐修复记录
+- [docs/POWER-SWITCH-FIX-20270102.md](docs/POWER-SWITCH-FIX-20270102.md) — v2.2.7 性能释放/电源切换写入失败与电源计划修复记录
 - [docs/RUST-V7-REVIEW.md](docs/RUST-V7-REVIEW.md) — 硬件协议逐条与架构说明
 - [开发笔记.md](开发笔记.md) — PowerShell 时代协议权威与历史记录
 - [archive/README.md](archive/README.md) — 旧版截图、探针与规划文档归档（不参与 v2.0 构建）
